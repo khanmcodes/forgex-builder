@@ -1,0 +1,217 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  MM_PER_CM,
+  patternBoundsMm,
+  PX_PER_CM,
+  type PatternUnit,
+} from "./patternData";
+
+export type PatternTool = "select" | "hand" | "image" | "text" | "shapes";
+
+/** User-facing zoom UI (100 = fit entire pattern in the panel). */
+export const PATTERN_ZOOM_MIN = 0;
+export const PATTERN_ZOOM_MAX = 200;
+export const PATTERN_ZOOM_DEFAULT = 100;
+
+export function clampPatternZoom(z: number) {
+  return Math.max(PATTERN_ZOOM_MIN, Math.min(PATTERN_ZOOM_MAX, Math.round(z)));
+}
+
+const VIEWPORT_PAD = 40;
+const RULER_INSET_LEFT = 28;
+const RULER_INSET_TOP = 24;
+
+/** Zoom % that fits all pieces in the viewport (internal; e.g. ~61). */
+export function computeFitBaselineZoom(
+  viewportWidth: number,
+  viewportHeight: number,
+) {
+  const bounds = patternBoundsMm();
+  const contentW = (bounds.width / MM_PER_CM) * PX_PER_CM;
+  const contentH = (bounds.height / MM_PER_CM) * PX_PER_CM;
+  const areaW = viewportWidth - RULER_INSET_LEFT - VIEWPORT_PAD;
+  const areaH = viewportHeight - RULER_INSET_TOP - VIEWPORT_PAD;
+  if (areaW <= 0 || areaH <= 0 || contentW <= 0 || contentH <= 0) {
+    return 100;
+  }
+  const scale = Math.min(areaW / contentW, areaH / contentH);
+  return Math.max(1, scale * 100);
+}
+
+export function displayZoomToRenderPercent(
+  displayZoom: number,
+  fitBaselineZoom: number,
+) {
+  return (displayZoom / 100) * fitBaselineZoom;
+}
+
+/** Pan offset that centers pattern bounds in the viewport at render zoom %. */
+export function computePatternPan(
+  viewportWidth: number,
+  viewportHeight: number,
+  renderZoomPercent: number,
+) {
+  const bounds = patternBoundsMm();
+  const contentW = (bounds.width / MM_PER_CM) * PX_PER_CM;
+  const contentH = (bounds.height / MM_PER_CM) * PX_PER_CM;
+  const areaW = viewportWidth - RULER_INSET_LEFT - VIEWPORT_PAD;
+  const areaH = viewportHeight - RULER_INSET_TOP - VIEWPORT_PAD;
+  const z = renderZoomPercent / 100;
+  const scaledW = contentW * z;
+  const scaledH = contentH * z;
+  const originX = (bounds.minX / MM_PER_CM) * PX_PER_CM * z;
+  const originY = (bounds.minY / MM_PER_CM) * PX_PER_CM * z;
+  return {
+    x: RULER_INSET_LEFT + Math.max(0, (areaW - scaledW) / 2) - originX,
+    y: RULER_INSET_TOP + Math.max(0, (areaH - scaledH) / 2) - originY,
+  };
+}
+
+type PatternViewportContextValue = {
+  zoom: number;
+  setZoomAnchored: (z: number | ((prev: number) => number)) => void;
+  /** Actual CSS/ruler scale derived from user zoom × fit baseline. */
+  renderZoomPercent: number;
+  pan: { x: number; y: number };
+  setPan: (p: { x: number; y: number }) => void;
+  unit: PatternUnit;
+  setUnit: (u: PatternUnit) => void;
+  showAnnotations: boolean;
+  setShowAnnotations: (v: boolean) => void;
+  activeTool: PatternTool;
+  setActiveTool: (t: PatternTool) => void;
+  fitToView: () => void;
+  syncLayoutAtDisplayZoom: (displayZoom: number) => void;
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+  pxPerCm: number;
+};
+
+const PatternViewportContext = createContext<PatternViewportContextValue | null>(
+  null,
+);
+
+export function PatternViewportProvider({ children }: { children: ReactNode }) {
+  const [zoom, setZoom] = useState(PATTERN_ZOOM_DEFAULT);
+  const [fitBaselineZoom, setFitBaselineZoom] = useState(100);
+  const [pan, setPan] = useState({ x: RULER_INSET_LEFT, y: RULER_INSET_TOP });
+  const [unit, setUnit] = useState<PatternUnit>("cm");
+  const [showAnnotations, setShowAnnotations] = useState(true);
+  const [activeTool, setActiveTool] = useState<PatternTool>("select");
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  const fitBaselineRef = useRef(fitBaselineZoom);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+  useEffect(() => {
+    panRef.current = pan;
+  }, [pan]);
+  useEffect(() => {
+    fitBaselineRef.current = fitBaselineZoom;
+  }, [fitBaselineZoom]);
+
+  const renderZoomPercent = displayZoomToRenderPercent(zoom, fitBaselineZoom);
+
+  const setZoomAnchored = useCallback(
+    (next: number | ((prev: number) => number)) => {
+      const el = viewportRef.current;
+      const currentZoom = zoomRef.current;
+      const resolved =
+        typeof next === "function" ? next(currentZoom) : next;
+      const clamped = clampPatternZoom(resolved);
+      if (clamped === currentZoom) return;
+
+      const baseline = fitBaselineRef.current;
+      const oldScale = displayZoomToRenderPercent(currentZoom, baseline) / 100;
+      const newScale = displayZoomToRenderPercent(clamped, baseline) / 100;
+
+      if (el && oldScale > 0 && newScale > 0) {
+        const { width, height } = el.getBoundingClientRect();
+        const centerX = width / 2;
+        const centerY = height / 2;
+        const { x: px, y: py } = panRef.current;
+        setPan({
+          x: centerX - ((centerX - px) / oldScale) * newScale,
+          y: centerY - ((centerY - py) / oldScale) * newScale,
+        });
+      }
+
+      setZoom(clamped);
+    },
+    [],
+  );
+
+  const syncLayoutAtDisplayZoom = useCallback((displayZoom: number) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    if (width < 10 || height < 10) return;
+    const baseline = computeFitBaselineZoom(width, height);
+    setFitBaselineZoom(baseline);
+    const renderZ = displayZoomToRenderPercent(displayZoom, baseline);
+    setPan(computePatternPan(width, height, renderZ));
+  }, []);
+
+  const fitToView = useCallback(() => {
+    setZoom(PATTERN_ZOOM_DEFAULT);
+    syncLayoutAtDisplayZoom(PATTERN_ZOOM_DEFAULT);
+  }, [syncLayoutAtDisplayZoom]);
+
+  const value = useMemo(
+    () => ({
+      zoom,
+      setZoomAnchored,
+      renderZoomPercent,
+      pan,
+      setPan,
+      unit,
+      setUnit,
+      showAnnotations,
+      setShowAnnotations,
+      activeTool,
+      setActiveTool,
+      fitToView,
+      syncLayoutAtDisplayZoom,
+      viewportRef,
+      pxPerCm: PX_PER_CM,
+    }),
+    [
+      zoom,
+      renderZoomPercent,
+      pan,
+      unit,
+      showAnnotations,
+      activeTool,
+      fitToView,
+      syncLayoutAtDisplayZoom,
+      setZoomAnchored,
+    ],
+  );
+
+  return (
+    <PatternViewportContext.Provider value={value}>
+      {children}
+    </PatternViewportContext.Provider>
+  );
+}
+
+export function usePatternViewport() {
+  const ctx = useContext(PatternViewportContext);
+  if (!ctx) {
+    throw new Error("usePatternViewport must be used within PatternViewportProvider");
+  }
+  return ctx;
+}

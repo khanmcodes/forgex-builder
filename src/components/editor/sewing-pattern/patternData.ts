@@ -1,0 +1,119 @@
+export type PatternUnit = "mm" | "cm" | "in";
+
+export type PatternPieceData = {
+  id: string;
+  xCm: number;
+  yCm: number;
+  widthCm: number;
+  heightCm: number;
+  label: string;
+  cut: number;
+  kind: "rib" | "sleeve" | "body";
+  artwork?: boolean;
+  mirror?: boolean;
+};
+
+/** Layout and real-world dimensions (centimetres). */
+export const PATTERN_PIECES: PatternPieceData[] = [
+  {
+    id: "neck-front",
+    xCm: 2.5,
+    yCm: 2,
+    widthCm: 13,
+    heightCm: 2.2,
+    label: "Neck rib · front",
+    cut: 1,
+    kind: "rib",
+  },
+  {
+    id: "neck-back",
+    xCm: 18,
+    yCm: 2,
+    widthCm: 13,
+    heightCm: 2.2,
+    label: "Neck rib · back",
+    cut: 1,
+    kind: "rib",
+  },
+  {
+    id: "sleeve-right",
+    xCm: 2.5,
+    yCm: 8,
+    widthCm: 37,
+    heightCm: 22,
+    label: "Right sleeve",
+    cut: 1,
+    kind: "sleeve",
+  },
+  {
+    id: "sleeve-left",
+    xCm: 42,
+    yCm: 8,
+    widthCm: 37,
+    heightCm: 22,
+    label: "Left sleeve",
+    cut: 1,
+    kind: "sleeve",
+    mirror: true,
+  },
+  {
+    id: "front",
+    xCm: 2.5,
+    yCm: 34,
+    widthCm: 53,
+    heightCm: 73,
+    label: "Front",
+    cut: 1,
+    kind: "body",
+    artwork: true,
+  },
+  {
+    id: "back",
+    xCm: 58,
+    yCm: 34,
+    widthCm: 49.4,
+    heightCm: 51.2,
+    label: "Back",
+    cut: 1,
+    kind: "body",
+    artwork: true,
+  },
+];
+
+export const PX_PER_CM = 9;
+export const MM_PER_CM = 10;
+
+export function formatPieceSize(
+  widthCm: number,
+  heightCm: number,
+  cut: number,
+  unit: PatternUnit,
+): string {
+  if (unit === "mm") {
+    return `${Math.round(widthCm * 10)} × ${Math.round(heightCm * 10)} mm · cut ${cut}`;
+  }
+  if (unit === "in") {
+    const w = widthCm / 2.54;
+    const h = heightCm / 2.54;
+    return `${w.toFixed(1)} × ${h.toFixed(1)} in · cut ${cut}`;
+  }
+  return `${widthCm} × ${heightCm} cm · cut ${cut}`;
+}
+
+export function patternBoundsMm() {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of PATTERN_PIECES) {
+    const x = p.xCm * MM_PER_CM;
+    const y = p.yCm * MM_PER_CM;
+    const w = p.widthCm * MM_PER_CM;
+    const h = p.heightCm * MM_PER_CM;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w);
+    maxY = Math.max(maxY, y + h + 28);
+  }
+  return { minX, minY, width: maxX - minX, height: maxY - minY };
+}
