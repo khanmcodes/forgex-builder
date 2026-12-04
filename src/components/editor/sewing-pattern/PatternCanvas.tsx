@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
   formatPieceSize,
   MM_PER_CM,
+  patternSvgMetrics,
   PATTERN_PIECES,
   type PatternPieceData,
 } from "./patternData";
+import { buildPiecePath } from "./patternShapes";
 import { PATTERN_ZOOM_DEFAULT, usePatternViewport } from "./PatternViewportContext";
 import {
   fabricGradientSvgStops,
@@ -19,6 +21,9 @@ type PatternCanvasProps = {
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
 };
+
+const PIECE_STROKE = "#c5c5cc";
+const CENTER_LINE = "#d4d4d8";
 
 export function PatternCanvas({
   fabricColor,
@@ -44,6 +49,14 @@ export function PatternCanvas({
   );
   const [isPanning, setIsPanning] = useState(false);
   const scale = renderZoomPercent / 100;
+
+  const svgMetrics = useMemo(() => patternSvgMetrics(), []);
+  const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
+  const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
+  const gradientY2 = useMemo(() => {
+    const metrics = patternSvgMetrics();
+    return metrics.heightMm + 200;
+  }, []);
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -73,7 +86,6 @@ export function PatternCanvas({
     setIsPanning(false);
   }, []);
 
-  /** One dot every 5 cm in pattern space — looser, reference-style spacing. */
   const gridSize = Math.max(10, pxPerCm * 5 * scale);
 
   useEffect(() => {
@@ -144,15 +156,27 @@ export function PatternCanvas({
         onPointerLeave={onPointerUp}
       >
         <svg
-          width={105 * pxPerCm}
-          height={118 * pxPerCm}
-          viewBox="0 0 1050 1180"
+          width={svgWidthPx}
+          height={svgHeightPx}
+          viewBox={svgMetrics.viewBox}
           className="block"
           aria-label="Sewing pattern pieces"
         >
           <defs>
-            <filter id="pieceShadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="1" stdDeviation="1.5" floodOpacity="0.3" />
+            <filter
+              id="pieceShadow"
+              x="-8%"
+              y="-8%"
+              width="116%"
+              height="116%"
+            >
+              <feDropShadow
+                dx="0"
+                dy="1"
+                stdDeviation="1.2"
+                floodColor="#000000"
+                floodOpacity="0.22"
+              />
             </filter>
             {colorMode === "gradient" && (
               <linearGradient
@@ -160,7 +184,7 @@ export function PatternCanvas({
                 x1="0"
                 y1="0"
                 x2="0"
-                y2="1180"
+                y2={gradientY2}
                 gradientUnits="userSpaceOnUse"
               >
                 {fabricGradientSvgStops(fabricGradient).map((stop, index) => (
@@ -209,9 +233,8 @@ function PatternPiece({
   const w = piece.widthCm * MM_PER_CM;
   const h = piece.heightCm * MM_PER_CM;
   const cx = x + w / 2;
-  const stroke = "#3a3a40";
 
-  const path = buildPath(piece, x, y, w, h);
+  const path = buildPiecePath(piece, x, y, w, h);
 
   const sizeLabel = formatPieceSize(
     piece.widthCm,
@@ -220,51 +243,47 @@ function PatternPiece({
     unit,
   );
 
+  const showCenterLine =
+    showAnnotations && (piece.kind === "sleeve" || piece.kind === "body");
+
   return (
     <g filter="url(#pieceShadow)">
-      <path d={path} fill={fabricFill} stroke={stroke} strokeWidth={1.2} />
-      {showAnnotations && (
+      <path
+        d={path}
+        fill={fabricFill}
+        stroke={PIECE_STROKE}
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+      {showCenterLine && (
         <line
           x1={cx}
-          y1={y}
+          y1={y + (piece.kind === "body" ? h * 0.06 : h * 0.12)}
           x2={cx}
-          y2={y + h}
-          stroke="#d4d4d8"
-          strokeWidth={0.8}
-          strokeDasharray="6 5"
-          opacity={0.85}
+          y2={y + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}
+          stroke={CENTER_LINE}
+          strokeWidth={0.75}
+          strokeDasharray="5 4"
+          opacity={0.9}
         />
       )}
-      {piece.artwork && (
-        <>
-          <text
-            x={cx}
-            y={y + h * 0.48}
-            textAnchor="middle"
-            fill="white"
-            fontSize={16}
-            fontWeight={700}
-          >
-            BUILD IT.
-          </text>
-          <text
-            x={cx}
-            y={y + h * 0.54}
-            textAnchor="middle"
-            fill="white"
-            fontSize={16}
-            fontWeight={700}
-          >
-            NOT GENERATE IT.
-          </text>
-        </>
+      {piece.showLogo && (
+        <image
+          href="/Forgex-Builder-Logo.png"
+          x={cx - 34}
+          y={y + h * 0.38}
+          width={68}
+          height={68}
+          preserveAspectRatio="xMidYMid meet"
+          opacity={0.94}
+        />
       )}
       <text
         x={cx}
-        y={y - 10}
+        y={y - 12}
         textAnchor="middle"
-        fill="#e4e4e7"
-        fontSize={13}
+        fill="#ececef"
+        fontSize={12.5}
         fontWeight={500}
       >
         {piece.label}
@@ -272,41 +291,14 @@ function PatternPiece({
       {showAnnotations && (
         <text
           x={cx}
-          y={y + h + 22}
+          y={y + h + 20}
           textAnchor="middle"
           fill="#94949e"
-          fontSize={11}
+          fontSize={10.5}
         >
           {sizeLabel}
         </text>
       )}
     </g>
   );
-}
-
-function buildPath(
-  piece: PatternPieceData,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-): string {
-  if (piece.kind === "rib") {
-    return `M ${x + 4} ${y + 2} Q ${x + w / 2} ${y} ${x + w - 4} ${y + 2} L ${x + w - 2} ${y + h - 2} Q ${x + w / 2} ${y + h} ${x + 2} ${y + h - 2} Z`;
-  }
-
-  if (piece.kind === "sleeve") {
-    const cx = x + w / 2;
-    const top = piece.mirror
-      ? `M ${x} ${y + h} L ${x} ${y + h * 0.28} Q ${cx} ${y} ${x + w} ${y + h * 0.28} L ${x + w} ${y + h} Z`
-      : `M ${x} ${y + h} L ${x} ${y + h * 0.28} Q ${cx} ${y} ${x + w} ${y + h * 0.28} L ${x + w} ${y + h} Z`;
-    return top;
-  }
-
-  const nx = x + w * 0.38;
-  const nw = w * 0.24;
-  return `M ${x} ${y + h} L ${x} ${y + h * 0.22} Q ${x + w * 0.12} ${y + h * 0.08} ${nx} ${y + h * 0.14}
-    L ${nx} ${y + h * 0.02} Q ${x + w / 2} ${y} ${nx + nw} ${y + h * 0.02}
-    L ${nx + nw} ${y + h * 0.14} Q ${x + w * 0.88} ${y + h * 0.08} ${x + w} ${y + h * 0.22}
-    L ${x + w} ${y + h} Z`;
 }

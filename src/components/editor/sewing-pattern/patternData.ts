@@ -11,6 +11,7 @@ export type PatternPieceData = {
   kind: "rib" | "sleeve" | "body";
   artwork?: boolean;
   mirror?: boolean;
+  showLogo?: boolean;
 };
 
 /** Layout and real-world dimensions (centimetres). */
@@ -27,7 +28,7 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "neck-back",
-    xCm: 18,
+    xCm: 42,
     yCm: 2,
     widthCm: 13,
     heightCm: 2.2,
@@ -55,6 +56,7 @@ export const PATTERN_PIECES: PatternPieceData[] = [
     cut: 1,
     kind: "sleeve",
     mirror: true,
+    showLogo: true,
   },
   {
     id: "front",
@@ -65,18 +67,16 @@ export const PATTERN_PIECES: PatternPieceData[] = [
     label: "Front",
     cut: 1,
     kind: "body",
-    artwork: true,
   },
   {
     id: "back",
     xCm: 58,
     yCm: 34,
-    widthCm: 49.4,
-    heightCm: 51.2,
+    widthCm: 53,
+    heightCm: 73,
     label: "Back",
     cut: 1,
     kind: "body",
-    artwork: true,
   },
 ];
 
@@ -100,6 +100,9 @@ export function formatPieceSize(
   return `${widthCm} × ${heightCm} cm · cut ${cut}`;
 }
 
+export const PATTERN_LABEL_SPACE_MM = 36;
+export const PATTERN_SVG_PAD_MM = 28;
+
 export function patternBoundsMm() {
   let minX = Infinity;
   let minY = Infinity;
@@ -111,9 +114,24 @@ export function patternBoundsMm() {
     const w = p.widthCm * MM_PER_CM;
     const h = p.heightCm * MM_PER_CM;
     minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
+    minY = Math.min(minY, y - PATTERN_LABEL_SPACE_MM);
     maxX = Math.max(maxX, x + w);
-    maxY = Math.max(maxY, y + h + 28);
+    maxY = Math.max(maxY, y + h + PATTERN_LABEL_SPACE_MM);
   }
   return { minX, minY, width: maxX - minX, height: maxY - minY };
+}
+
+export function patternSvgMetrics() {
+  const bounds = patternBoundsMm();
+  const pad = PATTERN_SVG_PAD_MM;
+  return {
+    viewBox: [
+      bounds.minX - pad,
+      bounds.minY - pad,
+      bounds.width + pad * 2,
+      bounds.height + pad * 2,
+    ].join(" "),
+    widthMm: bounds.width + pad * 2,
+    heightMm: bounds.height + pad * 2,
+  };
 }

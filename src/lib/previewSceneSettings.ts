@@ -1,3 +1,5 @@
+import { getFabricWashEffect } from "@/lib/fabricWash";
+
 export type BackdropLightMode =
   | "Leaf shadows"
   | "Soft gradient"
@@ -60,17 +62,9 @@ const MATERIAL_ROUGHNESS: Record<string, number> = {
   Linen: 0.9,
 };
 
-const WASH_ROUGHNESS: Record<string, number> = {
-  None: 0,
-  Light: 0.08,
-  Medium: 0.16,
-  Heavy: 0.28,
-  Vintage: 0.22,
-};
-
 export function materialRoughness(material: string, wash: string, wrinkles: number) {
   const base = MATERIAL_ROUGHNESS[material] ?? 0.85;
-  const washBoost = WASH_ROUGHNESS[wash] ?? 0;
+  const washBoost = getFabricWashEffect(wash).roughnessAdd;
   return Math.min(1, base + washBoost + wrinkles * 0.12);
 }
 

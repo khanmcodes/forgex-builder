@@ -13,6 +13,7 @@ import {
   sortGradientStops,
   type FabricGradient,
 } from "@/lib/fabricGradient";
+import { FABRIC_WASH_OPTIONS, normalizeFabricWash } from "@/lib/fabricWash";
 
 const swatches = [
   "#f5f5f5",
@@ -37,8 +38,6 @@ type FabricSectionProps = {
   wash: string;
   onWashChange: (wash: string) => void;
 };
-
-const WASH_OPTIONS = ["None", "Light", "Medium", "Heavy", "Vintage"];
 
 export function FabricSection({
   fabricColor,
@@ -162,7 +161,12 @@ export function FabricSection({
       )}
 
       <SidebarRow label="Wash" className="pt-0">
-        <SidebarSelect value={wash} onChange={onWashChange} options={WASH_OPTIONS} />
+        <SidebarSelect
+          className="max-w-[196px]"
+          value={normalizeFabricWash(wash)}
+          onChange={onWashChange}
+          options={[...FABRIC_WASH_OPTIONS]}
+        />
       </SidebarRow>
     </section>
   );

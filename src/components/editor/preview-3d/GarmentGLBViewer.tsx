@@ -27,6 +27,7 @@ import {
   PREVIEW_VIEW_AZIMUTH,
   type GarmentPreviewView,
 } from "@/lib/garmentPreview";
+import { getFabricWashEffect } from "@/lib/fabricWash";
 import {
   classifyGarmentMesh,
   materialRoughness,
@@ -194,10 +195,14 @@ function GarmentModel({
   }, [scene]);
 
   useLayoutEffect(() => {
+    const washEffect = getFabricWashEffect(previewScene.wash);
+    const fabricBrightness =
+      previewScene.fabricBrightness * washEffect.brightnessMul;
+    const fabricContrast = previewScene.fabricContrast * washEffect.contrastMul;
     const baseFabric = adjustFabricColor(
       fabricColor,
-      previewScene.fabricBrightness,
-      previewScene.fabricContrast,
+      fabricBrightness,
+      fabricContrast,
     );
     const fabricMain = new THREE.Color(hexForThreeColor(baseFabric));
     const useGradient = colorMode === "gradient";
@@ -214,10 +219,16 @@ function GarmentModel({
       previewScene.fabricWrinkles ? previewScene.wrinkles : 0,
     );
     const knitFactor = previewScene.knitSize / 3;
-    const bumpScale =
+    const baseBump =
       (previewScene.fabricWrinkles
         ? previewScene.texture * 0.35
         : previewScene.texture * 0.08) * knitFactor;
+    const bumpScale = baseBump * washEffect.bumpScaleMul;
+    const baseMetalness = previewScene.material === "Polyester" ? 0.08 : 0.02;
+    const metalness = Math.min(
+      1,
+      baseMetalness + washEffect.metalnessAdd,
+    );
 
     root.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -252,17 +263,18 @@ function GarmentModel({
           object,
           fabricGradient,
           gradientBounds,
-          previewScene.fabricBrightness,
-          previewScene.fabricContrast,
+          fabricBrightness,
+          fabricContrast,
         );
       } else {
         clearMeshVertexColors(object);
       }
       applyMeshMaterial(object, fabricMain, {
         roughness,
-        metalness: previewScene.material === "Polyester" ? 0.08 : 0.02,
+        metalness,
         bumpScale,
         vertexColors: useGradient && !!gradientBounds,
+        envMapIntensity: washEffect.envMapIntensity,
       });
     });
   }, [
@@ -333,6 +345,7 @@ function applyMeshMaterial(
     metalness: number;
     bumpScale: number;
     vertexColors?: boolean;
+    envMapIntensity?: number;
   },
 ) {
   const materials = Array.isArray(mesh.material)
@@ -351,7 +364,7 @@ function applyMeshMaterial(
       }
       material.roughness = opts.roughness;
       material.metalness = opts.metalness;
-      material.envMapIntensity = 1.1;
+      material.envMapIntensity = opts.envMapIntensity ?? 1.1;
       if (material.bumpScale !== undefined) {
         material.bumpScale = opts.bumpScale;
       }
