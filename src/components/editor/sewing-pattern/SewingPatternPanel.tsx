@@ -12,11 +12,20 @@ type SewingPatternPanelProps = {
   patternSide: "outside" | "inside";
   onPatternSideChange: (side: "outside" | "inside") => void;
   fabricColor: string;
+  patternMarkings: boolean;
+  onPatternMarkingsChange: (value: boolean) => void;
 };
 
-export function SewingPatternPanel(props: SewingPatternPanelProps) {
+export function SewingPatternPanel({
+  patternMarkings,
+  onPatternMarkingsChange,
+  ...props
+}: SewingPatternPanelProps) {
   return (
-    <PatternViewportProvider>
+    <PatternViewportProvider
+      showAnnotations={patternMarkings}
+      onShowAnnotationsChange={onPatternMarkingsChange}
+    >
       <SewingPatternPanelInner {...props} />
     </PatternViewportProvider>
   );
@@ -27,7 +36,10 @@ function SewingPatternPanelInner({
   patternSide,
   onPatternSideChange,
   fabricColor,
-}: SewingPatternPanelProps) {
+}: Omit<
+  SewingPatternPanelProps,
+  "patternMarkings" | "onPatternMarkingsChange"
+>) {
   return (
     <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">

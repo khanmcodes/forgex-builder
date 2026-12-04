@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   SidebarRow,
   SidebarSelect,
@@ -9,19 +8,16 @@ import {
 } from "./ui/SidebarControls";
 import { KeyLightSection } from "./KeyLightSection";
 import { DefaultSettingsSection } from "./DefaultSettingsSection";
+import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 
 const MATERIALS = ["Cotton", "Polyester", "Fleece", "Jersey", "Linen"];
 
-export function AppearanceSection() {
-  const [material, setMaterial] = useState("Cotton");
-  const [foldShadows, setFoldShadows] = useState(true);
-  const [fabricWrinkles, setFabricWrinkles] = useState(true);
-  const [wrinkles, setWrinkles] = useState(0.5);
-  const [texture, setTexture] = useState(0.5);
-  const [knitSize, setKnitSize] = useState(3);
-  const [brightness, setBrightness] = useState(1);
-  const [contrast, setContrast] = useState(1);
+type AppearanceSectionProps = {
+  scene: PreviewSceneState;
+  onPatch: (partial: Partial<PreviewSceneState>) => void;
+};
 
+export function AppearanceSection({ scene, onPatch }: AppearanceSectionProps) {
   return (
     <section className="border-t border-bb-border pt-1">
       <h3 className="pb-1 pt-3 text-[14px] font-semibold text-bb-text">
@@ -30,8 +26,8 @@ export function AppearanceSection() {
 
       <SidebarRow label="Material">
         <SidebarSelect
-          value={material}
-          onChange={setMaterial}
+          value={scene.material}
+          onChange={(material) => onPatch({ material })}
           options={MATERIALS}
         />
       </SidebarRow>
@@ -39,66 +35,73 @@ export function AppearanceSection() {
       <SidebarRow label="Fold shadows (AO)">
         <SidebarToggle
           label="Fold shadows"
-          checked={foldShadows}
-          onChange={setFoldShadows}
+          checked={scene.foldShadows}
+          onChange={(foldShadows) => onPatch({ foldShadows })}
         />
       </SidebarRow>
 
       <SidebarRow label="Fabric wrinkles">
         <SidebarToggle
           label="Fabric wrinkles"
-          checked={fabricWrinkles}
-          onChange={setFabricWrinkles}
+          checked={scene.fabricWrinkles}
+          onChange={(fabricWrinkles) => onPatch({ fabricWrinkles })}
         />
       </SidebarRow>
 
       <SidebarSlider
         label="Wrinkles"
-        value={wrinkles}
+        value={scene.wrinkles}
         min={0}
         max={1}
         step={0.01}
-        onChange={setWrinkles}
+        onChange={(wrinkles) => onPatch({ wrinkles })}
         format={(v) => v.toFixed(1)}
       />
       <SidebarSlider
         label="Texture"
-        value={texture}
+        value={scene.texture}
         min={0}
         max={1}
         step={0.01}
-        onChange={setTexture}
+        onChange={(texture) => onPatch({ texture })}
         format={(v) => v.toFixed(1)}
       />
       <SidebarSlider
         label="Knit size"
-        value={knitSize}
+        value={scene.knitSize}
         min={1}
         max={4}
         step={1}
-        onChange={setKnitSize}
+        onChange={(knitSize) => onPatch({ knitSize })}
         format={(v) => `×${Math.round(v)}`}
       />
       <SidebarSlider
         label="Brightness"
-        value={brightness}
+        value={scene.fabricBrightness}
         min={0}
         max={2}
         step={0.01}
-        onChange={setBrightness}
+        onChange={(fabricBrightness) => onPatch({ fabricBrightness })}
         format={(v) => v.toFixed(2)}
       />
       <SidebarSlider
         label="Contrast"
-        value={contrast}
+        value={scene.fabricContrast}
         min={0}
         max={2}
         step={0.01}
-        onChange={setContrast}
+        onChange={(fabricContrast) => onPatch({ fabricContrast })}
         format={(v) => v.toFixed(2)}
       />
 
-      <KeyLightSection />
+      <KeyLightSection
+        side={scene.keyLightSide}
+        height={scene.keyLightHeight}
+        power={scene.keyLightPower}
+        onSideChange={(keyLightSide) => onPatch({ keyLightSide })}
+        onHeightChange={(keyLightHeight) => onPatch({ keyLightHeight })}
+        onPowerChange={(keyLightPower) => onPatch({ keyLightPower })}
+      />
       <DefaultSettingsSection />
     </section>
   );

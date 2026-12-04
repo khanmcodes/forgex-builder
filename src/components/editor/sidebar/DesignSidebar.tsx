@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/cn";
+import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import { ArtworkSection } from "./ArtworkSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
@@ -29,6 +30,10 @@ type DesignSidebarProps = {
   onShowHangerChange: (v: boolean) => void;
   labelColor: string;
   onLabelColorChange: (color: string) => void;
+  previewScene: PreviewSceneState;
+  onPreviewScenePatch: (partial: Partial<PreviewSceneState>) => void;
+  view360: boolean;
+  onView360Change: (value: boolean) => void;
 };
 
 export function DesignSidebar({
@@ -53,6 +58,10 @@ export function DesignSidebar({
   onShowHangerChange,
   labelColor,
   onLabelColorChange,
+  previewScene,
+  onPreviewScenePatch,
+  view360,
+  onView360Change,
 }: DesignSidebarProps) {
   return (
     <aside
@@ -92,11 +101,18 @@ export function DesignSidebar({
               onFabricColorChange={onFabricColorChange}
               colorMode={colorMode}
               onColorModeChange={onColorModeChange}
+              wash={previewScene.wash}
+              onWashChange={(wash) => onPreviewScenePatch({ wash })}
             />
-            <AppearanceSection />
+            <AppearanceSection
+              scene={previewScene}
+              onPatch={onPreviewScenePatch}
+            />
           </div>
         ) : (
           <SceneTabContent
+            scene={previewScene}
+            onPatch={onPreviewScenePatch}
             backdropColor={backdropColor}
             onBackdropColorChange={onBackdropColorChange}
             backdropBrightness={backdropBrightness}
@@ -111,6 +127,8 @@ export function DesignSidebar({
             onShowHangerChange={onShowHangerChange}
             labelColor={labelColor}
             onLabelColorChange={onLabelColorChange}
+            view360={view360}
+            onView360Change={onView360Change}
           />
         )}
       </div>

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Pipette } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { hexEquals, normalizeHex } from "@/lib/color";
@@ -13,7 +12,7 @@ const swatches = [
   "#5a6b52",
   "#3d5a45",
   "#2f4538",
-  "#8b3a3a",
+  "#8B3A3B",
   "#c45c4a",
   "#d4a574",
   "#4a6fa5",
@@ -25,6 +24,8 @@ type FabricSectionProps = {
   onFabricColorChange: (color: string) => void;
   colorMode: "solid" | "gradient";
   onColorModeChange: (mode: "solid" | "gradient") => void;
+  wash: string;
+  onWashChange: (wash: string) => void;
 };
 
 const WASH_OPTIONS = ["None", "Light", "Medium", "Heavy", "Vintage"];
@@ -34,9 +35,9 @@ export function FabricSection({
   onFabricColorChange,
   colorMode,
   onColorModeChange,
+  wash,
+  onWashChange,
 }: FabricSectionProps) {
-  const [wash, setWash] = useState("None");
-
   return (
     <section>
       <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Fabric</h3>
@@ -85,7 +86,7 @@ export function FabricSection({
       </SidebarRow>
 
       <SidebarRow label="Wash" className="pt-0">
-        <SidebarSelect value={wash} onChange={setWash} options={WASH_OPTIONS} />
+        <SidebarSelect value={wash} onChange={onWashChange} options={WASH_OPTIONS} />
       </SidebarRow>
     </section>
   );

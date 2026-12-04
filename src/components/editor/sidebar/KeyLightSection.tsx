@@ -5,11 +5,24 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { SidebarSlider } from "./ui/SidebarControls";
 
-export function KeyLightSection() {
+type KeyLightSectionProps = {
+  side: number;
+  height: number;
+  power: number;
+  onSideChange: (value: number) => void;
+  onHeightChange: (value: number) => void;
+  onPowerChange: (value: number) => void;
+};
+
+export function KeyLightSection({
+  side,
+  height,
+  power,
+  onSideChange,
+  onHeightChange,
+  onPowerChange,
+}: KeyLightSectionProps) {
   const [open, setOpen] = useState(true);
-  const [side, setSide] = useState(67);
-  const [height, setHeight] = useState(24);
-  const [power, setPower] = useState(3);
 
   return (
     <section className="border-t border-bb-border">
@@ -35,7 +48,7 @@ export function KeyLightSection() {
             min={0}
             max={360}
             step={1}
-            onChange={setSide}
+            onChange={onSideChange}
             format={(v) => `${Math.round(v)}°`}
           />
           <SidebarSlider
@@ -44,7 +57,7 @@ export function KeyLightSection() {
             min={0}
             max={90}
             step={1}
-            onChange={setHeight}
+            onChange={onHeightChange}
             format={(v) => `${Math.round(v)}°`}
           />
           <SidebarSlider
@@ -53,7 +66,7 @@ export function KeyLightSection() {
             min={0}
             max={10}
             step={0.1}
-            onChange={setPower}
+            onChange={onPowerChange}
             format={(v) => v.toFixed(1)}
           />
         </div>

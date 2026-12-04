@@ -1,26 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { HangerIcon, RotateThreeDIcon } from "@hugeicons/core-free-icons";
-import { ChevronDown, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { getGlbUrlForModel } from "../modelCatalog";
 import { ModelSelector } from "../ModelSelector";
-import { TShirtScene } from "./TShirtScene";
+import { Preview3DScene } from "./Preview3DScene";
 
 type Preview3DPanelProps = {
   className?: string;
   previewView: "front" | "back" | "side";
   onPreviewViewChange: (v: "front" | "back" | "side") => void;
   fabricColor: string;
+  colorMode: "solid" | "gradient";
   backdropColor: string;
   backdropBrightness: number;
   backdropContrast: number;
+  studioBackdrop: boolean;
   hangerColor: string;
+  labelColor: string;
   showHanger: boolean;
   onShowHangerChange: (v: boolean) => void;
   selectedModelId: string;
   onModelChange: (id: string) => void;
+  previewScene: PreviewSceneState;
+  view360: boolean;
+  onView360Change: (value: boolean) => void;
 };
 
 const views = [
@@ -34,16 +41,26 @@ export function Preview3DPanel({
   previewView,
   onPreviewViewChange,
   fabricColor,
+  colorMode,
   backdropColor,
   backdropBrightness,
   backdropContrast,
+  studioBackdrop,
   hangerColor,
+  labelColor,
   showHanger,
   onShowHangerChange,
   selectedModelId,
   onModelChange,
+  previewScene,
+  view360,
+  onView360Change,
 }: Preview3DPanelProps) {
-  const [view360, setView360] = useState(false);
+  const [resetToken, setResetToken] = useState(0);
+
+  const toggleView360 = useCallback(() => {
+    onView360Change(!view360);
+  }, [onView360Change, view360]);
 
   return (
     <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
@@ -69,15 +86,21 @@ export function Preview3DPanel({
         className="relative min-h-0 flex-1 overflow-hidden"
         style={{ backgroundColor: backdropColor }}
       >
-        <TShirtScene
+        <Preview3DScene
+          glbUrl={getGlbUrlForModel(selectedModelId)}
           fabricColor={fabricColor}
+          colorMode={colorMode}
           backdropColor={backdropColor}
           backdropBrightness={backdropBrightness}
           backdropContrast={backdropContrast}
+          studioBackdrop={studioBackdrop}
           hangerColor={hangerColor}
+          labelColor={labelColor}
           showHanger={showHanger}
           previewView={previewView}
           view360={view360}
+          resetToken={resetToken}
+          previewScene={previewScene}
         />
 
         <ModelSelector
@@ -90,12 +113,13 @@ export function Preview3DPanel({
 
         <PreviewControls
           view360={view360}
-          onView360Change={setView360}
+          onView360Change={toggleView360}
           showHanger={showHanger}
           onShowHangerChange={onShowHangerChange}
           onResetView={() => {
             onPreviewViewChange("front");
-            setView360(false);
+            onView360Change(false);
+            setResetToken((t) => t + 1);
           }}
         />
       </div>
@@ -151,7 +175,7 @@ function PreviewControls({
   onResetView,
 }: {
   view360: boolean;
-  onView360Change: (v: boolean) => void;
+  onView360Change: () => void;
   showHanger: boolean;
   onShowHangerChange: (v: boolean) => void;
   onResetView: () => void;
@@ -170,7 +194,7 @@ function PreviewControls({
         type="button"
         aria-pressed={view360}
         aria-label={view360 ? "Turn off 360 view" : "Turn on 360 view"}
-        onClick={() => onView360Change(!view360)}
+        onClick={onView360Change}
         className={toggleSurface(view360)}
       >
         <HugeiconsIcon icon={RotateThreeDIcon} size={18} strokeWidth={1.75} />

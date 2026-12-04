@@ -101,12 +101,35 @@ const PatternViewportContext = createContext<PatternViewportContextValue | null>
   null,
 );
 
-export function PatternViewportProvider({ children }: { children: ReactNode }) {
+type PatternViewportProviderProps = {
+  children: ReactNode;
+  showAnnotations?: boolean;
+  onShowAnnotationsChange?: (value: boolean) => void;
+};
+
+export function PatternViewportProvider({
+  children,
+  showAnnotations: showAnnotationsProp,
+  onShowAnnotationsChange,
+}: PatternViewportProviderProps) {
   const [zoom, setZoom] = useState(PATTERN_ZOOM_DEFAULT);
   const [fitBaselineZoom, setFitBaselineZoom] = useState(100);
   const [pan, setPan] = useState({ x: RULER_INSET_LEFT, y: RULER_INSET_TOP });
   const [unit, setUnit] = useState<PatternUnit>("cm");
-  const [showAnnotations, setShowAnnotations] = useState(true);
+  const [showAnnotationsInternal, setShowAnnotationsInternal] = useState(true);
+  const showAnnotationsControlled = showAnnotationsProp !== undefined;
+  const showAnnotations = showAnnotationsControlled
+    ? showAnnotationsProp
+    : showAnnotationsInternal;
+  const setShowAnnotations = useCallback(
+    (value: boolean) => {
+      onShowAnnotationsChange?.(value);
+      if (!showAnnotationsControlled) {
+        setShowAnnotationsInternal(value);
+      }
+    },
+    [onShowAnnotationsChange, showAnnotationsControlled],
+  );
   const [activeTool, setActiveTool] = useState<PatternTool>("select");
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const zoomRef = useRef(zoom);
@@ -194,6 +217,7 @@ export function PatternViewportProvider({ children }: { children: ReactNode }) {
       pan,
       unit,
       showAnnotations,
+      setShowAnnotations,
       activeTool,
       fitToView,
       syncLayoutAtDisplayZoom,

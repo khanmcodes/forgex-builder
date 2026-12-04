@@ -1,3 +1,5 @@
+import { DEFAULT_GARMENT_GLB } from "@/lib/garmentPreview";
+
 export type ModelTier = "FREE" | "BASIC";
 
 export type GarmentModel = {
@@ -6,6 +8,8 @@ export type GarmentModel = {
   subtitle: string;
   category: string;
   tier: ModelTier;
+  /** When set, 3D preview loads this GLB from `public/`. */
+  glbUrl?: string;
 };
 
 export const MODEL_CATEGORIES = [
@@ -91,9 +95,14 @@ export const GARMENT_MODELS: GarmentModel[] = Array.from(
     return {
       id: slugify(base.name, base.subtitle, i),
       ...base,
+      ...(i === 0 ? { glbUrl: DEFAULT_GARMENT_GLB } : {}),
     };
   },
 );
+
+export function getGlbUrlForModel(modelId: string): string {
+  return getModelById(modelId)?.glbUrl ?? DEFAULT_GARMENT_GLB;
+}
 
 export const DEFAULT_MODEL_ID = GARMENT_MODELS[0].id;
 

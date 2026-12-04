@@ -9,6 +9,7 @@ import {
 } from "../ui/SidebarControls";
 import { ColorSwatches } from "../ui/ColorSwatches";
 import { DefaultSettingsSection } from "../DefaultSettingsSection";
+import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 
 const backdropSwatches = [
   "#f8f8f6",
@@ -24,7 +25,7 @@ const backdropSwatches = [
   "#7a5c9e",
   "#d4c4a8",
   "#6b2838",
-  "#3d5244",
+  "#34373c",
   "#ffffff",
   "#c9a227",
 ];
@@ -45,11 +46,13 @@ const BACKDROP_LIGHTS = [
   "Soft gradient",
   "Studio grey",
   "None",
-];
+] as const;
 
 const LABEL_SHAPES = ["Small woven", "Large woven", "Printed", "Heat transfer"];
 
 type SceneTabContentProps = {
+  scene: PreviewSceneState;
+  onPatch: (partial: Partial<PreviewSceneState>) => void;
   backdropColor: string;
   onBackdropColorChange: (color: string) => void;
   backdropBrightness: number;
@@ -64,9 +67,13 @@ type SceneTabContentProps = {
   onShowHangerChange: (v: boolean) => void;
   labelColor: string;
   onLabelColorChange: (color: string) => void;
+  view360: boolean;
+  onView360Change: (value: boolean) => void;
 };
 
 export function SceneTabContent({
+  scene,
+  onPatch,
   backdropColor,
   onBackdropColorChange,
   backdropBrightness,
@@ -81,18 +88,15 @@ export function SceneTabContent({
   onShowHangerChange,
   labelColor,
   onLabelColorChange,
+  view360,
+  onView360Change,
 }: SceneTabContentProps) {
-  const [studioHdri, setStudioHdri] = useState(true);
-  const [hdriIntensity, setHdriIntensity] = useState(1.15);
-  const [hdriRotation, setHdriRotation] = useState(38);
-  const [backdropShadow, setBackdropShadow] = useState(false);
-  const [backdropLight, setBackdropLight] = useState("Leaf shadows");
-  const [invertLight, setInvertLight] = useState(false);
-
-  const [neckLabel, setNeckLabel] = useState(false);
   const [labelShape, setLabelShape] = useState("Small woven");
-  const [autoRotate, setAutoRotate] = useState(false);
-  const [patternMarkings, setPatternMarkings] = useState(true);
+
+  const setAutoRotate = (value: boolean) => {
+    onPatch({ autoRotate3d: value });
+    onView360Change(value);
+  };
 
   return (
     <div className="flex flex-col gap-1 pb-2">
@@ -102,29 +106,29 @@ export function SceneTabContent({
         <SidebarRow label="Studio HDRI">
           <SidebarToggle
             label="Studio HDRI"
-            checked={studioHdri}
-            onChange={setStudioHdri}
+            checked={scene.studioHdri}
+            onChange={(studioHdri) => onPatch({ studioHdri })}
           />
         </SidebarRow>
 
-        {studioHdri && (
+        {scene.studioHdri && (
           <>
             <SidebarSlider
               label="HDRI intensity"
-              value={hdriIntensity}
+              value={scene.hdriIntensity}
               min={0}
               max={3}
               step={0.01}
-              onChange={setHdriIntensity}
+              onChange={(hdriIntensity) => onPatch({ hdriIntensity })}
               format={(v) => v.toFixed(2)}
             />
             <SidebarSlider
               label="HDRI rotation"
-              value={hdriRotation}
+              value={scene.hdriRotation}
               min={0}
               max={360}
               step={1}
-              onChange={setHdriRotation}
+              onChange={(hdriRotation) => onPatch({ hdriRotation })}
               format={(v) => `${Math.round(v)}°`}
             />
           </>
@@ -141,8 +145,8 @@ export function SceneTabContent({
         <SidebarRow label="Shadow on the backdrop">
           <SidebarToggle
             label="Shadow on the backdrop"
-            checked={backdropShadow}
-            onChange={setBackdropShadow}
+            checked={scene.backdropShadow}
+            onChange={(backdropShadow) => onPatch({ backdropShadow })}
           />
         </SidebarRow>
 
@@ -156,17 +160,21 @@ export function SceneTabContent({
 
         <SidebarRow label="Backdrop light">
           <SidebarSelect
-            value={backdropLight}
-            onChange={setBackdropLight}
-            options={BACKDROP_LIGHTS}
+            value={scene.backdropLight}
+            onChange={(backdropLight) =>
+              onPatch({
+                backdropLight: backdropLight as PreviewSceneState["backdropLight"],
+              })
+            }
+            options={[...BACKDROP_LIGHTS]}
           />
         </SidebarRow>
 
         <SidebarRow label="Invert light">
           <SidebarToggle
             label="Invert light"
-            checked={invertLight}
-            onChange={setInvertLight}
+            checked={scene.invertBackdropLight}
+            onChange={(invertBackdropLight) => onPatch({ invertBackdropLight })}
           />
         </SidebarRow>
 
@@ -216,8 +224,8 @@ export function SceneTabContent({
         <SidebarRow label="Neck label">
           <SidebarToggle
             label="Neck label"
-            checked={neckLabel}
-            onChange={setNeckLabel}
+            checked={scene.neckLabel}
+            onChange={(neckLabel) => onPatch({ neckLabel })}
           />
         </SidebarRow>
 
@@ -241,7 +249,7 @@ export function SceneTabContent({
         <SidebarRow label="Auto-rotate 3D">
           <SidebarToggle
             label="Auto-rotate 3D"
-            checked={autoRotate}
+            checked={view360}
             onChange={setAutoRotate}
           />
         </SidebarRow>
@@ -249,8 +257,8 @@ export function SceneTabContent({
         <SidebarRow label="Pattern markings">
           <SidebarToggle
             label="Pattern markings"
-            checked={patternMarkings}
-            onChange={setPatternMarkings}
+            checked={scene.patternMarkings}
+            onChange={(patternMarkings) => onPatch({ patternMarkings })}
           />
         </SidebarRow>
       </section>

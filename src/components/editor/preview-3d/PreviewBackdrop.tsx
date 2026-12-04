@@ -1,165 +1,105 @@
-import { cn } from "@/lib/cn";
+import type { BackdropLightMode } from "@/lib/previewSceneSettings";
 
-type PreviewView = "front" | "back" | "side";
-
-type TShirtSceneProps = {
-  fabricColor: string;
+type PreviewBackdropProps = {
   backdropColor: string;
   backdropBrightness: number;
   backdropContrast: number;
-  hangerColor: string;
-  showHanger: boolean;
-  previewView: PreviewView;
-  view360?: boolean;
+  studioBackdrop: boolean;
+  backdropLight: BackdropLightMode;
+  invertBackdropLight: boolean;
 };
 
-export function TShirtScene({
-  fabricColor,
+export function PreviewBackdrop({
   backdropColor,
   backdropBrightness,
   backdropContrast,
-  hangerColor,
-  showHanger,
-  previewView,
-  view360 = false,
-}: TShirtSceneProps) {
-  const viewClass =
-    previewView === "back"
-      ? "bb-preview-view-back"
-      : previewView === "side"
-        ? "bb-preview-view-side"
-        : "bb-preview-view-front";
-  const darker = shadeColor(fabricColor, -18);
-  const highlight = shadeColor(fabricColor, 12);
+  studioBackdrop,
+  backdropLight,
+  invertBackdropLight,
+}: PreviewBackdropProps) {
   const backdropHi = shadeColor(backdropColor, 20);
   const backdropLo = shadeColor(backdropColor, -25);
-  const hangerHi = shadeColor(hangerColor, 35);
-  const hangerLo = shadeColor(hangerColor, -35);
-  const hookStroke = shadeColor(hangerColor, -55);
+  const backdropFilter = `blur(38px) brightness(${backdropBrightness}) contrast(${backdropContrast}) saturate(1.08)${
+    invertBackdropLight ? " invert(1)" : ""
+  }`;
 
-  const backdropFilter = `blur(8px) brightness(${backdropBrightness}) contrast(${backdropContrast}) saturate(1.08)`;
-
-  return (
-    <div className="relative h-full w-full overflow-hidden">
-      <div className="absolute inset-0 overflow-hidden" aria-hidden>
-        <div
-          className="absolute -inset-[18%] scale-[1.28]"
-          style={{ filter: backdropFilter }}
-        >
-          <div
-            className="absolute inset-0"
-            style={{
-              background: `radial-gradient(ellipse 90% 80% at 50% 36%, ${backdropHi} 0%, ${backdropColor} 48%, ${backdropLo} 100%)`,
-            }}
-          />
-          <DappledBackdropPattern tone={backdropColor} />
-        </div>
-      </div>
+  if (!studioBackdrop) {
+    return (
       <div
-        className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(ellipse_78%_68%_at_50%_44%,transparent_48%,rgba(0,0,0,0.22)_100%)]"
+        className="absolute inset-0 z-0 bg-[#121214]"
+        style={{ backgroundColor: backdropColor }}
         aria-hidden
       />
+    );
+  }
+
+  return (
+    <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden>
       <div
-        className={cn(
-          "pointer-events-none absolute inset-0 z-10 flex items-center justify-center",
-          view360 ? "bb-preview-spin" : "bb-preview-stage",
-          !view360 && viewClass,
-        )}
-        aria-hidden
+        className="absolute -inset-[18%] scale-[1.28]"
+        style={{ filter: backdropFilter }}
       >
-        <svg viewBox="0 0 400 520" className="h-full w-full">
-        <defs>
-          <linearGradient
-            id="hangerMetal"
-            x1="0%"
-            y1="0%"
-            x2="100%"
-            y2="100%"
-          >
-            <stop offset="0%" stopColor={hangerHi} />
-            <stop offset="50%" stopColor={hangerColor} />
-            <stop offset="100%" stopColor={hangerLo} />
-          </linearGradient>
-          <linearGradient id="shirtShade" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={highlight} />
-            <stop offset="100%" stopColor={darker} />
-          </linearGradient>
-          <filter id="softShadow">
-            <feDropShadow dx="0" dy="8" stdDeviation="12" floodOpacity="0.25" />
-          </filter>
-        </defs>
-
-        <ellipse cx="200" cy="470" rx="120" ry="18" fill="rgba(0,0,0,0.2)" />
-
-        {showHanger && (
-          <>
-            <path
-              d="M 200 55 L 175 95 L 55 115 L 68 135 L 175 118 L 175 380 Q 200 395 225 380 L 225 118 L 332 135 L 345 115 L 225 95 Z"
-              fill="url(#hangerMetal)"
-              stroke={hangerLo}
-              strokeWidth="1"
-            />
-            <path
-              d="M 200 55 Q 200 42 212 40"
-              fill="none"
-              stroke={hookStroke}
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-          </>
-        )}
-
-        <g filter="url(#softShadow)">
-          <path
-            d="M 118 145 
-               Q 145 128 175 132 
-               L 195 118 Q 200 108 205 118 L 225 132 Q 255 128 282 145
-               L 310 175 L 298 195 L 268 178 L 268 400 Q 200 430 132 400 L 132 178 L 102 195 L 90 175 Z"
-            fill="url(#shirtShade)"
-          />
-          <path
-            d="M 155 178 Q 200 188 245 178"
-            fill="none"
-            stroke={darker}
-            strokeWidth="1.5"
-            opacity="0.5"
-          />
-          <text
-            x="200"
-            y="265"
-            textAnchor="middle"
-            fill="white"
-            fontSize="15"
-            fontWeight="700"
-            opacity="0.95"
-          >
-            BUILD IT.
-          </text>
-          <text
-            x="200"
-            y="282"
-            textAnchor="middle"
-            fill="white"
-            fontSize="15"
-            fontWeight="700"
-            opacity="0.95"
-          >
-            NOT GENERATE IT.
-          </text>
-        </g>
-        </svg>
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse 90% 80% at 50% 36%, ${backdropHi} 0%, ${backdropColor} 48%, ${backdropLo} 100%)`,
+          }}
+        />
+        <DappledBackdropPattern
+          tone={backdropColor}
+          mode={backdropLight}
+        />
       </div>
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_68%_at_50%_44%,transparent_48%,rgba(0,0,0,0.22)_100%)]"
+        aria-hidden
+      />
     </div>
   );
 }
 
-function DappledBackdropPattern({ tone }: { tone: string }) {
+function DappledBackdropPattern({
+  tone,
+  mode,
+}: {
+  tone: string;
+  mode: BackdropLightMode;
+}) {
   const shadowDeep = shadeColor(tone, -42);
   const shadowMid = shadeColor(tone, -28);
   const highlight = shadeColor(tone, 32);
-
   const foliageTile = buildFoliageShadowSvg(shadowDeep, shadowMid);
   const lightTile = buildDappleLightSvg(highlight);
+
+  if (mode === "None") {
+    return null;
+  }
+
+  if (mode === "Soft gradient") {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage: [
+            `radial-gradient(ellipse 55% 48% at 28% 22%, ${hexToRgba(highlight, 0.55)} 0%, transparent 72%)`,
+            `radial-gradient(ellipse 50% 45% at 78% 32%, rgba(255, 255, 255, 0.35) 0%, transparent 70%)`,
+          ].join(", "),
+        }}
+      />
+    );
+  }
+
+  if (mode === "Studio grey") {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0 opacity-40"
+        style={{
+          backgroundImage: `radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1.75px)`,
+          backgroundSize: "28px 28px",
+        }}
+      />
+    );
+  }
 
   return (
     <>
