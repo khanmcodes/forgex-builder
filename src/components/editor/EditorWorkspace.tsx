@@ -10,6 +10,10 @@ import {
   DEFAULT_PREVIEW_SCENE,
   type PreviewSceneState,
 } from "@/lib/previewSceneSettings";
+import {
+  createDefaultFabricGradient,
+  type FabricGradient,
+} from "@/lib/fabricGradient";
 
 export type ViewMode = "sewing" | "split" | "3d";
 
@@ -22,6 +26,19 @@ export function EditorWorkspace() {
   );
   const [fabricColor, setFabricColor] = useState("#8B3A3B");
   const [colorMode, setColorMode] = useState<"solid" | "gradient">("solid");
+  const [fabricGradient, setFabricGradient] = useState<FabricGradient>(() =>
+    createDefaultFabricGradient("#8B3A3B"),
+  );
+
+  const handleColorModeChange = useCallback(
+    (mode: "solid" | "gradient") => {
+      setColorMode(mode);
+      if (mode === "gradient") {
+        setFabricGradient(createDefaultFabricGradient(fabricColor));
+      }
+    },
+    [fabricColor],
+  );
 
   const [backdropColor, setBackdropColor] = useState("#34373C");
   const [backdropBrightness, setBackdropBrightness] = useState(1);
@@ -74,6 +91,8 @@ export function EditorWorkspace() {
               patternSide={patternSide}
               onPatternSideChange={setPatternSide}
               fabricColor={fabricColor}
+              colorMode={colorMode}
+              fabricGradient={fabricGradient}
               patternMarkings={previewScene.patternMarkings}
               onPatternMarkingsChange={setPatternMarkings}
             />
@@ -89,6 +108,7 @@ export function EditorWorkspace() {
               onPreviewViewChange={setPreviewView}
               fabricColor={fabricColor}
               colorMode={colorMode}
+              fabricGradient={fabricGradient}
               backdropColor={studioBackdrop ? backdropColor : "#121214"}
               backdropBrightness={backdropBrightness}
               backdropContrast={backdropContrast}
@@ -111,7 +131,9 @@ export function EditorWorkspace() {
             fabricColor={fabricColor}
             onFabricColorChange={setFabricColor}
             colorMode={colorMode}
-            onColorModeChange={setColorMode}
+            onColorModeChange={handleColorModeChange}
+            fabricGradient={fabricGradient}
+            onFabricGradientChange={setFabricGradient}
             backdropColor={backdropColor}
             onBackdropColorChange={setBackdropColor}
             backdropBrightness={backdropBrightness}

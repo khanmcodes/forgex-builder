@@ -12,11 +12,13 @@ import {
 import * as THREE from "three";
 import type { ComponentRef } from "react";
 import { cn } from "@/lib/cn";
+import { adjustFabricColor, hexForThreeColor } from "@/lib/fabricColor";
+import type { FabricGradient } from "@/lib/fabricGradient";
 import {
-  adjustFabricColor,
-  hexForThreeColor,
-  shadeHex,
-} from "@/lib/fabricColor";
+  clearMeshVertexColors,
+  computeFabricHeightBounds,
+  paintMeshWorldYGradient,
+} from "@/lib/fabricGradientMesh";
 import {
   PREVIEW_BOUNDS_MARGIN,
   PREVIEW_CAMERA,
@@ -39,6 +41,7 @@ export type GarmentGLBViewerProps = {
   glbUrl: string;
   fabricColor: string;
   colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
   hangerColor: string;
   labelColor: string;
   showHanger: boolean;
@@ -96,6 +99,7 @@ function GarmentScene({
   glbUrl,
   fabricColor,
   colorMode,
+  fabricGradient,
   hangerColor,
   labelColor,
   showHanger,
@@ -118,6 +122,7 @@ function GarmentScene({
           url={glbUrl}
           fabricColor={fabricColor}
           colorMode={colorMode}
+          fabricGradient={fabricGradient}
           hangerColor={hangerColor}
           labelColor={labelColor}
           showHanger={showHanger}
@@ -164,6 +169,7 @@ function GarmentModel({
   url,
   fabricColor,
   colorMode,
+  fabricGradient,
   hangerColor,
   labelColor,
   showHanger,
@@ -173,6 +179,7 @@ function GarmentModel({
   url: string;
   fabricColor: string;
   colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
   hangerColor: string;
   labelColor: string;
   showHanger: boolean;
@@ -192,9 +199,13 @@ function GarmentModel({
       previewScene.fabricBrightness,
       previewScene.fabricContrast,
     );
-    const fabricHex =
-      colorMode === "gradient" ? shadeHex(baseFabric, 14) : baseFabric;
-    const fabricMain = new THREE.Color(hexForThreeColor(fabricHex));
+    const fabricMain = new THREE.Color(hexForThreeColor(baseFabric));
+    const useGradient = colorMode === "gradient";
+    const gradientBounds = useGradient
+      ? computeFabricHeightBounds(root, (mesh) => {
+          return classifyGarmentMesh(mesh.name) === "fabric";
+        })
+      : null;
     const hanger = new THREE.Color(hexForThreeColor(hangerColor, "#F5F5F5"));
     const label = new THREE.Color(hexForThreeColor(labelColor, "#FFFFFF"));
     const roughness = materialRoughness(
@@ -236,16 +247,29 @@ function GarmentModel({
 
       object.visible = true;
       ensureMeshStandardMaterial(object);
+      if (useGradient && gradientBounds) {
+        paintMeshWorldYGradient(
+          object,
+          fabricGradient,
+          gradientBounds,
+          previewScene.fabricBrightness,
+          previewScene.fabricContrast,
+        );
+      } else {
+        clearMeshVertexColors(object);
+      }
       applyMeshMaterial(object, fabricMain, {
         roughness,
         metalness: previewScene.material === "Polyester" ? 0.08 : 0.02,
         bumpScale,
+        vertexColors: useGradient && !!gradientBounds,
       });
     });
   }, [
     root,
     fabricColor,
     colorMode,
+    fabricGradient,
     hangerColor,
     labelColor,
     showHanger,
@@ -304,7 +328,12 @@ function ensureMeshStandardMaterial(mesh: THREE.Mesh) {
 function applyMeshMaterial(
   mesh: THREE.Mesh,
   color: THREE.Color,
-  opts: { roughness: number; metalness: number; bumpScale: number },
+  opts: {
+    roughness: number;
+    metalness: number;
+    bumpScale: number;
+    vertexColors?: boolean;
+  },
 ) {
   const materials = Array.isArray(mesh.material)
     ? mesh.material
@@ -313,7 +342,13 @@ function applyMeshMaterial(
   for (const material of materials) {
     if (!material) continue;
     if (material instanceof THREE.MeshStandardMaterial) {
-      material.color.copy(color);
+      material.map = null;
+      material.vertexColors = !!opts.vertexColors;
+      if (opts.vertexColors) {
+        material.color.set(0xffffff);
+      } else {
+        material.color.copy(color);
+      }
       material.roughness = opts.roughness;
       material.metalness = opts.metalness;
       material.envMapIntensity = 1.1;

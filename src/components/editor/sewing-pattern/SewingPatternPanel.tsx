@@ -6,12 +6,15 @@ import { PatternToolbar } from "./PatternToolbar";
 import { PatternCanvas } from "./PatternCanvas";
 import { PatternFooter } from "./PatternFooter";
 import { PatternViewportProvider } from "./PatternViewportContext";
+import type { FabricGradient } from "@/lib/fabricGradient";
 
 type SewingPatternPanelProps = {
   className?: string;
   patternSide: "outside" | "inside";
   onPatternSideChange: (side: "outside" | "inside") => void;
   fabricColor: string;
+  colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
   patternMarkings: boolean;
   onPatternMarkingsChange: (value: boolean) => void;
 };
@@ -36,6 +39,8 @@ function SewingPatternPanelInner({
   patternSide,
   onPatternSideChange,
   fabricColor,
+  colorMode,
+  fabricGradient,
 }: Omit<
   SewingPatternPanelProps,
   "patternMarkings" | "onPatternMarkingsChange"
@@ -55,7 +60,11 @@ function SewingPatternPanelInner({
       <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-[#1b1b1e]">
         <PatternRulers />
         <PatternToolbar />
-        <PatternCanvas fabricColor={fabricColor} />
+        <PatternCanvas
+          fabricColor={fabricColor}
+          colorMode={colorMode}
+          fabricGradient={fabricGradient}
+        />
         <PatternFooter />
       </div>
     </section>

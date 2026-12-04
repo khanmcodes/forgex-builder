@@ -1,10 +1,18 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pipette } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { hexEquals, normalizeHex } from "@/lib/color";
+import { hexEquals, normalizeHex, pickScreenColor } from "@/lib/color";
 import { SidebarRow, SidebarSelect, SidebarSegmented } from "./ui/SidebarControls";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
+import { FabricGradientEditor } from "./FabricGradientEditor";
+import {
+  resolveGradientStopId,
+  setGradientStopColor,
+  sortGradientStops,
+  type FabricGradient,
+} from "@/lib/fabricGradient";
 
 const swatches = [
   "#f5f5f5",
@@ -24,6 +32,8 @@ type FabricSectionProps = {
   onFabricColorChange: (color: string) => void;
   colorMode: "solid" | "gradient";
   onColorModeChange: (mode: "solid" | "gradient") => void;
+  fabricGradient: FabricGradient;
+  onFabricGradientChange: (gradient: FabricGradient) => void;
   wash: string;
   onWashChange: (wash: string) => void;
 };
@@ -35,9 +45,55 @@ export function FabricSection({
   onFabricColorChange,
   colorMode,
   onColorModeChange,
+  fabricGradient,
+  onFabricGradientChange,
   wash,
   onWashChange,
 }: FabricSectionProps) {
+  const [selectedGradientStopId, setSelectedGradientStopId] = useState("");
+
+  useEffect(() => {
+    if (colorMode !== "gradient") return;
+    setSelectedGradientStopId((current) =>
+      resolveGradientStopId(fabricGradient, current),
+    );
+  }, [colorMode, fabricGradient]);
+
+  const activeColor = useMemo(() => {
+    if (colorMode === "solid") return normalizeHex(fabricColor);
+    const stop = fabricGradient.stops.find(
+      (entry) => entry.id === selectedGradientStopId,
+    );
+    return normalizeHex(
+      stop?.color ?? sortGradientStops(fabricGradient.stops)[0]?.color ?? fabricColor,
+    );
+  }, [colorMode, fabricColor, fabricGradient, selectedGradientStopId]);
+
+  const applyActiveColor = useCallback(
+    (hex: string) => {
+      const normalized = normalizeHex(hex);
+      if (colorMode === "solid") {
+        onFabricColorChange(normalized);
+        return;
+      }
+      const stopId = resolveGradientStopId(
+        fabricGradient,
+        selectedGradientStopId,
+      );
+      if (!stopId) return;
+      onFabricGradientChange(
+        setGradientStopColor(fabricGradient, stopId, normalized),
+      );
+    },
+    [
+      colorMode,
+      fabricGradient,
+      onFabricColorChange,
+      onFabricGradientChange,
+      selectedGradientStopId,
+    ],
+  );
+
   return (
     <section>
       <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Fabric</h3>
@@ -51,23 +107,31 @@ export function FabricSection({
             key={color}
             type="button"
             aria-label={`Color ${color}`}
-            onClick={() => onFabricColorChange(normalizeHex(color))}
+            onClick={() => applyActiveColor(color)}
             className={cn(
               "h-7 w-7 rounded-full border-2 transition-transform hover:scale-105",
-              hexEquals(fabricColor, color) ? "border-white" : "border-transparent",
+              hexEquals(activeColor, color) ? "border-white" : "border-transparent",
             )}
             style={{ backgroundColor: color }}
           />
         ))}
         <ColorWheelTrigger
           className="h-7 w-7"
-          title="Fabric colour"
-          value={normalizeHex(fabricColor)}
-          onApply={(hex) => onFabricColorChange(normalizeHex(hex))}
+          title={
+            colorMode === "gradient"
+              ? "Gradient stop colour"
+              : "Fabric colour"
+          }
+          value={activeColor}
+          onApply={applyActiveColor}
         />
         <button
           type="button"
           aria-label="Eyedropper"
+          onClick={async () => {
+            const picked = await pickScreenColor();
+            if (picked) applyActiveColor(picked);
+          }}
           className="flex h-7 w-7 items-center justify-center rounded-full border border-bb-border bg-bb-surface text-bb-muted hover:text-bb-text"
         >
           <Pipette className="h-[15px] w-[15px]" />
@@ -84,6 +148,18 @@ export function FabricSection({
           ]}
         />
       </SidebarRow>
+
+      {colorMode === "gradient" && (
+        <FabricGradientEditor
+          gradient={fabricGradient}
+          onChange={onFabricGradientChange}
+          selectedStopId={resolveGradientStopId(
+            fabricGradient,
+            selectedGradientStopId,
+          )}
+          onSelectedStopIdChange={setSelectedGradientStopId}
+        />
+      )}
 
       <SidebarRow label="Wash" className="pt-0">
         <SidebarSelect value={wash} onChange={onWashChange} options={WASH_OPTIONS} />

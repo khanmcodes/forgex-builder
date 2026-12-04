@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
+import type { FabricGradient } from "@/lib/fabricGradient";
 import { ArtworkSection } from "./ArtworkSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
@@ -16,6 +17,8 @@ type DesignSidebarProps = {
   onFabricColorChange: (color: string) => void;
   colorMode: "solid" | "gradient";
   onColorModeChange: (mode: "solid" | "gradient") => void;
+  fabricGradient: FabricGradient;
+  onFabricGradientChange: (gradient: FabricGradient) => void;
   backdropColor: string;
   onBackdropColorChange: (color: string) => void;
   backdropBrightness: number;
@@ -44,6 +47,8 @@ export function DesignSidebar({
   onFabricColorChange,
   colorMode,
   onColorModeChange,
+  fabricGradient,
+  onFabricGradientChange,
   backdropColor,
   onBackdropColorChange,
   backdropBrightness,
@@ -101,6 +106,8 @@ export function DesignSidebar({
               onFabricColorChange={onFabricColorChange}
               colorMode={colorMode}
               onColorModeChange={onColorModeChange}
+              fabricGradient={fabricGradient}
+              onFabricGradientChange={onFabricGradientChange}
               wash={previewScene.wash}
               onWashChange={(wash) => onPreviewScenePatch({ wash })}
             />

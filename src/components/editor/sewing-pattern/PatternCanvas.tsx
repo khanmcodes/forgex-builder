@@ -9,12 +9,22 @@ import {
   type PatternPieceData,
 } from "./patternData";
 import { PATTERN_ZOOM_DEFAULT, usePatternViewport } from "./PatternViewportContext";
+import {
+  fabricGradientSvgStops,
+  type FabricGradient,
+} from "@/lib/fabricGradient";
 
 type PatternCanvasProps = {
   fabricColor: string;
+  colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
 };
 
-export function PatternCanvas({ fabricColor }: PatternCanvasProps) {
+export function PatternCanvas({
+  fabricColor,
+  colorMode,
+  fabricGradient,
+}: PatternCanvasProps) {
   const {
     zoom,
     pan,
@@ -144,12 +154,35 @@ export function PatternCanvas({ fabricColor }: PatternCanvasProps) {
             <filter id="pieceShadow" x="-20%" y="-20%" width="140%" height="140%">
               <feDropShadow dx="0" dy="1" stdDeviation="1.5" floodOpacity="0.3" />
             </filter>
+            {colorMode === "gradient" && (
+              <linearGradient
+                id="fabric-gradient-fill"
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1180"
+                gradientUnits="userSpaceOnUse"
+              >
+                {fabricGradientSvgStops(fabricGradient).map((stop, index) => (
+                  <stop
+                    key={`fabric-stop-${index}`}
+                    offset={stop.offset}
+                    stopColor={stop.color}
+                    stopOpacity={stop.opacity}
+                  />
+                ))}
+              </linearGradient>
+            )}
           </defs>
           {PATTERN_PIECES.map((piece) => (
             <PatternPiece
               key={piece.id}
               piece={piece}
-              fabricColor={fabricColor}
+              fabricFill={
+                colorMode === "gradient"
+                  ? "url(#fabric-gradient-fill)"
+                  : fabricColor
+              }
               unit={unit}
               showAnnotations={showAnnotations}
             />
@@ -162,12 +195,12 @@ export function PatternCanvas({ fabricColor }: PatternCanvasProps) {
 
 function PatternPiece({
   piece,
-  fabricColor,
+  fabricFill,
   unit,
   showAnnotations,
 }: {
   piece: PatternPieceData;
-  fabricColor: string;
+  fabricFill: string;
   unit: "mm" | "cm" | "in";
   showAnnotations: boolean;
 }) {
@@ -189,7 +222,7 @@ function PatternPiece({
 
   return (
     <g filter="url(#pieceShadow)">
-      <path d={path} fill={fabricColor} stroke={stroke} strokeWidth={1.2} />
+      <path d={path} fill={fabricFill} stroke={stroke} strokeWidth={1.2} />
       {showAnnotations && (
         <line
           x1={cx}

@@ -7,11 +7,13 @@ import {
   type GarmentPreviewView,
 } from "@/lib/garmentPreview";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
+import type { FabricGradient } from "@/lib/fabricGradient";
 
 export type Preview3DSceneProps = {
   glbUrl?: string;
   fabricColor: string;
   colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
   backdropColor: string;
   backdropBrightness: number;
   backdropContrast: number;
@@ -29,6 +31,7 @@ export function Preview3DScene({
   glbUrl = DEFAULT_GARMENT_GLB,
   fabricColor,
   colorMode,
+  fabricGradient,
   backdropColor,
   backdropBrightness,
   backdropContrast,
@@ -56,6 +59,7 @@ export function Preview3DScene({
         glbUrl={glbUrl}
         fabricColor={fabricColor}
         colorMode={colorMode}
+        fabricGradient={fabricGradient}
         hangerColor={hangerColor}
         labelColor={labelColor}
         showHanger={showHanger}

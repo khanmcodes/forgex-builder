@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
+import type { FabricGradient } from "@/lib/fabricGradient";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { HangerIcon, RotateThreeDIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/cn";
@@ -15,6 +16,7 @@ type Preview3DPanelProps = {
   onPreviewViewChange: (v: "front" | "back" | "side") => void;
   fabricColor: string;
   colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
   backdropColor: string;
   backdropBrightness: number;
   backdropContrast: number;
@@ -42,6 +44,7 @@ export function Preview3DPanel({
   onPreviewViewChange,
   fabricColor,
   colorMode,
+  fabricGradient,
   backdropColor,
   backdropBrightness,
   backdropContrast,
@@ -90,6 +93,7 @@ export function Preview3DPanel({
           glbUrl={getGlbUrlForModel(selectedModelId)}
           fabricColor={fabricColor}
           colorMode={colorMode}
+          fabricGradient={fabricGradient}
           backdropColor={backdropColor}
           backdropBrightness={backdropBrightness}
           backdropContrast={backdropContrast}
