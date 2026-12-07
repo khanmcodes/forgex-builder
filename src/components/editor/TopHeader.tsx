@@ -21,6 +21,13 @@ type TopHeaderProps = {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   selectedModelId: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  onSave: () => void;
+  onOpen: () => void;
+  onQuickExport: () => void;
 };
 
 const viewModes: { id: ViewMode; label: string }[] = [
@@ -33,6 +40,13 @@ export function TopHeader({
   viewMode,
   onViewModeChange,
   selectedModelId,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onSave,
+  onOpen,
+  onQuickExport,
 }: TopHeaderProps) {
   const model = getModelById(selectedModelId);
 
@@ -103,30 +117,24 @@ export function TopHeader({
       </div>
 
       <div className="flex items-center gap-1.5">
-        <IconButton label="Undo">
+        <IconButton label="Undo" disabled={!canUndo} onClick={onUndo}>
           <Undo2 className="h-5 w-5" />
         </IconButton>
-        <IconButton label="Redo">
+        <IconButton label="Redo" disabled={!canRedo} onClick={onRedo}>
           <Redo2 className="h-5 w-5" />
         </IconButton>
         <div className="mx-0.5 hidden h-6 w-px bg-bb-border sm:block" />
-        <IconButton label="Save">
+        <IconButton label="Save" onClick={onSave}>
           <Save className="h-5 w-5" />
         </IconButton>
-        <IconButton label="Open folder">
+        <IconButton label="Open folder" onClick={onOpen}>
           <FolderOpen className="h-5 w-5" />
         </IconButton>
-        <IconButton label="Download">
+        <IconButton label="Download" onClick={onQuickExport}>
           <Download className="h-5 w-5" />
         </IconButton>
         <div className="mx-0.5 hidden h-6 w-px bg-bb-border md:block" />
-        <button
-          type="button"
-          className="hidden rounded-md border border-bb-border bg-transparent px-3 py-2 text-[13px] font-medium text-bb-text hover:bg-bb-surface md:block"
-        >
-          3D snapshot
-        </button>
-        <ExportMenu />
+        <ExportMenu onExportId={onQuickExport} />
         <button
           type="button"
           className="rounded-md border border-bb-border bg-bb-surface-raised px-3.5 py-2 text-[13px] font-medium text-bb-text hover:bg-bb-surface"
@@ -141,15 +149,21 @@ export function TopHeader({
 function IconButton({
   children,
   label,
+  disabled,
+  onClick,
 }: {
   children: React.ReactNode;
   label: string;
+  disabled?: boolean;
+  onClick?: () => void;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
-      className="rounded-md p-2 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
+      disabled={disabled}
+      onClick={onClick}
+      className="rounded-md p-2 text-bb-muted hover:bg-bb-surface hover:text-bb-text disabled:cursor-not-allowed disabled:opacity-35"
     >
       {children}
     </button>

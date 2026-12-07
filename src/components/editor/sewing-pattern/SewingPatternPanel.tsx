@@ -7,11 +7,10 @@ import { PatternCanvas } from "./PatternCanvas";
 import { PatternFooter } from "./PatternFooter";
 import { PatternViewportProvider } from "./PatternViewportContext";
 import type { FabricGradient } from "@/lib/fabricGradient";
+import { useEditorDesign } from "../EditorDesignContext";
 
 type SewingPatternPanelProps = {
   className?: string;
-  patternSide: "outside" | "inside";
-  onPatternSideChange: (side: "outside" | "inside") => void;
   fabricColor: string;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
@@ -36,8 +35,6 @@ export function SewingPatternPanel({
 
 function SewingPatternPanelInner({
   className,
-  patternSide,
-  onPatternSideChange,
   fabricColor,
   colorMode,
   fabricGradient,
@@ -45,6 +42,7 @@ function SewingPatternPanelInner({
   SewingPatternPanelProps,
   "patternMarkings" | "onPatternMarkingsChange"
 >) {
+  const { patternSide, setPatternSide } = useEditorDesign();
   return (
     <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
@@ -54,7 +52,7 @@ function SewingPatternPanelInner({
           </h2>
           <span className="text-[13px] text-bb-muted">6 pieces</span>
         </div>
-        <SideToggle value={patternSide} onChange={onPatternSideChange} />
+        <SideToggle value={patternSide} onChange={setPatternSide} />
       </div>
 
       <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-[#1b1b1e]">

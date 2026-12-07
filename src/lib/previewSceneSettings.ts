@@ -4,7 +4,16 @@ export type BackdropLightMode =
   | "Leaf shadows"
   | "Soft gradient"
   | "Studio grey"
+  | "Window light"
+  | "Dappled sun"
+  | "Spotlight"
   | "None";
+
+export type LabelShapeMode =
+  | "Small woven"
+  | "Large woven"
+  | "Printed"
+  | "Heat transfer";
 
 export type PreviewSceneState = {
   studioHdri: boolean;
@@ -28,6 +37,10 @@ export type PreviewSceneState = {
   keyLightHeight: number;
   keyLightPower: number;
   wash: string;
+  washStrength: number;
+  washSpotSize: number;
+  washPrintsToo: boolean;
+  labelShape: LabelShapeMode;
 };
 
 export const DEFAULT_PREVIEW_SCENE: PreviewSceneState = {
@@ -52,6 +65,10 @@ export const DEFAULT_PREVIEW_SCENE: PreviewSceneState = {
   keyLightHeight: 24,
   keyLightPower: 3,
   wash: "None",
+  washStrength: 50,
+  washSpotSize: 50,
+  washPrintsToo: true,
+  labelShape: "Small woven",
 };
 
 const MATERIAL_ROUGHNESS: Record<string, number> = {

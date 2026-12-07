@@ -1,6 +1,4 @@
 "use client";
-
-import { useState } from "react";
 import {
   SidebarRow,
   SidebarSelect,
@@ -45,6 +43,9 @@ const BACKDROP_LIGHTS = [
   "Leaf shadows",
   "Soft gradient",
   "Studio grey",
+  "Window light",
+  "Dappled sun",
+  "Spotlight",
   "None",
 ] as const;
 
@@ -69,6 +70,9 @@ type SceneTabContentProps = {
   onLabelColorChange: (color: string) => void;
   view360: boolean;
   onView360Change: (value: boolean) => void;
+  onSaveDefaults: () => void;
+  onRestoreDefaults: () => void;
+  onRestoreFactory: () => void;
 };
 
 export function SceneTabContent({
@@ -90,9 +94,10 @@ export function SceneTabContent({
   onLabelColorChange,
   view360,
   onView360Change,
+  onSaveDefaults,
+  onRestoreDefaults,
+  onRestoreFactory,
 }: SceneTabContentProps) {
-  const [labelShape, setLabelShape] = useState("Small woven");
-
   const setAutoRotate = (value: boolean) => {
     onPatch({ autoRotate3d: value });
     onView360Change(value);
@@ -231,8 +236,12 @@ export function SceneTabContent({
 
         <SidebarRow label="Label shape">
           <SidebarSelect
-            value={labelShape}
-            onChange={setLabelShape}
+            value={scene.labelShape}
+            onChange={(labelShape) =>
+              onPatch({
+                labelShape: labelShape as PreviewSceneState["labelShape"],
+              })
+            }
             options={LABEL_SHAPES}
           />
         </SidebarRow>
@@ -263,15 +272,13 @@ export function SceneTabContent({
         </SidebarRow>
       </section>
 
-      <SceneDefaultsFooter />
-    </div>
-  );
-}
-
-function SceneDefaultsFooter() {
-  return (
-    <div className="mt-3 border-t border-bb-border pt-3">
-      <DefaultSettingsSection />
+      <div className="mt-3 border-t border-bb-border pt-3">
+        <DefaultSettingsSection
+          onSave={onSaveDefaults}
+          onRestore={onRestoreDefaults}
+          onFactory={onRestoreFactory}
+        />
+      </div>
     </div>
   );
 }

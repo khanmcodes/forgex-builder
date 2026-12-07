@@ -1,0 +1,164 @@
+import { PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
+
+export type PrintSide = "outside" | "inside";
+
+export type PatternPieceId =
+  | "front"
+  | "back"
+  | "sleeve-left"
+  | "sleeve-right"
+  | "neck-front"
+  | "neck-back";
+
+export type PrintTransform = {
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+  rotationDeg: number;
+  opacity: number;
+};
+
+export type PrintLayerBase = {
+  id: string;
+  name: string;
+  side: PrintSide;
+  pieceId: PatternPieceId;
+  visible: boolean;
+  zIndex: number;
+  transform: PrintTransform;
+};
+
+export type ImagePrintLayer = PrintLayerBase & {
+  type: "image";
+  src: string;
+  naturalSize: { w: number; h: number };
+};
+
+export type TextPrintLayer = PrintLayerBase & {
+  type: "text";
+  text: string;
+  fontFamily: string;
+  fontSize: number;
+  fill: string;
+  fontWeight: number;
+  align: "left" | "center" | "right";
+  lineHeight?: number;
+  letterSpacing?: number;
+};
+
+export type ShapeKind = "rect" | "circle" | "line";
+
+export type ShapePrintLayer = PrintLayerBase & {
+  type: "shape";
+  shapeKind: ShapeKind;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+};
+
+export type PrintLayer = ImagePrintLayer | TextPrintLayer | ShapePrintLayer;
+
+export type DesignLayersState = {
+  layers: PrintLayer[];
+  selectedLayerId: string | null;
+  patternSide: PrintSide;
+  activePieceId: PatternPieceId;
+};
+
+export function createLayerId() {
+  return `layer-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function defaultTransform(
+  widthMm = 120,
+  heightMm = 40,
+  pieceId: PatternPieceId = "front",
+): PrintTransform {
+  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const pw = (piece?.widthCm ?? 53) * 10;
+  const ph = (piece?.heightCm ?? 73) * 10;
+  return {
+    xMm: Math.max(0, (pw - widthMm) / 2),
+    yMm: Math.max(0, (ph - heightMm) / 2),
+    widthMm,
+    heightMm,
+    rotationDeg: 0,
+    opacity: 1,
+  };
+}
+
+export function layerMeta(layer: PrintLayer): string {
+  return `${layer.type} · ${layer.side}`;
+}
+
+export function layerTitle(layer: PrintLayer): string {
+  if (layer.type === "text") {
+    const t = layer.text.trim();
+    return t.length > 32 ? `${t.slice(0, 32)}…` : t || "Text";
+  }
+  if (layer.type === "shape") {
+    return layer.shapeKind.charAt(0).toUpperCase() + layer.shapeKind.slice(1);
+  }
+  return layer.name || "Image";
+}
+
+export function sortLayersByZIndex(layers: PrintLayer[]): PrintLayer[] {
+  return [...layers].sort((a, b) => a.zIndex - b.zIndex);
+}
+
+export function layersForPiece(
+  layers: PrintLayer[],
+  pieceId: PatternPieceId,
+  side: PrintSide,
+  includeHidden = false,
+): PrintLayer[] {
+  return sortLayersByZIndex(
+    layers.filter(
+      (l) =>
+        l.pieceId === pieceId &&
+        l.side === side &&
+        (includeHidden || l.visible),
+    ),
+  );
+}
+
+export function visibleLayersFor3d(
+  layers: PrintLayer[],
+  side: PrintSide = "outside",
+): PrintLayer[] {
+  return sortLayersByZIndex(
+    layers.filter((l) => l.visible && l.side === side),
+  );
+}
+
+export function nextZIndex(layers: PrintLayer[]): number {
+  if (layers.length === 0) return 0;
+  return Math.max(...layers.map((l) => l.zIndex)) + 1;
+}
+
+export function fitImageToMm(
+  naturalW: number,
+  naturalH: number,
+  maxMm = 180,
+): { widthMm: number; heightMm: number } {
+  if (naturalW <= 0 || naturalH <= 0) {
+    return { widthMm: 80, heightMm: 80 };
+  }
+  const aspect = naturalW / naturalH;
+  let widthMm = maxMm;
+  let heightMm = maxMm / aspect;
+  if (heightMm > maxMm) {
+    heightMm = maxMm;
+    widthMm = maxMm * aspect;
+  }
+  return { widthMm, heightMm };
+}
+
+export const PATTERN_PIECE_IDS = PATTERN_PIECES.map(
+  (p) => p.id as PatternPieceId,
+);
+
+export function isPatternPieceId(id: string): id is PatternPieceId {
+  return PATTERN_PIECE_IDS.includes(id as PatternPieceId);
+}

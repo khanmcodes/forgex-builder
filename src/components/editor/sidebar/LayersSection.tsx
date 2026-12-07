@@ -3,58 +3,29 @@
 import { Eye, EyeOff, GripVertical, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { cn } from "@/lib/cn";
-
-type Layer = {
-  id: string;
-  title: string;
-  meta: string;
-  visible: boolean;
-};
-
-const initialLayers: Layer[] = [
-  { id: "1", title: "Forgex Builder", meta: "image · inside", visible: true },
-  {
-    id: "2",
-    title: "BUILD IT. NOT GENERATE IT.",
-    meta: "image · inside",
-    visible: true,
-  },
-  {
-    id: "3",
-    title: "BUILD IT. NOT GENERATE IT.",
-    meta: "image · outside",
-    visible: true,
-  },
-  {
-    id: "4",
-    title: "BUILD IT. NOT GENERATE IT.",
-    meta: "text · inside",
-    visible: false,
-  },
-];
+import { useEditorDesign } from "../EditorDesignContext";
+import type { PrintLayer } from "@/lib/designDocument";
 
 export function LayersSection() {
-  const [layers, setLayers] = useState(initialLayers);
+  const {
+    layers,
+    selectedLayerId,
+    selectLayer,
+    reorderLayer,
+    toggleLayerVisible,
+    duplicateLayer,
+    layerMeta,
+    layerTitle,
+  } = useEditorDesign();
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 
-  const moveLayer = useCallback((fromId: string, toId: string) => {
-    if (fromId === toId) return;
-    setLayers((prev) => {
-      const from = prev.findIndex((l) => l.id === fromId);
-      const to = prev.findIndex((l) => l.id === toId);
-      if (from < 0 || to < 0) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
-      return next;
-    });
-  }, []);
+  const sorted = [...layers].sort((a, b) => b.zIndex - a.zIndex);
 
-  const toggleVisible = (id: string) => {
-    setLayers((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l)),
-    );
+  const onAdd = () => {
+    if (selectedLayerId) {
+      duplicateLayer(selectedLayerId);
+    }
   };
 
   return (
@@ -63,49 +34,63 @@ export function LayersSection() {
         <h3 className="text-[14px] font-semibold text-bb-text">Layers</h3>
         <button
           type="button"
-          aria-label="Add layer"
-          className="rounded p-0.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
+          aria-label="Duplicate selected layer"
+          onClick={onAdd}
+          disabled={!selectedLayerId}
+          className="rounded p-0.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text disabled:opacity-40"
         >
           <Plus className="h-4 w-4" />
         </button>
       </div>
-      <ul className="flex flex-col gap-1">
-        {layers.map((layer) => (
-          <LayerRow
-            key={layer.id}
-            layer={layer}
-            isDragging={draggingId === layer.id}
-            isDropTarget={
-              dropTargetId === layer.id &&
-              draggingId !== null &&
-              draggingId !== layer.id
-            }
-            onToggleVisible={() => toggleVisible(layer.id)}
-            onDragStart={() => setDraggingId(layer.id)}
-            onDragEnter={() => setDropTargetId(layer.id)}
-            onDragLeave={() =>
-              setDropTargetId((id) => (id === layer.id ? null : id))
-            }
-            onDragEnd={() => {
-              setDraggingId(null);
-              setDropTargetId(null);
-            }}
-            onDrop={() => {
-              if (draggingId) moveLayer(draggingId, layer.id);
-              setDraggingId(null);
-              setDropTargetId(null);
-            }}
-          />
-        ))}
-      </ul>
+      {sorted.length === 0 ? (
+        <p className="text-[12px] text-bb-muted-dim">No layers yet. Add artwork above.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {sorted.map((layer) => (
+            <LayerRow
+              key={layer.id}
+              layer={layer}
+              title={layerTitle(layer)}
+              meta={layerMeta(layer)}
+              selected={layer.id === selectedLayerId}
+              isDragging={draggingId === layer.id}
+              isDropTarget={
+                dropTargetId === layer.id &&
+                draggingId !== null &&
+                draggingId !== layer.id
+              }
+              onSelect={() => selectLayer(layer.id)}
+              onToggleVisible={() => toggleLayerVisible(layer.id)}
+              onDragStart={() => setDraggingId(layer.id)}
+              onDragEnter={() => setDropTargetId(layer.id)}
+              onDragLeave={() =>
+                setDropTargetId((id) => (id === layer.id ? null : id))
+              }
+              onDragEnd={() => {
+                setDraggingId(null);
+                setDropTargetId(null);
+              }}
+              onDrop={() => {
+                if (draggingId) reorderLayer(draggingId, layer.id);
+                setDraggingId(null);
+                setDropTargetId(null);
+              }}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
 function LayerRow({
   layer,
+  title,
+  meta,
+  selected,
   isDragging,
   isDropTarget,
+  onSelect,
   onToggleVisible,
   onDragStart,
   onDragEnter,
@@ -113,9 +98,13 @@ function LayerRow({
   onDragEnd,
   onDrop,
 }: {
-  layer: Layer;
+  layer: PrintLayer;
+  title: string;
+  meta: string;
+  selected: boolean;
   isDragging: boolean;
   isDropTarget: boolean;
+  onSelect: () => void;
   onToggleVisible: () => void;
   onDragStart: () => void;
   onDragEnter: () => void;
@@ -141,7 +130,10 @@ function LayerRow({
         onDrop();
       }}
       className={cn(
-        "flex items-center gap-1.5 rounded-md border border-bb-border-subtle bg-bb-surface px-1.5 py-1.5 transition-[opacity,box-shadow,border-color]",
+        "flex items-center gap-1.5 rounded-md border px-1.5 py-1.5 transition-[opacity,box-shadow,border-color]",
+        selected
+          ? "border-bb-accent/60 bg-bb-accent-muted/25"
+          : "border-bb-border-subtle bg-bb-surface",
         hidden && "bg-bb-surface/60",
         isDragging && "opacity-45",
         isDropTarget && "border-bb-accent/50 ring-1 ring-bb-accent/35",
@@ -180,20 +172,58 @@ function LayerRow({
         )}
       </button>
 
-      <span
-        className={cn(
-          "h-8 w-8 shrink-0 rounded border border-bb-border bg-white transition-opacity",
-          hidden && "opacity-35",
-        )}
-        aria-hidden
-      />
+      <LayerThumb layer={layer} hidden={hidden} />
 
-      <LayerCopy layer={layer} hidden={hidden} />
+      <button
+        type="button"
+        onClick={onSelect}
+        className="min-w-0 flex-1 text-left"
+      >
+        <LayerCopy title={title} meta={meta} hidden={hidden} />
+      </button>
     </li>
   );
 }
 
-function LayerCopy({ layer, hidden }: { layer: Layer; hidden: boolean }) {
+function LayerThumb({ layer, hidden }: { layer: PrintLayer; hidden: boolean }) {
+  if (layer.type === "image") {
+    return (
+      <span
+        className={cn(
+          "h-8 w-8 shrink-0 overflow-hidden rounded border border-bb-border bg-white",
+          hidden && "opacity-35",
+        )}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={layer.src}
+          alt=""
+          className="h-full w-full object-cover"
+        />
+      </span>
+    );
+  }
+  return (
+    <span
+      className={cn(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded border border-bb-border bg-white text-[9px] font-bold text-[#333]",
+        hidden && "opacity-35",
+      )}
+    >
+      {layer.type === "text" ? "T" : "◼"}
+    </span>
+  );
+}
+
+function LayerCopy({
+  title,
+  meta,
+  hidden,
+}: {
+  title: string;
+  meta: string;
+  hidden: boolean;
+}) {
   return (
     <div
       className={cn(
@@ -207,9 +237,9 @@ function LayerCopy({ layer, hidden }: { layer: Layer; hidden: boolean }) {
           hidden ? "text-bb-muted" : "text-bb-text",
         )}
       >
-        {layer.title}
+        {title}
       </p>
-      <p className="truncate text-[11px] text-bb-muted-dim">{layer.meta}</p>
+      <p className="truncate text-[11px] text-bb-muted-dim">{meta}</p>
     </div>
   );
 }

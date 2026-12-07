@@ -3,6 +3,8 @@ import {
   mapNormalizedPatternPath,
   PATTERN_BACK_NORM,
   PATTERN_FRONT_NORM,
+  PATTERN_NECK_BACK_NORM,
+  PATTERN_NECK_FRONT_NORM,
   PATTERN_SLEEVE_LEFT_NORM,
   PATTERN_SLEEVE_RIGHT_NORM,
 } from "./patternReferencePaths";
@@ -25,8 +27,9 @@ export function buildPiecePath(
     case "back":
       return mapNormalizedPatternPath(PATTERN_BACK_NORM, x, y, w, h);
     case "neck-front":
+      return mapNormalizedPatternPath(PATTERN_NECK_FRONT_NORM, x, y, w, h);
     case "neck-back":
-      return ribPath(x, y, w, h);
+      return mapNormalizedPatternPath(PATTERN_NECK_BACK_NORM, x, y, w, h);
     default:
       if (piece.kind === "rib") return ribPath(x, y, w, h);
       return `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`;

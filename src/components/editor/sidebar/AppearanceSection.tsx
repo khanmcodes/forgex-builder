@@ -7,7 +7,6 @@ import {
   SidebarToggle,
 } from "./ui/SidebarControls";
 import { KeyLightSection } from "./KeyLightSection";
-import { DefaultSettingsSection } from "./DefaultSettingsSection";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 
 const MATERIALS = ["Cotton", "Polyester", "Fleece", "Jersey", "Linen"];
@@ -102,7 +101,6 @@ export function AppearanceSection({ scene, onPatch }: AppearanceSectionProps) {
         onHeightChange={(keyLightHeight) => onPatch({ keyLightHeight })}
         onPowerChange={(keyLightPower) => onPatch({ keyLightPower })}
       />
-      <DefaultSettingsSection />
     </section>
   );
 }

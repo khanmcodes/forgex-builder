@@ -1,15 +1,19 @@
 "use client";
 
-import type { ElementType } from "react";
+import { useState, type ElementType } from "react";
 import {
+  Circle,
   Hand,
   ImageIcon,
+  Minus,
   MousePointer2,
   Shapes,
+  Square,
   Type,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { usePatternViewport, type PatternTool } from "./PatternViewportContext";
+import type { ShapeKind } from "@/lib/designDocument";
 
 const tools: { id: PatternTool; icon: ElementType; label: string }[] = [
   { id: "select", icon: MousePointer2, label: "Select" },
@@ -19,10 +23,18 @@ const tools: { id: PatternTool; icon: ElementType; label: string }[] = [
   { id: "shapes", icon: Shapes, label: "Shapes" },
 ];
 
+const shapeOptions: { id: ShapeKind; icon: ElementType; label: string }[] = [
+  { id: "rect", icon: Square, label: "Rectangle" },
+  { id: "circle", icon: Circle, label: "Circle" },
+  { id: "line", icon: Minus, label: "Line" },
+];
+
 const units = ["mm", "cm", "in"] as const;
 
 export function PatternToolbar() {
-  const { activeTool, setActiveTool, unit, setUnit } = usePatternViewport();
+  const { activeTool, setActiveTool, unit, setUnit, shapeKind, setShapeKind } =
+    usePatternViewport();
+  const [shapesOpen, setShapesOpen] = useState(false);
 
   return (
     <>
@@ -32,7 +44,11 @@ export function PatternToolbar() {
             key={id}
             type="button"
             aria-label={label}
-            onClick={() => setActiveTool(id)}
+            onClick={() => {
+              setActiveTool(id);
+              if (id === "shapes") setShapesOpen((v) => !v);
+              else setShapesOpen(false);
+            }}
             className={cn(
               "flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
               activeTool === id
@@ -43,6 +59,26 @@ export function PatternToolbar() {
             <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </button>
         ))}
+        {shapesOpen && activeTool === "shapes" && (
+          <div className="mt-1 flex flex-col gap-0.5 border-t border-bb-border pt-1">
+            {shapeOptions.map(({ id, icon: Icon, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                onClick={() => setShapeKind(id)}
+                className={cn(
+                  "flex h-9 w-10 items-center justify-center rounded-lg",
+                  shapeKind === id
+                    ? "bg-bb-accent-muted text-white"
+                    : "text-bb-muted hover:bg-bb-surface-raised",
+                )}
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="absolute bottom-4 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-surface/95 p-1 shadow-lg backdrop-blur-sm">
         {units.map((u) => (

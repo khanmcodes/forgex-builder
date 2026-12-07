@@ -1,0 +1,22 @@
+"use client";
+
+import { useEditorDesign } from "../EditorDesignContext";
+import { Preview3DScene, type Preview3DSceneProps } from "./Preview3DScene";
+
+type Props = Omit<Preview3DSceneProps, "layers" | "modelId"> & {
+  selectedModelId: string;
+};
+
+export function Preview3DSceneBridge({
+  selectedModelId,
+  ...props
+}: Props) {
+  const { layers } = useEditorDesign();
+  return (
+    <Preview3DScene
+      {...props}
+      layers={layers}
+      modelId={selectedModelId}
+    />
+  );
+}

@@ -2,8 +2,8 @@
 
 import { usePatternViewport } from "./PatternViewportContext";
 
-const CM_MAJORS_H = [0, 25, 50, 75, 100];
-const CM_MAJORS_V = [0, 25, 50, 75, 100, 125];
+const CM_MAJORS_H = [0, 25, 50, 75, 100, 125, 150, 175, 200];
+const CM_MAJORS_V = [0, 25, 50, 75, 100];
 
 const RULER_INSET_LEFT = 28;
 const RULER_INSET_TOP = 24;
@@ -38,7 +38,7 @@ export function PatternRulers() {
               major
             />
           ))}
-          {Array.from({ length: 20 }, (_, i) => (i + 1) * 5)
+          {Array.from({ length: 42 }, (_, i) => (i + 1) * 5)
             .filter((cm) => cm % 25 !== 0)
             .map((cm) => (
               <RulerTickH
@@ -63,7 +63,7 @@ export function PatternRulers() {
               <RulerTickV key={cm} top={top} label={label} major />
             );
           })}
-          {Array.from({ length: 28 }, (_, i) => (i + 1) * 5)
+          {Array.from({ length: 18 }, (_, i) => (i + 1) * 5)
             .filter((cm) => cm % 25 !== 0)
             .map((cm) => (
               <RulerTickV

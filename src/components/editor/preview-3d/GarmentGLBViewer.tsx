@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import {
   Bounds,
@@ -34,6 +34,8 @@ import {
   type PreviewSceneState,
 } from "@/lib/previewSceneSettings";
 import { StudioLighting } from "./StudioLighting";
+import type { PrintLayer } from "@/lib/designDocument";
+import { composeGarmentTexture } from "@/lib/composeGarmentTexture";
 
 type OrbitControlsHandle = ComponentRef<typeof OrbitControls>;
 
@@ -51,6 +53,8 @@ export type GarmentGLBViewerProps = {
   resetToken: number;
   studioBackdrop: boolean;
   previewScene: PreviewSceneState;
+  layers: PrintLayer[];
+  modelId: string;
 };
 
 export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
@@ -109,6 +113,8 @@ function GarmentScene({
   resetToken,
   studioBackdrop,
   previewScene,
+  layers,
+  modelId,
 }: GarmentGLBViewerProps) {
   const controlsRef = useRef<OrbitControlsHandle>(null);
 
@@ -129,6 +135,8 @@ function GarmentScene({
           showHanger={showHanger}
           showLabel={previewScene.neckLabel}
           previewScene={previewScene}
+          layers={layers}
+          modelId={modelId}
         />
         <FramingDirector
           glbUrl={glbUrl}
@@ -176,6 +184,8 @@ function GarmentModel({
   showHanger,
   showLabel,
   previewScene,
+  layers,
+  modelId,
 }: {
   url: string;
   fabricColor: string;
@@ -186,8 +196,74 @@ function GarmentModel({
   showHanger: boolean;
   showLabel: boolean;
   previewScene: PreviewSceneState;
+  layers: PrintLayer[];
+  modelId: string;
 }) {
   const { scene } = useGLTF(url);
+  const [printTexture, setPrintTexture] = useState<THREE.CanvasTexture | null>(
+    null,
+  );
+  const printTextureRef = useRef<THREE.CanvasTexture | null>(null);
+
+  const useBakedTexture = layers.some((l) => l.visible);
+
+  useEffect(() => {
+    if (!useBakedTexture) {
+      printTextureRef.current?.dispose();
+      printTextureRef.current = null;
+      setPrintTexture(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const source = await composeGarmentTexture({
+        fabricColor,
+        colorMode,
+        fabricGradient,
+        fabricBrightness: previewScene.fabricBrightness,
+        fabricContrast: previewScene.fabricContrast,
+        wash: previewScene.wash,
+        washStrength: previewScene.washStrength,
+        washSpotSize: previewScene.washSpotSize,
+        washPrintsToo: previewScene.washPrintsToo,
+        layers,
+        modelId,
+      });
+      if (cancelled || !source) return;
+      const tex = new THREE.CanvasTexture(source as HTMLCanvasElement);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false;
+      tex.needsUpdate = true;
+      printTextureRef.current?.dispose();
+      printTextureRef.current = tex;
+      setPrintTexture(tex);
+    }, 80);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    useBakedTexture,
+    fabricColor,
+    colorMode,
+    fabricGradient,
+    layers,
+    modelId,
+    previewScene.fabricBrightness,
+    previewScene.fabricContrast,
+    previewScene.wash,
+    previewScene.washStrength,
+    previewScene.washSpotSize,
+    previewScene.washPrintsToo,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      printTextureRef.current?.dispose();
+    };
+  }, []);
   const root = useMemo(() => {
     const clone = scene.clone(true);
     centerAndScaleGarment(clone, PREVIEW_TARGET_HEIGHT);
@@ -195,7 +271,17 @@ function GarmentModel({
   }, [scene]);
 
   useLayoutEffect(() => {
-    const washEffect = getFabricWashEffect(previewScene.wash);
+    const washEffectRaw = getFabricWashEffect(previewScene.wash);
+    const washStrength = previewScene.washStrength / 100;
+    const washEffect = {
+      roughnessAdd: washEffectRaw.roughnessAdd * washStrength,
+      metalnessAdd: washEffectRaw.metalnessAdd * washStrength,
+      bumpScaleMul: 1 + (washEffectRaw.bumpScaleMul - 1) * washStrength,
+      brightnessMul: 1 + (washEffectRaw.brightnessMul - 1) * washStrength,
+      contrastMul: 1 + (washEffectRaw.contrastMul - 1) * washStrength,
+      envMapIntensity:
+        1.1 + (washEffectRaw.envMapIntensity - 1.1) * washStrength,
+    };
     const fabricBrightness =
       previewScene.fabricBrightness * washEffect.brightnessMul;
     const fabricContrast = previewScene.fabricContrast * washEffect.contrastMul;
@@ -205,7 +291,7 @@ function GarmentModel({
       fabricContrast,
     );
     const fabricMain = new THREE.Color(hexForThreeColor(baseFabric));
-    const useGradient = colorMode === "gradient";
+    const useGradient = colorMode === "gradient" && !useBakedTexture;
     const gradientBounds = useGradient
       ? computeFabricHeightBounds(root, (mesh) => {
           return classifyGarmentMesh(mesh.name) === "fabric";
@@ -248,9 +334,17 @@ function GarmentModel({
       if (role === "label") {
         object.visible = showLabel;
         ensureMeshStandardMaterial(object);
+        const labelScale =
+          previewScene.labelShape === "Large woven" ? 1.35 : 1;
+        object.scale.setScalar(labelScale);
+        const labelGloss =
+          previewScene.labelShape === "Printed" ||
+          previewScene.labelShape === "Heat transfer"
+            ? 0.55
+            : 0.92;
         applyMeshMaterial(object, label, {
-          roughness: 0.92,
-          metalness: 0,
+          roughness: labelGloss,
+          metalness: previewScene.labelShape === "Heat transfer" ? 0.12 : 0,
           bumpScale: 0.02,
         });
         return;
@@ -275,6 +369,7 @@ function GarmentModel({
         bumpScale,
         vertexColors: useGradient && !!gradientBounds,
         envMapIntensity: washEffect.envMapIntensity,
+        map: useBakedTexture ? printTexture : null,
       });
     });
   }, [
@@ -287,6 +382,8 @@ function GarmentModel({
     showHanger,
     showLabel,
     previewScene,
+    useBakedTexture,
+    printTexture,
   ]);
 
   return <primitive object={root} />;
@@ -346,6 +443,7 @@ function applyMeshMaterial(
     bumpScale: number;
     vertexColors?: boolean;
     envMapIntensity?: number;
+    map?: THREE.Texture | null;
   },
 ) {
   const materials = Array.isArray(mesh.material)
@@ -355,9 +453,9 @@ function applyMeshMaterial(
   for (const material of materials) {
     if (!material) continue;
     if (material instanceof THREE.MeshStandardMaterial) {
-      material.map = null;
-      material.vertexColors = !!opts.vertexColors;
-      if (opts.vertexColors) {
+      material.map = opts.map ?? null;
+      material.vertexColors = !!opts.vertexColors && !opts.map;
+      if (opts.map || opts.vertexColors) {
         material.color.set(0xffffff);
       } else {
         material.color.copy(color);

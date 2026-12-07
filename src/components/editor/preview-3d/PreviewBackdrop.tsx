@@ -101,6 +101,50 @@ function DappledBackdropPattern({
     );
   }
 
+  if (mode === "Window light") {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(115deg, ${hexToRgba(highlight, 0.65)} 0%, transparent 45%), radial-gradient(ellipse 40% 90% at 8% 50%, ${hexToRgba(highlight, 0.4)} 0%, transparent 70%)`,
+        }}
+      />
+    );
+  }
+
+  if (mode === "Dappled sun") {
+    return (
+      <>
+        <div
+          className="pointer-events-none absolute inset-0 opacity-80"
+          style={{
+            backgroundImage: `url("${lightTile}")`,
+            backgroundSize: "min(120%, 600px)",
+            backgroundPosition: "35% 40%",
+            backgroundRepeat: "repeat",
+          }}
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage: `radial-gradient(ellipse 70% 60% at 40% 30%, ${hexToRgba(highlight, 0.5)} 0%, transparent 70%)`,
+          }}
+        />
+      </>
+    );
+  }
+
+  if (mode === "Spotlight") {
+    return (
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage: `radial-gradient(ellipse 45% 55% at 50% 28%, ${hexToRgba(highlight, 0.7)} 0%, transparent 72%), radial-gradient(ellipse 90% 80% at 50% 100%, ${hexToRgba(shadowDeep, 0.45)} 0%, transparent 65%)`,
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <div

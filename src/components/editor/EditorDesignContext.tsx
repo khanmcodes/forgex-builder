@@ -1,0 +1,499 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useReducer,
+  type ReactNode,
+} from "react";
+import {
+  createLayerId,
+  defaultTransform,
+  fitImageToMm,
+  layerMeta,
+  layerTitle,
+  nextZIndex,
+  sortLayersByZIndex,
+  type DesignLayersState,
+  type ImagePrintLayer,
+  type PatternPieceId,
+  type PrintLayer,
+  type PrintSide,
+  type ShapeKind,
+  type ShapePrintLayer,
+  type TextPrintLayer,
+} from "@/lib/designDocument";
+
+const HISTORY_CAP = 50;
+
+type DesignAction =
+  | { type: "addLayer"; layer: PrintLayer; recordHistory?: boolean }
+  | {
+      type: "updateLayer";
+      id: string;
+      patch: Partial<PrintLayer> | ((layer: PrintLayer) => PrintLayer);
+      recordHistory?: boolean;
+    }
+  | { type: "removeLayer"; id: string }
+  | { type: "reorderLayer"; fromId: string; toId: string }
+  | { type: "selectLayer"; id: string | null }
+  | { type: "setPatternSide"; side: PrintSide }
+  | { type: "setActivePieceId"; pieceId: PatternPieceId }
+  | { type: "toggleLayerVisible"; id: string }
+  | { type: "duplicateLayer"; id: string }
+  | { type: "setLayers"; layers: PrintLayer[]; selectedLayerId?: string | null }
+  | { type: "undo" }
+  | { type: "redo" }
+  | { type: "commitHistory" };
+
+type HistoryBundle = Pick<DesignLayersState, "layers" | "selectedLayerId">;
+
+function snapshot(state: DesignLayersState): HistoryBundle {
+  return {
+    layers: state.layers.map((l) => ({ ...l, transform: { ...l.transform } })),
+    selectedLayerId: state.selectedLayerId,
+  };
+}
+
+function applySnapshot(
+  state: DesignReducerState,
+  snap: HistoryBundle,
+): DesignReducerState {
+  return {
+    ...state,
+    layers: snap.layers.map((l) => ({
+      ...l,
+      transform: { ...l.transform },
+    })) as PrintLayer[],
+    selectedLayerId: snap.selectedLayerId,
+  };
+}
+
+type DesignReducerState = DesignLayersState & {
+  past: HistoryBundle[];
+  future: HistoryBundle[];
+};
+
+function withHistory(
+  state: DesignReducerState,
+  next: DesignLayersState,
+  recordHistory: boolean,
+): DesignReducerState {
+  if (!recordHistory) return { ...state, ...next };
+  const past = [...state.past, snapshot(state)].slice(-HISTORY_CAP);
+  return { ...state, ...next, past, future: [] };
+}
+
+function designReducer(
+  state: DesignReducerState,
+  action: DesignAction,
+): DesignReducerState {
+  const record = action.type === "updateLayer" ? action.recordHistory !== false : true;
+
+  switch (action.type) {
+    case "addLayer": {
+      const next = withHistory(
+        state,
+        {
+          ...state,
+          layers: [...state.layers, action.layer],
+          selectedLayerId: action.layer.id,
+        },
+        action.recordHistory !== false,
+      );
+      return next;
+    }
+    case "updateLayer": {
+      const layers = state.layers.map((l) => {
+        if (l.id !== action.id) return l;
+        if (typeof action.patch === "function") {
+          return action.patch(l);
+        }
+        return { ...l, ...action.patch } as PrintLayer;
+      });
+      return withHistory(state, { ...state, layers }, record);
+    }
+    case "removeLayer": {
+      const layers = state.layers.filter((l) => l.id !== action.id);
+      const selectedLayerId =
+        state.selectedLayerId === action.id
+          ? (layers.at(-1)?.id ?? null)
+          : state.selectedLayerId;
+      return withHistory(state, { ...state, layers, selectedLayerId }, true);
+    }
+    case "reorderLayer": {
+      const { fromId, toId } = action;
+      if (fromId === toId) return state;
+      const sorted = sortLayersByZIndex(state.layers);
+      const fromIdx = sorted.findIndex((l) => l.id === fromId);
+      const toIdx = sorted.findIndex((l) => l.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return state;
+      const next = [...sorted];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      const layers = next.map((l, i) => ({ ...l, zIndex: i }));
+      return withHistory(state, { ...state, layers }, true);
+    }
+    case "selectLayer":
+      return { ...state, selectedLayerId: action.id };
+    case "setPatternSide":
+      return { ...state, patternSide: action.side };
+    case "setActivePieceId":
+      return { ...state, activePieceId: action.pieceId };
+    case "toggleLayerVisible":
+      return designReducer(state, {
+        type: "updateLayer",
+        id: action.id,
+        patch: (l) => ({ ...l, visible: !l.visible }),
+        recordHistory: true,
+      });
+    case "duplicateLayer": {
+      const source = state.layers.find((l) => l.id === action.id);
+      if (!source) return state;
+      const copy = {
+        ...source,
+        id: createLayerId(),
+        name: `${source.name} copy`,
+        zIndex: nextZIndex(state.layers),
+        transform: { ...source.transform },
+      } as PrintLayer;
+      return designReducer(state, { type: "addLayer", layer: copy });
+    }
+    case "setLayers":
+      return withHistory(
+        state,
+        {
+          ...state,
+          layers: action.layers,
+          selectedLayerId:
+            action.selectedLayerId !== undefined
+              ? action.selectedLayerId
+              : state.selectedLayerId,
+        },
+        true,
+      );
+    case "undo": {
+      if (state.past.length === 0) return state;
+      const past = [...state.past];
+      const prev = past.pop()!;
+      const future = [snapshot(state), ...state.future].slice(0, HISTORY_CAP);
+      return {
+        ...applySnapshot(state, prev),
+        past,
+        future,
+      };
+    }
+    case "redo": {
+      if (state.future.length === 0) return state;
+      const future = [...state.future];
+      const next = future.shift()!;
+      const past = [...state.past, snapshot(state)].slice(-HISTORY_CAP);
+      return {
+        ...applySnapshot(state, next),
+        past,
+        future,
+      };
+    }
+    case "commitHistory":
+      return withHistory(state, state, true);
+    default:
+      return state;
+  }
+}
+
+const initialState: DesignReducerState = {
+  layers: [],
+  selectedLayerId: null,
+  patternSide: "outside",
+  activePieceId: "front",
+  past: [],
+  future: [],
+};
+
+export type EditorDesignContextValue = {
+  layers: PrintLayer[];
+  selectedLayerId: string | null;
+  selectedLayer: PrintLayer | null;
+  patternSide: PrintSide;
+  activePieceId: PatternPieceId;
+  canUndo: boolean;
+  canRedo: boolean;
+  addImageLayer: (opts: {
+    src: string;
+    naturalSize: { w: number; h: number };
+    name?: string;
+    pieceId?: PatternPieceId;
+    side?: PrintSide;
+    atMm?: { xMm: number; yMm: number };
+  }) => void;
+  addTextLayer: (opts?: {
+    text?: string;
+    pieceId?: PatternPieceId;
+    side?: PrintSide;
+    atMm?: { xMm: number; yMm: number };
+  }) => void;
+  addShapeLayer: (opts: {
+    shapeKind: ShapeKind;
+    pieceId?: PatternPieceId;
+    side?: PrintSide;
+    atMm?: { xMm: number; yMm: number };
+  }) => void;
+  updateLayer: (
+    id: string,
+    patch: Partial<PrintLayer> | ((layer: PrintLayer) => PrintLayer),
+    recordHistory?: boolean,
+  ) => void;
+  updateLayerTransform: (
+    id: string,
+    patch: Partial<PrintLayer["transform"]>,
+    recordHistory?: boolean,
+  ) => void;
+  removeLayer: (id: string) => void;
+  reorderLayer: (fromId: string, toId: string) => void;
+  selectLayer: (id: string | null) => void;
+  setPatternSide: (side: PrintSide) => void;
+  setActivePieceId: (pieceId: PatternPieceId) => void;
+  toggleLayerVisible: (id: string) => void;
+  duplicateLayer: (id: string) => void;
+  pasteImageFromClipboard: (file: File) => Promise<boolean>;
+  undo: () => void;
+  redo: () => void;
+  commitHistory: () => void;
+  setLayers: (layers: PrintLayer[], selectedLayerId?: string | null) => void;
+  layerMeta: (layer: PrintLayer) => string;
+  layerTitle: (layer: PrintLayer) => string;
+};
+
+const EditorDesignContext = createContext<EditorDesignContextValue | null>(
+  null,
+);
+
+export function EditorDesignProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(designReducer, initialState);
+
+  const selectedLayer = useMemo(
+    () => state.layers.find((l) => l.id === state.selectedLayerId) ?? null,
+    [state.layers, state.selectedLayerId],
+  );
+
+  const addImageLayer = useCallback(
+    (opts: {
+      src: string;
+      naturalSize: { w: number; h: number };
+      name?: string;
+      pieceId?: PatternPieceId;
+      side?: PrintSide;
+      atMm?: { xMm: number; yMm: number };
+    }) => {
+      const pieceId = opts.pieceId ?? state.activePieceId;
+      const { widthMm, heightMm } = fitImageToMm(
+        opts.naturalSize.w,
+        opts.naturalSize.h,
+      );
+      const base = defaultTransform(widthMm, heightMm, pieceId);
+      const transform = opts.atMm
+        ? { ...base, xMm: opts.atMm.xMm, yMm: opts.atMm.yMm }
+        : base;
+      const layer: ImagePrintLayer = {
+        type: "image",
+        id: createLayerId(),
+        name: opts.name ?? "Image",
+        side: opts.side ?? state.patternSide,
+        pieceId,
+        visible: true,
+        zIndex: nextZIndex(state.layers),
+        transform,
+        src: opts.src,
+        naturalSize: opts.naturalSize,
+      };
+      dispatch({ type: "addLayer", layer });
+    },
+    [state.activePieceId, state.layers, state.patternSide],
+  );
+
+  const addTextLayer = useCallback(
+    (opts?: {
+      text?: string;
+      pieceId?: PatternPieceId;
+      side?: PrintSide;
+      atMm?: { xMm: number; yMm: number };
+    }) => {
+      const pieceId = opts?.pieceId ?? state.activePieceId;
+      const transform = opts?.atMm
+        ? { ...defaultTransform(120, 40, pieceId), ...opts.atMm }
+        : defaultTransform(120, 40, pieceId);
+      const layer: TextPrintLayer = {
+        type: "text",
+        id: createLayerId(),
+        name: "Text",
+        side: opts?.side ?? state.patternSide,
+        pieceId,
+        visible: true,
+        zIndex: nextZIndex(state.layers),
+        transform,
+        text: opts?.text ?? "Your text",
+        fontFamily: "Inter, system-ui, sans-serif",
+        fontSize: 24,
+        fill: "#1a1a1a",
+        fontWeight: 600,
+        align: "center",
+        lineHeight: 1.2,
+        letterSpacing: 0,
+      };
+      dispatch({ type: "addLayer", layer });
+    },
+    [state.activePieceId, state.layers, state.patternSide],
+  );
+
+  const addShapeLayer = useCallback(
+    (opts: {
+      shapeKind: ShapeKind;
+      pieceId?: PatternPieceId;
+      side?: PrintSide;
+      atMm?: { xMm: number; yMm: number };
+    }) => {
+      const pieceId = opts.pieceId ?? state.activePieceId;
+      const w = opts.shapeKind === "line" ? 80 : 60;
+      const h = opts.shapeKind === "line" ? 4 : 60;
+      const transform = opts.atMm
+        ? {
+            ...defaultTransform(w, h, pieceId),
+            xMm: opts.atMm.xMm,
+            yMm: opts.atMm.yMm,
+          }
+        : defaultTransform(w, h, pieceId);
+      const layer: ShapePrintLayer = {
+        type: "shape",
+        id: createLayerId(),
+        name: opts.shapeKind,
+        side: opts.side ?? state.patternSide,
+        pieceId,
+        visible: true,
+        zIndex: nextZIndex(state.layers),
+        transform,
+        shapeKind: opts.shapeKind,
+        fill: "#1a1a1a",
+        stroke: "#1a1a1a",
+        strokeWidth: 2,
+      };
+      dispatch({ type: "addLayer", layer });
+    },
+    [state.activePieceId, state.layers, state.patternSide],
+  );
+
+  const updateLayer = useCallback(
+    (
+      id: string,
+      patch: Partial<PrintLayer> | ((layer: PrintLayer) => PrintLayer),
+      recordHistory?: boolean,
+    ) => {
+      dispatch({ type: "updateLayer", id, patch, recordHistory });
+    },
+    [],
+  );
+
+  const updateLayerTransform = useCallback(
+    (
+      id: string,
+      patch: Partial<PrintLayer["transform"]>,
+      recordHistory?: boolean,
+    ) => {
+      dispatch({
+        type: "updateLayer",
+        id,
+        patch: (l) => ({
+          ...l,
+          transform: { ...l.transform, ...patch },
+        }),
+        recordHistory,
+      });
+    },
+    [],
+  );
+
+  const pasteImageFromClipboard = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith("image/")) return false;
+      const src = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const dims = await new Promise<{ w: number; h: number }>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+        img.onerror = () => resolve({ w: 100, h: 100 });
+        img.src = src;
+      });
+      addImageLayer({ src, naturalSize: dims, name: file.name || "Image" });
+      return true;
+    },
+    [addImageLayer],
+  );
+
+  const value = useMemo<EditorDesignContextValue>(
+    () => ({
+      layers: state.layers,
+      selectedLayerId: state.selectedLayerId,
+      selectedLayer,
+      patternSide: state.patternSide,
+      activePieceId: state.activePieceId,
+      canUndo: state.past.length > 0,
+      canRedo: state.future.length > 0,
+      addImageLayer,
+      addTextLayer,
+      addShapeLayer,
+      updateLayer,
+      updateLayerTransform,
+      removeLayer: (id) => dispatch({ type: "removeLayer", id }),
+      reorderLayer: (from, to) =>
+        dispatch({ type: "reorderLayer", fromId: from, toId: to }),
+      selectLayer: (id) => dispatch({ type: "selectLayer", id }),
+      setPatternSide: (side) => dispatch({ type: "setPatternSide", side }),
+      setActivePieceId: (pieceId) =>
+        dispatch({ type: "setActivePieceId", pieceId }),
+      toggleLayerVisible: (id) => dispatch({ type: "toggleLayerVisible", id }),
+      duplicateLayer: (id) => dispatch({ type: "duplicateLayer", id }),
+      pasteImageFromClipboard,
+      undo: () => dispatch({ type: "undo" }),
+      redo: () => dispatch({ type: "redo" }),
+      commitHistory: () => dispatch({ type: "commitHistory" }),
+      setLayers: (layers, selectedLayerId) =>
+        dispatch({ type: "setLayers", layers, selectedLayerId }),
+      layerMeta,
+      layerTitle,
+    }),
+    [
+      state.layers,
+      state.selectedLayerId,
+      state.patternSide,
+      state.activePieceId,
+      state.past.length,
+      state.future.length,
+      selectedLayer,
+      addImageLayer,
+      addTextLayer,
+      addShapeLayer,
+      updateLayer,
+      updateLayerTransform,
+      pasteImageFromClipboard,
+    ],
+  );
+
+  return (
+    <EditorDesignContext.Provider value={value}>
+      {children}
+    </EditorDesignContext.Provider>
+  );
+}
+
+export function useEditorDesign() {
+  const ctx = useContext(EditorDesignContext);
+  if (!ctx) {
+    throw new Error("useEditorDesign must be used within EditorDesignProvider");
+  }
+  return ctx;
+}

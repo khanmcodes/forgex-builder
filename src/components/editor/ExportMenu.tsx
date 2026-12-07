@@ -59,7 +59,11 @@ const exportOptions: ExportOption[] = [
   },
 ];
 
-export function ExportMenu() {
+export function ExportMenu({
+  onExportId,
+}: {
+  onExportId?: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -98,7 +102,10 @@ export function ExportMenu() {
                   "flex w-full gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-bb-surface-raised",
                   index < exportOptions.length - 1 && "border-b border-bb-border/80",
                 )}
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  onExportId?.(option.id);
+                  setOpen(false);
+                }}
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-bb-border bg-bb-surface text-bb-muted">
                   <option.icon className="h-[18px] w-[18px]" strokeWidth={1.75} />

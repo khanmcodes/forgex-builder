@@ -8,6 +8,7 @@ import {
 } from "@/lib/garmentPreview";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
+import type { PrintLayer } from "@/lib/designDocument";
 
 export type Preview3DSceneProps = {
   glbUrl?: string;
@@ -25,6 +26,8 @@ export type Preview3DSceneProps = {
   view360: boolean;
   resetToken: number;
   previewScene: PreviewSceneState;
+  layers: PrintLayer[];
+  modelId: string;
 };
 
 export function Preview3DScene({
@@ -43,6 +46,8 @@ export function Preview3DScene({
   view360,
   resetToken,
   previewScene,
+  layers,
+  modelId,
 }: Preview3DSceneProps) {
   return (
     <div className="relative h-full w-full overflow-hidden bg-transparent">
@@ -68,6 +73,8 @@ export function Preview3DScene({
         resetToken={resetToken}
         studioBackdrop={studioBackdrop}
         previewScene={previewScene}
+        layers={layers}
+        modelId={modelId}
       />
     </div>
   );

@@ -8,7 +8,7 @@ import { HangerIcon, RotateThreeDIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/cn";
 import { getGlbUrlForModel } from "../modelCatalog";
 import { ModelSelector } from "../ModelSelector";
-import { Preview3DScene } from "./Preview3DScene";
+import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
 
 type Preview3DPanelProps = {
   className?: string;
@@ -89,7 +89,8 @@ export function Preview3DPanel({
         className="relative min-h-0 flex-1 overflow-hidden"
         style={{ backgroundColor: backdropColor }}
       >
-        <Preview3DScene
+        <Preview3DSceneBridge
+          selectedModelId={selectedModelId}
           glbUrl={getGlbUrlForModel(selectedModelId)}
           fabricColor={fabricColor}
           colorMode={colorMode}

@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import { ArtworkSection } from "./ArtworkSection";
+import { TransformSection } from "./TransformSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
 import { AppearanceSection } from "./AppearanceSection";
@@ -37,6 +38,9 @@ type DesignSidebarProps = {
   onPreviewScenePatch: (partial: Partial<PreviewSceneState>) => void;
   view360: boolean;
   onView360Change: (value: boolean) => void;
+  onSaveDefaults: () => void;
+  onRestoreDefaults: () => void;
+  onRestoreFactory: () => void;
 };
 
 export function DesignSidebar({
@@ -67,6 +71,9 @@ export function DesignSidebar({
   onPreviewScenePatch,
   view360,
   onView360Change,
+  onSaveDefaults,
+  onRestoreDefaults,
+  onRestoreFactory,
 }: DesignSidebarProps) {
   return (
     <aside
@@ -100,6 +107,7 @@ export function DesignSidebar({
         {activeTab === "design" ? (
           <div className="flex flex-col gap-4">
             <ArtworkSection />
+            <TransformSection />
             <LayersSection />
             <FabricSection
               fabricColor={fabricColor}
@@ -110,6 +118,18 @@ export function DesignSidebar({
               onFabricGradientChange={onFabricGradientChange}
               wash={previewScene.wash}
               onWashChange={(wash) => onPreviewScenePatch({ wash })}
+              washStrength={previewScene.washStrength}
+              onWashStrengthChange={(washStrength) =>
+                onPreviewScenePatch({ washStrength })
+              }
+              washSpotSize={previewScene.washSpotSize}
+              onWashSpotSizeChange={(washSpotSize) =>
+                onPreviewScenePatch({ washSpotSize })
+              }
+              washPrintsToo={previewScene.washPrintsToo}
+              onWashPrintsTooChange={(washPrintsToo) =>
+                onPreviewScenePatch({ washPrintsToo })
+              }
             />
             <AppearanceSection
               scene={previewScene}
@@ -136,6 +156,9 @@ export function DesignSidebar({
             onLabelColorChange={onLabelColorChange}
             view360={view360}
             onView360Change={onView360Change}
+            onSaveDefaults={onSaveDefaults}
+            onRestoreDefaults={onRestoreDefaults}
+            onRestoreFactory={onRestoreFactory}
           />
         )}
       </div>
