@@ -1,15 +1,15 @@
 import type { PrintTransform } from "@/lib/designDocument";
 
-const HANDLE_HIT_MM = 16;
+const HANDLE_HIT_MM = 27.3;
 /** Distance above the top edge (in layer space) for rotate / delete knobs. */
-export const ROTATE_HANDLE_OFFSET_MM = 28;
+export const ROTATE_HANDLE_OFFSET_MM = 46.8;
 /** Horizontal gap from box centre to the delete knob (right of rotate). */
-export const DELETE_HANDLE_GAP_MM = 22;
+export const DELETE_HANDLE_GAP_MM = 37.7;
 /** Visual size of corner resize knobs (mm in pattern space). */
-export const RESIZE_HANDLE_SIZE_MM = 12;
+export const RESIZE_HANDLE_SIZE_MM = 20.28;
 /** Visual radius of rotate / delete knobs. */
-export const ROTATE_HANDLE_RADIUS_MM = 8;
-export const DELETE_HANDLE_RADIUS_MM = 8;
+export const ROTATE_HANDLE_RADIUS_MM = 13.52;
+export const DELETE_HANDLE_RADIUS_MM = 13.52;
 
 export type ResizeHandle = "nw" | "ne" | "sw" | "se";
 

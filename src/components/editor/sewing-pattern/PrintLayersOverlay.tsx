@@ -1,5 +1,6 @@
 "use client";
 
+import { RefreshCw, Trash2 } from "lucide-react";
 import {
   layersForPiece,
   type PatternPieceId,
@@ -38,10 +39,9 @@ function TextLayerSvg({
   const lh = layer.lineHeight ?? 1.2;
   const requested = textFontSizeMm(layer.fontSize);
   const innerH = Math.max(1, heightMm - TEXT_PAD_Y_MM * 2);
-  const fontMm = Math.min(
-    requested,
-    innerH / Math.max(1, lines.length * lh),
-  );
+  // Cap to one line of the box — do not divide by lines*lh (that cancelled
+  // line-height by shrinking the font as spacing grew).
+  const fontMm = Math.min(requested, innerH);
   const lineHeight = fontMm * lh;
   const blockH = lineHeight * lines.length;
   const startY = heightMm / 2 - blockH / 2 + lineHeight / 2;
@@ -230,6 +230,8 @@ function SelectionHandles({
   });
   const r = ROTATE_HANDLE_RADIUS_MM;
   const dr = DELETE_HANDLE_RADIUS_MM;
+  const rotateIcon = r * 1.15;
+  const deleteIcon = dr * 1.15;
 
   return (
     <>
@@ -254,7 +256,7 @@ function SelectionHandles({
         strokeWidth={2.2}
         pointerEvents="none"
       />
-      {/* Rotate knob + refresh icon */}
+      {/* Rotate knob + Lucide refresh icon */}
       <circle
         cx={rotate.x}
         cy={rotate.y}
@@ -265,18 +267,18 @@ function SelectionHandles({
         pointerEvents="none"
       />
       <g
-        transform={`translate(${rotate.x}, ${rotate.y})`}
-        fill="none"
-        stroke={HANDLE_STROKE}
-        strokeWidth={1.6}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        transform={`translate(${rotate.x - rotateIcon / 2}, ${rotate.y - rotateIcon / 2})`}
         pointerEvents="none"
       >
-        <path d="M -3.2 -1.2 A 3.4 3.4 0 1 1 -2.4 2.6" />
-        <path d="M -3.2 -1.2 L -1.2 -2.4 M -3.2 -1.2 L -4.2 0.4" />
+        <RefreshCw
+          width={rotateIcon}
+          height={rotateIcon}
+          color={HANDLE_STROKE}
+          strokeWidth={2.25}
+          absoluteStrokeWidth
+        />
       </g>
-      {/* Delete knob + trash icon */}
+      {/* Delete knob + Lucide trash icon */}
       <circle
         cx={del.x}
         cy={del.y}
@@ -287,18 +289,16 @@ function SelectionHandles({
         pointerEvents="none"
       />
       <g
-        transform={`translate(${del.x}, ${del.y})`}
-        fill="none"
-        stroke="#b33a3a"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        transform={`translate(${del.x - deleteIcon / 2}, ${del.y - deleteIcon / 2})`}
         pointerEvents="none"
       >
-        <path d="M -3.2 -2.2 H 3.2" />
-        <path d="M -1.6 -2.2 V -3.2 H 1.6 V -2.2" />
-        <path d="M -2.6 -2.2 L -2.2 3.4 H 2.2 L 2.6 -2.2" />
-        <path d="M -0.7 -0.6 V 2 M 0.7 -0.6 V 2" />
+        <Trash2
+          width={deleteIcon}
+          height={deleteIcon}
+          color="#b33a3a"
+          strokeWidth={2.25}
+          absoluteStrokeWidth
+        />
       </g>
       {(
         [

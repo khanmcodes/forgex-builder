@@ -106,7 +106,6 @@ export function DesignSidebar({
       <div className="bb-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {activeTab === "design" ? (
           <div className="flex flex-col gap-4">
-            <ArtworkSection />
             <TransformSection />
             <LayersSection />
             <FabricSection

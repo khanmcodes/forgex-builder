@@ -86,12 +86,11 @@ export async function createLayerDecalTexture(
     const lh = layer.lineHeight ?? 1.2;
     const raw = layer.uppercase ? layer.text.toUpperCase() : layer.text;
     const lines = raw.split(/\n/);
+    // Cap to one line of the box — dividing by lines*lh cancelled line-height
+    // by shrinking glyphs as spacing grew.
     const fs = Math.max(
       12,
-      Math.min(
-        innerH / Math.max(1, lines.length * lh),
-        (layer.fontSize * 0.35 * sizeH) / hMm,
-      ),
+      Math.min(innerH, (layer.fontSize * 0.35 * sizeH) / hMm),
     );
     const style = layer.italic ? "italic " : "";
     ctx.fillStyle = layer.fill;

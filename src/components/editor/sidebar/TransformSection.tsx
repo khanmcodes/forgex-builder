@@ -5,9 +5,6 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  AlignVerticalJustifyCenter,
-  AlignVerticalJustifyEnd,
-  AlignVerticalJustifyStart,
   Bold,
   CaseSensitive,
   Italic,
@@ -18,19 +15,14 @@ import {
 import { cn } from "@/lib/cn";
 import { SidebarRow } from "./ui/SidebarControls";
 import { useEditorDesign } from "../EditorDesignContext";
-import {
-  MM_PER_CM,
-  PATTERN_PIECES,
-} from "../sewing-pattern/patternData";
 import type {
   ImagePrintLayer,
-  PatternPieceId,
   PrintLayer,
-  PrintTransform,
   ShapePrintLayer,
   TextPrintLayer,
 } from "@/lib/designDocument";
 import { PLACE_AT_PRESETS, transformForPlaceAt } from "@/lib/placeAtPresets";
+import { measureTextLayerBoxMm } from "@/lib/textLayerMeasure";
 
 const FONT_FAMILIES = [
   { value: "Inter, system-ui, sans-serif", label: "Inter" },
@@ -41,12 +33,12 @@ const FONT_FAMILIES = [
 ];
 
 const FONT_WEIGHTS = [
-  { value: 400, label: "400 · Regular" },
-  { value: 500, label: "500 · Medium" },
-  { value: 600, label: "600 · Semi Bold" },
-  { value: 700, label: "700 · Bold" },
-  { value: 800, label: "800 · Extra Bold" },
-  { value: 900, label: "900 · Black" },
+  { value: 400, label: "Regular" },
+  { value: 500, label: "Medium" },
+  { value: 600, label: "Semi Bold" },
+  { value: 700, label: "Bold" },
+  { value: 800, label: "Extra Bold" },
+  { value: 900, label: "Black" },
 ];
 
 function mmToDisplay(mm: number, unit: "mm" | "cm" | "in") {
@@ -59,45 +51,6 @@ function displayToMm(v: number, unit: "mm" | "cm" | "in") {
   if (unit === "cm") return v * 10;
   if (unit === "in") return v * 25.4;
   return v;
-}
-
-function pieceSizeMm(pieceId: PatternPieceId) {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
-  return {
-    pw: (piece?.widthCm ?? 53) * MM_PER_CM,
-    ph: (piece?.heightCm ?? 73) * MM_PER_CM,
-  };
-}
-
-type PieceAlign =
-  | "left"
-  | "hcenter"
-  | "right"
-  | "top"
-  | "vcenter"
-  | "bottom";
-
-function alignOnPiece(
-  transform: PrintTransform,
-  pieceId: PatternPieceId,
-  align: PieceAlign,
-): Partial<PrintTransform> {
-  const { pw, ph } = pieceSizeMm(pieceId);
-  const { widthMm, heightMm } = transform;
-  switch (align) {
-    case "left":
-      return { xMm: 0 };
-    case "hcenter":
-      return { xMm: Math.max(0, (pw - widthMm) / 2) };
-    case "right":
-      return { xMm: Math.max(0, pw - widthMm) };
-    case "top":
-      return { yMm: 0 };
-    case "vcenter":
-      return { yMm: Math.max(0, (ph - heightMm) / 2) };
-    case "bottom":
-      return { yMm: Math.max(0, ph - heightMm) };
-  }
 }
 
 export function TransformSection() {
@@ -203,10 +156,6 @@ function TransformSectionBody({
     });
   };
 
-  const align = (a: PieceAlign) => {
-    updateLayerTransform(layer.id, alignOnPiece(t, layer.pieceId, a));
-  };
-
   return (
     <section className="space-y-3 border-t border-bb-border pt-3">
       <h3 className="text-[14px] font-semibold text-bb-text">Transform</h3>
@@ -265,30 +214,6 @@ function TransformSectionBody({
         </button>
       </div>
       <p className="text-[11px] text-bb-muted">Or drag the rotate knob.</p>
-
-      <div className="flex items-center justify-between gap-1 rounded-lg border border-bb-border bg-bb-surface p-1">
-        {(
-          [
-            ["left", AlignLeft, "Align left"],
-            ["hcenter", AlignCenter, "Align horizontal centre"],
-            ["right", AlignRight, "Align right"],
-            ["top", AlignVerticalJustifyStart, "Align top"],
-            ["vcenter", AlignVerticalJustifyCenter, "Align vertical centre"],
-            ["bottom", AlignVerticalJustifyEnd, "Align bottom"],
-          ] as const
-        ).map(([id, Icon, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={label}
-            title={label}
-            onClick={() => align(id)}
-            className="flex h-8 flex-1 items-center justify-center rounded-md text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
-          >
-            <Icon className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-        ))}
-      </div>
 
       {layer.type === "text" && (
         <TextStylePanel
@@ -491,7 +416,27 @@ function TextStylePanel({
         max={2.4}
         step={0.01}
         display={lineHeight.toFixed(2)}
-        onChange={(v) => patch({ lineHeight: v })}
+        onChange={(v) => {
+          // Grow/shrink height so spacing is visible; keep width & centre.
+          const box = measureTextLayerBoxMm({
+            text: layer.text,
+            fontFamily: layer.fontFamily,
+            fontSize: layer.fontSize,
+            fontWeight: layer.fontWeight,
+            lineHeight: v,
+            letterSpacing: layer.letterSpacing,
+          });
+          const cy =
+            layer.transform.yMm + layer.transform.heightMm / 2;
+          patch({
+            lineHeight: v,
+            transform: {
+              ...layer.transform,
+              heightMm: box.heightMm,
+              yMm: cy - box.heightMm / 2,
+            },
+          });
+        }}
       />
       <SliderRow
         label="Letter spacing"
@@ -512,15 +457,6 @@ function TextStylePanel({
           Delete
         </ActionBtn>
       </div>
-
-      <button
-        type="button"
-        disabled
-        className="w-full cursor-not-allowed rounded-lg border border-dashed border-bb-border px-2.5 py-2 text-left text-[12px] text-bb-muted-dim"
-        title="Coming soon"
-      >
-        Wrap over seams
-      </button>
 
       <div>
         <div className="mb-1.5 text-[11px] text-bb-muted">Place at</div>
