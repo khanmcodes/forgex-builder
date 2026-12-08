@@ -12,7 +12,10 @@ async function loadImageSource(src: string): Promise<HTMLImageElement | null> {
     if (
       trimmed.startsWith("<svg") ||
       trimmed.startsWith("<?xml") ||
-      (trimmed.includes("<svg") && !trimmed.startsWith("data:") && !trimmed.startsWith("http") && !trimmed.startsWith("blob:"))
+      (trimmed.includes("<svg") &&
+        !trimmed.startsWith("data:") &&
+        !trimmed.startsWith("http") &&
+        !trimmed.startsWith("blob:"))
     ) {
       const blob = new Blob([trimmed], { type: "image/svg+xml" });
       const url = URL.createObjectURL(blob);
@@ -32,85 +35,114 @@ async function loadImageSource(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function canvasSizeForLayer(layer: PrintLayer, maxEdge = 1024) {
+  const wMm = Math.max(1, layer.transform.widthMm);
+  const hMm = Math.max(1, layer.transform.heightMm);
+  const aspect = wMm / hMm;
+  if (aspect >= 1) {
+    return {
+      width: maxEdge,
+      height: Math.max(64, Math.round(maxEdge / aspect)),
+    };
+  }
+  return {
+    width: Math.max(64, Math.round(maxEdge * aspect)),
+    height: maxEdge,
+  };
+}
+
 /**
  * Rasterizes a print layer onto a transparent canvas for DecalGeometry.
+ * Canvas aspect matches the layer box so 3D sizing stays consistent with the SVG.
  */
 export async function createLayerDecalTexture(
   layer: PrintLayer,
-  size = 1024,
+  maxEdge = 1024,
 ): Promise<HTMLCanvasElement | null> {
   if (typeof document === "undefined") return null;
+  const { width: sizeW, height: sizeH } = canvasSizeForLayer(layer, maxEdge);
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = sizeW;
+  canvas.height = sizeH;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, sizeW, sizeH);
 
   if (layer.type === "image") {
     const img = await loadImageSource(layer.src);
     if (!img) return null;
-    // Contain-fit into canvas
-    const scale = Math.min(size / img.width, size / img.height);
+    const scale = Math.min(sizeW / img.width, sizeH / img.height);
     const w = img.width * scale;
     const h = img.height * scale;
-    ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+    ctx.drawImage(img, (sizeW - w) / 2, (sizeH - h) / 2, w, h);
     return canvas;
   }
 
   if (layer.type === "text") {
     ctx.fillStyle = layer.fill;
-    const fs = Math.max(28, Math.min(size * 0.28, layer.fontSize * 3.2));
+    const fs = Math.max(
+      18,
+      Math.min(sizeH * 0.55, layer.fontSize * (sizeH / Math.max(24, layer.transform.heightMm))),
+    );
     ctx.font = `${layer.fontWeight} ${fs}px ${layer.fontFamily}, sans-serif`;
     ctx.textAlign = layer.align ?? "center";
     ctx.textBaseline = "middle";
     const lines = layer.text.split(/\n/);
     const lineHeight = fs * (layer.lineHeight ?? 1.2);
     const blockH = lineHeight * lines.length;
-    let y = size / 2 - blockH / 2 + lineHeight / 2;
+    let y = sizeH / 2 - blockH / 2 + lineHeight / 2;
     const tx =
       layer.align === "left"
-        ? size * 0.08
+        ? sizeW * 0.06
         : layer.align === "right"
-          ? size * 0.92
-          : size / 2;
+          ? sizeW * 0.94
+          : sizeW / 2;
     for (const line of lines) {
-      ctx.fillText(line, tx, y, size * 0.88);
+      ctx.fillText(line, tx, y, sizeW * 0.92);
       y += lineHeight;
     }
     return canvas;
   }
 
   if (layer.type === "shape") {
+    const inset = Math.max(2, Math.min(sizeW, sizeH) * 0.02);
     if (layer.shapeKind === "rect") {
       if (layer.fill && layer.fill !== "transparent") {
         ctx.fillStyle = layer.fill;
-        ctx.fillRect(size * 0.08, size * 0.08, size * 0.84, size * 0.84);
+        ctx.fillRect(inset, inset, sizeW - inset * 2, sizeH - inset * 2);
       }
       if (layer.stroke && layer.strokeWidth > 0) {
         ctx.strokeStyle = layer.stroke;
-        ctx.lineWidth = Math.max(2, layer.strokeWidth * (size / 120));
-        ctx.strokeRect(size * 0.08, size * 0.08, size * 0.84, size * 0.84);
+        ctx.lineWidth = Math.max(2, layer.strokeWidth * (sizeW / 120));
+        ctx.strokeRect(inset, inset, sizeW - inset * 2, sizeH - inset * 2);
       }
     } else if (layer.shapeKind === "circle") {
       ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size * 0.4, 0, Math.PI * 2);
+      ctx.ellipse(
+        sizeW / 2,
+        sizeH / 2,
+        (sizeW - inset * 2) / 2,
+        (sizeH - inset * 2) / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
       if (layer.fill && layer.fill !== "transparent") {
         ctx.fillStyle = layer.fill;
         ctx.fill();
       }
       if (layer.stroke && layer.strokeWidth > 0) {
         ctx.strokeStyle = layer.stroke;
-        ctx.lineWidth = Math.max(2, layer.strokeWidth * (size / 120));
+        ctx.lineWidth = Math.max(2, layer.strokeWidth * (sizeW / 120));
         ctx.stroke();
       }
     } else {
       ctx.strokeStyle = layer.stroke;
-      ctx.lineWidth = Math.max(4, layer.strokeWidth * (size / 80));
+      ctx.lineWidth = Math.max(4, layer.strokeWidth * (sizeW / 80));
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(size * 0.1, size / 2);
-      ctx.lineTo(size * 0.9, size / 2);
+      ctx.moveTo(inset, sizeH / 2);
+      ctx.lineTo(sizeW - inset, sizeH / 2);
       ctx.stroke();
     }
     return canvas;

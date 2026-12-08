@@ -3,12 +3,14 @@
 import { useRef } from "react";
 import { Circle, ImageIcon, Minus, Square, Type } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
-import { requestPatternTool } from "../sewing-pattern/patternToolBridge";
+import {
+  requestPatternShape,
+  requestPatternTool,
+} from "../sewing-pattern/patternToolBridge";
 import type { ShapeKind } from "@/lib/designDocument";
 
 export function ArtworkSection() {
-  const { addImageLayer, addTextLayer, addShapeLayer, activePieceId } =
-    useEditorDesign();
+  const { addImageLayer, addTextLayer, activePieceId } = useEditorDesign();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -33,17 +35,16 @@ export function ArtworkSection() {
     reader.readAsDataURL(file);
   };
 
-  const quickShape = (shapeKind: ShapeKind) => {
-    addShapeLayer({ shapeKind, pieceId: activePieceId });
-    requestPatternTool("select");
+  /** Arms the shapes tool with the chosen kind — then click-drag on a piece. */
+  const armShape = (shapeKind: ShapeKind) => {
+    requestPatternShape(shapeKind);
   };
 
   return (
     <section>
       <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Artwork</h3>
       <p className="mb-2.5 text-[12px] leading-snug text-bb-muted">
-        Quick add to the active piece, or use the pattern toolbar to click-to-place
-        (like Figma).
+        Add text/image, or pick a shape then click-and-drag on a pattern piece.
       </p>
       <input
         ref={fileRef}
@@ -74,9 +75,13 @@ export function ArtworkSection() {
         </button>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-1.5">
-        <ShapeQuick label="Rect" icon={Square} onClick={() => quickShape("rect")} />
-        <ShapeQuick label="Ellipse" icon={Circle} onClick={() => quickShape("circle")} />
-        <ShapeQuick label="Line" icon={Minus} onClick={() => quickShape("line")} />
+        <ShapeQuick label="Rect" icon={Square} onClick={() => armShape("rect")} />
+        <ShapeQuick
+          label="Ellipse"
+          icon={Circle}
+          onClick={() => armShape("circle")}
+        />
+        <ShapeQuick label="Line" icon={Minus} onClick={() => armShape("line")} />
       </div>
     </section>
   );

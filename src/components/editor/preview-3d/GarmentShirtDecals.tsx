@@ -8,6 +8,7 @@ import { visibleLayersFor3d, type PrintLayer } from "@/lib/designDocument";
 import { createLayerDecalTexture } from "@/lib/layerDecalTexture";
 import {
   decalPlacementForLayer,
+  pieceOutward,
   snapDecalToSurface,
   worldSizeToShirtLocal,
   worldToShirtLocal,
@@ -68,15 +69,22 @@ function LayerDecal({
   const { gl } = useThree();
   const dragRef = useRef(false);
 
-  const layerKey = useMemo(
+  /** Content only — dragging must not rebuild the texture / remount the Decal. */
+  const contentKey = useMemo(
     () =>
       JSON.stringify({
         id: layer.id,
-        pieceId: layer.pieceId,
-        t: layer.transform,
         type: layer.type,
         ...(layer.type === "text"
-          ? { text: layer.text, fill: layer.fill, fontSize: layer.fontSize }
+          ? {
+              text: layer.text,
+              fill: layer.fill,
+              fontSize: layer.fontSize,
+              fontWeight: layer.fontWeight,
+              fontFamily: layer.fontFamily,
+              align: layer.align,
+              lineHeight: layer.lineHeight,
+            }
           : {}),
         ...(layer.type === "image" ? { srcLen: layer.src.length } : {}),
         ...(layer.type === "shape"
@@ -84,8 +92,11 @@ function LayerDecal({
               shapeKind: layer.shapeKind,
               fill: layer.fill,
               stroke: layer.stroke,
+              strokeWidth: layer.strokeWidth,
             }
           : {}),
+        w: layer.transform.widthMm,
+        h: layer.transform.heightMm,
       }),
     [layer],
   );
@@ -98,62 +109,81 @@ function LayerDecal({
       const shirtApprox = worldToShirtLocal(shirtMesh, worldApprox);
       const hit = snapDecalToSurface(shirtMesh, shirtApprox, layer.pieceId);
 
-      // DecalGeometry scale is in shirt geometry local units.
       const sx = Math.max(
-        0.05,
+        0.02,
         worldSizeToShirtLocal(shirtMesh, placement.worldScale[0]),
       );
       const sy = Math.max(
-        0.05,
+        0.02,
         worldSizeToShirtLocal(shirtMesh, placement.worldScale[1]),
       );
-      const sz = Math.max(0.1, Math.max(sx, sy) * 0.4);
+      const sz = Math.max(
+        0.12,
+        worldSizeToShirtLocal(shirtMesh, placement.worldScale[2]),
+      );
       const scale: [number, number, number] = [sx, sy, sz];
 
-      // Always pass twist as a number so drei auto-orients from surface normals.
-      const position = hit
-        ? hit.position
-            .clone()
-            .addScaledVector(hit.normal, 0.004)
-            .toArray()
-        : ([shirtApprox.x, shirtApprox.y, shirtApprox.z] as [
-            number,
-            number,
-            number,
-          ]);
+      const pos = hit
+        ? hit.position.clone().addScaledVector(hit.normal, 0.005)
+        : shirtApprox.clone();
+
+      // Stable piece-facing Euler (array, not number). A number rotation makes
+      // drei re-pick the closest vertex normal on every move, which flips the
+      // tangent frame mid-drag. Piece outward keeps L→R locked while dragging.
+      // rotateZ(π) rights the glyphs (lookAt alone leaves them 180° spun);
+      // no rotateY(π) — that was the horizontal mirror.
+      const inward = pieceOutward(layer.pieceId).negate();
+      const orient = new THREE.Object3D();
+      orient.position.copy(pos);
+      orient.lookAt(pos.clone().add(inward));
+      orient.rotateZ(Math.PI + placement.twist);
 
       return {
-        position: position as [number, number, number],
-        rotation: placement.twist,
+        position: [pos.x, pos.y, pos.z] as [number, number, number],
+        rotation: [orient.rotation.x, orient.rotation.y, orient.rotation.z] as [
+          number,
+          number,
+          number,
+        ],
         scale,
       };
     } catch {
       return null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placement, shirtMesh, layer.pieceId, layerKey]);
+  }, [placement, shirtMesh, layer.pieceId]);
 
   useEffect(() => {
-    let disposed = false;
-    let tex: THREE.CanvasTexture | null = null;
+    let cancelled = false;
     void createLayerDecalTexture(layer)
       .then((canvas) => {
-        if (!canvas || disposed) return;
-        tex = new THREE.CanvasTexture(canvas);
+        if (!canvas || cancelled) return;
+        const tex = new THREE.CanvasTexture(canvas);
         tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
         tex.anisotropy = 8;
         tex.needsUpdate = true;
-        setMap(tex);
+        setMap((prev) => {
+          prev?.dispose();
+          return tex;
+        });
       })
       .catch(() => {
         /* ignore rasterize failures */
       });
     return () => {
-      disposed = true;
-      tex?.dispose();
-      setMap(null);
+      cancelled = true;
     };
-  }, [layer, layerKey]);
+  }, [contentKey]); // eslint-disable-line react-hooks/exhaustive-deps -- layer read via contentKey
+
+  // Dispose texture when the layer unmounts.
+  useEffect(() => {
+    return () => {
+      setMap((prev) => {
+        prev?.dispose();
+        return null;
+      });
+    };
+  }, []);
 
   useEffect(() => {
     const el = gl.domElement;
@@ -171,10 +201,12 @@ function LayerDecal({
     };
   }, [gl, onDraggingChange]);
 
-  // Ensure material flags stick after drei Decal applies its defaults.
+  // Tag + lock material so fabric recolor passes never restyle print decals.
   useEffect(() => {
     const mesh = decalRef.current;
     if (!mesh) return;
+    mesh.userData.isPrintDecal = true;
+    mesh.name = `print-decal-${layer.id}`;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const mat of mats) {
       if (!mat) continue;
@@ -182,12 +214,15 @@ function LayerDecal({
       mat.depthTest = false;
       mat.depthWrite = false;
       mat.opacity = placement?.opacity ?? 1;
+      if ("map" in mat && map) {
+        (mat as THREE.MeshBasicMaterial).map = map;
+      }
       if ("toneMapped" in mat) {
         (mat as THREE.MeshBasicMaterial).toneMapped = false;
       }
       mat.needsUpdate = true;
     }
-  }, [map, snapped, placement]);
+  }, [map, snapped, placement, layer.id]);
 
   if (!map || !snapped || !placement) return null;
 

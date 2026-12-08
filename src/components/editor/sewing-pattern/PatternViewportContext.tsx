@@ -17,7 +17,10 @@ import {
   type PatternUnit,
 } from "./patternData";
 import type { ShapeKind } from "@/lib/designDocument";
-import { registerPatternToolController } from "./patternToolBridge";
+import {
+  registerPatternShapeController,
+  registerPatternToolController,
+} from "./patternToolBridge";
 
 export type PatternTool = "select" | "hand" | "image" | "text" | "shapes";
 
@@ -200,7 +203,11 @@ export function PatternViewportProvider({
 
   useEffect(() => {
     registerPatternToolController(setActiveTool);
-    return () => registerPatternToolController(null);
+    registerPatternShapeController(setShapeKind);
+    return () => {
+      registerPatternToolController(null);
+      registerPatternShapeController(null);
+    };
   }, []);
 
   const value = useMemo(

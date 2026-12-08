@@ -25,6 +25,7 @@ import {
   type ShapePrintLayer,
   type TextPrintLayer,
 } from "@/lib/designDocument";
+import { measureTextLayerBoxMm } from "@/lib/textLayerMeasure";
 
 const HISTORY_CAP = 50;
 
@@ -321,13 +322,27 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       atMm?: { xMm: number; yMm: number };
     }) => {
       const pieceId = opts?.pieceId ?? state.activePieceId;
+      const text = opts?.text ?? "Your text";
+      const fontFamily = "Inter, system-ui, sans-serif";
+      const fontSize = 24;
+      const fontWeight = 600;
+      const lineHeight = 1.2;
+      const box = measureTextLayerBoxMm({
+        text,
+        fontFamily,
+        fontSize,
+        fontWeight,
+        lineHeight,
+      });
+      const base = defaultTransform(box.widthMm, box.heightMm, pieceId);
+      // atMm is the desired centre point when placing by click.
       const transform = opts?.atMm
         ? {
-            ...defaultTransform(120, 40, pieceId),
-            xMm: opts.atMm.xMm,
-            yMm: opts.atMm.yMm,
+            ...base,
+            xMm: opts.atMm.xMm - box.widthMm / 2,
+            yMm: opts.atMm.yMm - box.heightMm / 2,
           }
-        : defaultTransform(120, 40, pieceId);
+        : base;
       const layer: TextPrintLayer = {
         type: "text",
         id: createLayerId(),
@@ -337,13 +352,13 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         visible: true,
         zIndex: nextZIndex(state.layers),
         transform,
-        text: opts?.text ?? "Your text",
-        fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: 24,
+        text,
+        fontFamily,
+        fontSize,
         fill: "#FFFFFF",
-        fontWeight: 600,
+        fontWeight,
         align: "center",
-        lineHeight: 1.2,
+        lineHeight,
         letterSpacing: 0,
       };
       dispatch({ type: "addLayer", layer });

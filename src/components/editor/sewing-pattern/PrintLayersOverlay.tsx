@@ -5,7 +5,11 @@ import {
   type PatternPieceId,
   type PrintLayer,
 } from "@/lib/designDocument";
-import { MM_PER_CM } from "./patternData";
+import {
+  RESIZE_HANDLE_SIZE_MM,
+  ROTATE_HANDLE_OFFSET_MM,
+  ROTATE_HANDLE_RADIUS_MM,
+} from "@/lib/patternLayerGeometry";
 
 type PrintLayersOverlayProps = {
   pieceId: PatternPieceId;
@@ -84,16 +88,18 @@ function PrintLayerGraphic({
                     ? "flex-end"
                     : "center",
               fontFamily: layer.fontFamily,
-              fontSize: `${(layer.fontSize / MM_PER_CM) * 10 * 0.35}mm`,
+              fontSize: `${layer.fontSize * 0.35}mm`,
               fontWeight: layer.fontWeight,
               color: layer.fill,
               lineHeight: layer.lineHeight ?? 1.2,
               letterSpacing: layer.letterSpacing
                 ? `${layer.letterSpacing}px`
                 : undefined,
-              overflow: "hidden",
+              overflow: "visible",
+              whiteSpace: "pre-wrap",
               textAlign: layer.align,
-              wordBreak: "break-word",
+              boxSizing: "border-box",
+              padding: "2mm 3mm",
             }}
           >
             {layer.text}
@@ -136,14 +142,33 @@ function PrintLayerGraphic({
       {selected && (
         <>
           <rect
-            x={-2}
-            y={-2}
-            width={widthMm + 4}
-            height={heightMm + 4}
+            x={-3}
+            y={-3}
+            width={widthMm + 6}
+            height={heightMm + 6}
             fill="none"
             stroke="#5a7255"
-            strokeWidth={1.2}
-            strokeDasharray="4 3"
+            strokeWidth={1.6}
+            strokeDasharray="5 3"
+            pointerEvents="none"
+          />
+          {/* Rotate handle stem + knob above top centre */}
+          <line
+            x1={widthMm / 2}
+            y1={0}
+            x2={widthMm / 2}
+            y2={-ROTATE_HANDLE_OFFSET_MM}
+            stroke="#5a7255"
+            strokeWidth={2}
+            pointerEvents="none"
+          />
+          <circle
+            cx={widthMm / 2}
+            cy={-ROTATE_HANDLE_OFFSET_MM}
+            r={ROTATE_HANDLE_RADIUS_MM}
+            fill="#ffffff"
+            stroke="#5a7255"
+            strokeWidth={2}
             pointerEvents="none"
           />
           {(
@@ -156,13 +181,14 @@ function PrintLayerGraphic({
           ).map(([hx, hy], i) => (
             <rect
               key={i}
-              x={hx - 3}
-              y={hy - 3}
-              width={6}
-              height={6}
+              x={hx - RESIZE_HANDLE_SIZE_MM / 2}
+              y={hy - RESIZE_HANDLE_SIZE_MM / 2}
+              width={RESIZE_HANDLE_SIZE_MM}
+              height={RESIZE_HANDLE_SIZE_MM}
+              rx={1.5}
               fill="#ffffff"
               stroke="#5a7255"
-              strokeWidth={1}
+              strokeWidth={2}
               pointerEvents="none"
             />
           ))}

@@ -407,6 +407,13 @@ function GarmentModel({
 
     root.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
+      // Print decals are portaled onto the shirt — never restyle them as fabric.
+      if (
+        object.userData?.isPrintDecal ||
+        object.name.startsWith("print-decal-")
+      ) {
+        return;
+      }
       const role = classifyGarmentMesh(object.name);
       const nameLower = object.name.toLowerCase();
       if (

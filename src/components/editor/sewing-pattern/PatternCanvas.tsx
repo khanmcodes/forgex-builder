@@ -24,6 +24,10 @@ import { PrintLayersOverlay } from "./PrintLayersOverlay";
 import {
   globalMmToPieceLocal,
   hitTestPiece,
+  PATTERN_RULER_INSET_LEFT,
+  PATTERN_RULER_INSET_TOP,
+  pieceLocalToGlobalMm,
+  resolvePieceAtGlobalMm,
   screenToPatternMm,
 } from "@/lib/patternCoordinates";
 import type {
@@ -35,8 +39,10 @@ import type {
 import { fitImageToMm } from "@/lib/designDocument";
 import { requestPatternTool } from "./patternToolBridge";
 import {
+  angleDegAroundLayerCenter,
   hitTestLayerBody,
   hitTestResizeHandle,
+  hitTestRotateHandle,
   resizeTransformFromHandle,
   type ResizeHandle,
 } from "@/lib/patternLayerGeometry";
@@ -60,6 +66,7 @@ export function PatternCanvas({
     patternSide,
     selectedLayerId,
     selectLayer,
+    updateLayer,
     updateLayerTransform,
     setActivePieceId,
     addImageLayer,
@@ -89,10 +96,11 @@ export function PatternCanvas({
     | {
         kind: "move";
         layerId: string;
-        startX: number;
-        startY: number;
-        ox: number;
-        oy: number;
+        /** Pointer offset from layer top-left in global pattern mm. */
+        grabDx: number;
+        grabDy: number;
+        widthMm: number;
+        heightMm: number;
       }
     | {
         kind: "resize";
@@ -101,6 +109,12 @@ export function PatternCanvas({
         startTransform: PrintLayer["transform"];
         lockAspect: boolean;
         aspect: number | null;
+      }
+    | {
+        kind: "rotate";
+        layerId: string;
+        startAngleDeg: number;
+        startRotationDeg: number;
       }
     | {
         kind: "createShape";
@@ -114,6 +128,14 @@ export function PatternCanvas({
     | null
   >(null);
   const [isPanning, setIsPanning] = useState(false);
+  const [shapeDraft, setShapeDraft] = useState<{
+    pieceId: PatternPieceId;
+    shapeKind: ShapeKind;
+    xMm: number;
+    yMm: number;
+    widthMm: number;
+    heightMm: number;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingPlaceRef = useRef<{ xMm: number; yMm: number; pieceId: PatternPieceId } | null>(
     null,
@@ -146,14 +168,14 @@ export function PatternCanvas({
 
   const hitTestLayer = useCallback(
     (xMm: number, yMm: number): PrintLayer | null => {
-      const pieceId = hitTestPiece(xMm, yMm);
-      if (!pieceId) return null;
-      const local = globalMmToPieceLocal(pieceId, xMm, yMm);
-      if (!local) return null;
+      // Search all visible layers (top z first) so artwork remains selectable
+      // even when the pointer sits just outside a piece silhouette.
       const candidates = layers
-        .filter((l) => l.pieceId === pieceId && l.side === patternSide && l.visible)
+        .filter((l) => l.side === patternSide && l.visible)
         .sort((a, b) => b.zIndex - a.zIndex);
       for (const layer of candidates) {
+        const local = globalMmToPieceLocal(layer.pieceId, xMm, yMm);
+        if (!local) continue;
         if (hitTestLayerBody(local.xMm, local.yMm, layer.transform)) {
           return layer;
         }
@@ -185,25 +207,48 @@ export function PatternCanvas({
             ? globalMmToPieceLocal(selected.pieceId, pt.xMm, pt.yMm)
             : null;
           if (selected && selectedLocal) {
+            if (
+              hitTestRotateHandle(
+                selectedLocal.xMm,
+                selectedLocal.yMm,
+                selected.transform,
+              )
+            ) {
+              dragRef.current = {
+                kind: "rotate",
+                layerId: selected.id,
+                startAngleDeg: angleDegAroundLayerCenter(
+                  selectedLocal.xMm,
+                  selectedLocal.yMm,
+                  selected.transform,
+                ),
+                startRotationDeg: selected.transform.rotationDeg,
+              };
+              (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+              return;
+            }
+
             const handle = hitTestResizeHandle(
               selectedLocal.xMm,
               selectedLocal.yMm,
               selected.transform,
             );
             if (handle) {
-              const lockAspect = selected.type === "image";
+              const lockAspect =
+                selected.type === "image" || e.shiftKey;
               const aspect =
                 selected.type === "image"
                   ? (selected as ImagePrintLayer).naturalSize.w /
                     (selected as ImagePrintLayer).naturalSize.h
-                  : null;
+                  : selected.transform.widthMm /
+                    Math.max(1e-6, selected.transform.heightMm);
               dragRef.current = {
                 kind: "resize",
                 layerId: selected.id,
                 handle,
                 startTransform: { ...selected.transform },
                 lockAspect,
-                aspect: Number.isFinite(aspect) && aspect! > 0 ? aspect : null,
+                aspect: Number.isFinite(aspect) && aspect > 0 ? aspect : null,
               };
               (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
               return;
@@ -214,13 +259,23 @@ export function PatternCanvas({
         const layer = hitTestLayer(pt.xMm, pt.yMm);
         if (layer) {
           selectLayer(layer.id);
+          setActivePieceId(layer.pieceId);
+          const globalTopLeft = pieceLocalToGlobalMm(
+            layer.pieceId,
+            layer.transform.xMm,
+            layer.transform.yMm,
+          );
           dragRef.current = {
             kind: "move",
             layerId: layer.id,
-            startX: pt.xMm,
-            startY: pt.yMm,
-            ox: layer.transform.xMm,
-            oy: layer.transform.yMm,
+            grabDx: globalTopLeft
+              ? pt.xMm - globalTopLeft.xMm
+              : 0,
+            grabDy: globalTopLeft
+              ? pt.yMm - globalTopLeft.yMm
+              : 0,
+            widthMm: layer.transform.widthMm,
+            heightMm: layer.transform.heightMm,
           };
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         } else {
@@ -235,7 +290,7 @@ export function PatternCanvas({
           addTextLayer({
             pieceId,
             side: patternSide,
-            atMm: { xMm: local.xMm - 60, yMm: local.yMm - 20 },
+            atMm: { xMm: local.xMm, yMm: local.yMm },
           });
           requestPatternTool("select");
         }
@@ -254,6 +309,14 @@ export function PatternCanvas({
             ox: local.xMm,
             oy: local.yMm,
           };
+          setShapeDraft({
+            pieceId,
+            shapeKind,
+            xMm: local.xMm,
+            yMm: local.yMm,
+            widthMm: 0,
+            heightMm: 0,
+          });
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         }
         return;
@@ -299,21 +362,77 @@ export function PatternCanvas({
         return;
       }
 
+      if (drag.kind === "createShape") {
+        const pt = patternPointFromEvent(e.clientX, e.clientY);
+        if (!pt) return;
+        const startLocal = globalMmToPieceLocal(
+          drag.pieceId,
+          drag.startX,
+          drag.startY,
+        );
+        const nowLocal = globalMmToPieceLocal(drag.pieceId, pt.xMm, pt.yMm);
+        if (!startLocal || !nowLocal) return;
+        const x0 = Math.min(startLocal.xMm, nowLocal.xMm);
+        const y0 = Math.min(startLocal.yMm, nowLocal.yMm);
+        const w = Math.abs(nowLocal.xMm - startLocal.xMm);
+        const h = Math.abs(nowLocal.yMm - startLocal.yMm);
+        setShapeDraft({
+          pieceId: drag.pieceId,
+          shapeKind: drag.shapeKind,
+          xMm: x0,
+          yMm: y0,
+          widthMm: w,
+          heightMm: h,
+        });
+        return;
+      }
+
       if (drag.kind === "move") {
         const pt = patternPointFromEvent(e.clientX, e.clientY);
         if (!pt) return;
         const layer = layers.find((l) => l.id === drag.layerId);
         if (!layer) return;
-        const startLocal = globalMmToPieceLocal(layer.pieceId, drag.startX, drag.startY);
-        const nowLocal = globalMmToPieceLocal(layer.pieceId, pt.xMm, pt.yMm);
-        if (!startLocal || !nowLocal) return;
-        const dx = nowLocal.xMm - startLocal.xMm;
-        const dy = nowLocal.yMm - startLocal.yMm;
-        updateLayerTransform(
-          drag.layerId,
-          { xMm: drag.ox + dx, yMm: drag.oy + dy },
-          false,
+
+        // Keep the grab point under the cursor in global pattern space.
+        const topLeftGlobalX = pt.xMm - drag.grabDx;
+        const topLeftGlobalY = pt.yMm - drag.grabDy;
+        const centerGlobalX = topLeftGlobalX + drag.widthMm / 2;
+        const centerGlobalY = topLeftGlobalY + drag.heightMm / 2;
+
+        // Re-home onto whichever piece the centre is over (front → back, sleeve, etc.).
+        const targetPiece = resolvePieceAtGlobalMm(
+          centerGlobalX,
+          centerGlobalY,
+          layer.pieceId,
         );
+        const local = globalMmToPieceLocal(
+          targetPiece,
+          topLeftGlobalX,
+          topLeftGlobalY,
+        );
+        if (!local) return;
+
+        if (targetPiece !== layer.pieceId) {
+          setActivePieceId(targetPiece);
+          updateLayer(
+            drag.layerId,
+            {
+              pieceId: targetPiece,
+              transform: {
+                ...layer.transform,
+                xMm: local.xMm,
+                yMm: local.yMm,
+              },
+            },
+            false,
+          );
+        } else {
+          updateLayerTransform(
+            drag.layerId,
+            { xMm: local.xMm, yMm: local.yMm },
+            false,
+          );
+        }
         return;
       }
 
@@ -329,7 +448,7 @@ export function PatternCanvas({
           drag.handle,
           nowLocal.xMm,
           nowLocal.yMm,
-          drag.lockAspect,
+          drag.lockAspect || e.shiftKey,
           drag.aspect,
         );
         updateLayerTransform(
@@ -342,9 +461,37 @@ export function PatternCanvas({
           },
           false,
         );
+        return;
+      }
+
+      if (drag.kind === "rotate") {
+        const pt = patternPointFromEvent(e.clientX, e.clientY);
+        if (!pt) return;
+        const layer = layers.find((l) => l.id === drag.layerId);
+        if (!layer) return;
+        const nowLocal = globalMmToPieceLocal(layer.pieceId, pt.xMm, pt.yMm);
+        if (!nowLocal) return;
+        const angle = angleDegAroundLayerCenter(
+          nowLocal.xMm,
+          nowLocal.yMm,
+          layer.transform,
+        );
+        let next = drag.startRotationDeg + (angle - drag.startAngleDeg);
+        if (e.shiftKey) {
+          // Snap to 15° while holding Shift.
+          next = Math.round(next / 15) * 15;
+        }
+        updateLayerTransform(drag.layerId, { rotationDeg: next }, false);
       }
     },
-    [layers, patternPointFromEvent, setPan, updateLayerTransform],
+    [
+      layers,
+      patternPointFromEvent,
+      setActivePieceId,
+      setPan,
+      updateLayer,
+      updateLayerTransform,
+    ],
   );
 
   const onPointerUp = useCallback(
@@ -363,23 +510,33 @@ export function PatternCanvas({
         if (startLocal && endLocal) {
           const x0 = Math.min(startLocal.xMm, endLocal.xMm);
           const y0 = Math.min(startLocal.yMm, endLocal.yMm);
-          const w = Math.max(8, Math.abs(endLocal.xMm - startLocal.xMm));
-          const h = Math.max(
-            drag.shapeKind === "line" ? 4 : 8,
-            Math.abs(endLocal.yMm - startLocal.yMm),
-          );
-          addShapeLayer({
-            shapeKind: drag.shapeKind,
-            pieceId: drag.pieceId,
-            side: patternSide,
-            atMm: { xMm: x0, yMm: y0, widthMm: w, heightMm: h },
-          });
-          requestPatternTool("select");
+          const w = Math.abs(endLocal.xMm - startLocal.xMm);
+          const h = Math.abs(endLocal.yMm - startLocal.yMm);
+          // Ignore tiny clicks — require a real drag to commit a shape.
+          if (w >= 6 || h >= 6) {
+            addShapeLayer({
+              shapeKind: drag.shapeKind,
+              pieceId: drag.pieceId,
+              side: patternSide,
+              atMm: {
+                xMm: x0,
+                yMm: y0,
+                widthMm: Math.max(8, w),
+                heightMm: Math.max(
+                  drag.shapeKind === "line" ? 4 : 8,
+                  h,
+                ),
+              },
+            });
+            requestPatternTool("select");
+          }
         }
+        setShapeDraft(null);
       }
       if (
         drag?.kind === "move" ||
-        drag?.kind === "resize"
+        drag?.kind === "resize" ||
+        drag?.kind === "rotate"
       ) {
         commitHistory();
       }
@@ -490,7 +647,7 @@ export function PatternCanvas({
   return (
     <div
       ref={viewportRef}
-      className="bb-pattern-dots absolute inset-0 overflow-hidden overscroll-none pl-7 pt-6 outline-none"
+      className="bb-pattern-dots absolute inset-0 overflow-hidden overscroll-none outline-none"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -547,19 +704,24 @@ export function PatternCanvas({
       />
       <div
         className={cn(
-          "absolute left-0 top-0 size-0 origin-top-left overflow-visible will-change-transform",
+          "absolute origin-top-left touch-none will-change-transform",
           activeTool === "hand" && (isPanning ? "cursor-grabbing" : "cursor-grab"),
           activeTool === "select" && "cursor-default",
           (activeTool === "image" || activeTool === "text" || activeTool === "shapes") &&
             "cursor-crosshair",
         )}
         style={{
+          left: PATTERN_RULER_INSET_LEFT,
+          top: PATTERN_RULER_INSET_TOP,
+          width: svgWidthPx,
+          height: svgHeightPx,
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerLeave={() => onPointerUp()}
+        onPointerCancel={() => onPointerUp()}
       >
         {activeTool !== "select" && activeTool !== "hand" && (
           <PlacementHint activeTool={activeTool} />
@@ -639,9 +801,74 @@ export function PatternCanvas({
               />
             );
           })}
+          {shapeDraft && (
+            <ShapeDraftOverlay draft={shapeDraft} />
+          )}
         </svg>
       </div>
     </div>
+  );
+}
+
+function ShapeDraftOverlay({
+  draft,
+}: {
+  draft: {
+    pieceId: PatternPieceId;
+    shapeKind: ShapeKind;
+    xMm: number;
+    yMm: number;
+    widthMm: number;
+    heightMm: number;
+  };
+}) {
+  const piece = PATTERN_PIECES.find((p) => p.id === draft.pieceId);
+  if (!piece || draft.widthMm < 1 && draft.heightMm < 1) return null;
+  const ox = piece.xCm * MM_PER_CM;
+  const oy = piece.yCm * MM_PER_CM;
+  const { xMm, yMm, widthMm, heightMm, shapeKind } = draft;
+  return (
+    <g
+      transform={`translate(${ox + xMm}, ${oy + yMm})`}
+      pointerEvents="none"
+      opacity={0.85}
+    >
+      {shapeKind === "rect" && (
+        <rect
+          x={0}
+          y={0}
+          width={widthMm}
+          height={heightMm}
+          fill="rgba(255,255,255,0.25)"
+          stroke="#5a7255"
+          strokeWidth={1.5}
+          strokeDasharray="4 3"
+        />
+      )}
+      {shapeKind === "circle" && (
+        <ellipse
+          cx={widthMm / 2}
+          cy={heightMm / 2}
+          rx={Math.max(0, widthMm / 2)}
+          ry={Math.max(0, heightMm / 2)}
+          fill="rgba(255,255,255,0.25)"
+          stroke="#5a7255"
+          strokeWidth={1.5}
+          strokeDasharray="4 3"
+        />
+      )}
+      {shapeKind === "line" && (
+        <line
+          x1={0}
+          y1={heightMm / 2}
+          x2={widthMm}
+          y2={heightMm / 2}
+          stroke="#5a7255"
+          strokeWidth={2}
+          strokeDasharray="4 3"
+        />
+      )}
+    </g>
   );
 }
 
@@ -651,7 +878,7 @@ function PlacementHint({ activeTool }: { activeTool: PatternTool }) {
       ? "Click a piece to place text · drag to move after"
       : activeTool === "image"
         ? "Click a piece to place an image · or drop a file onto the pattern"
-        : "Click and drag on a piece to draw a shape";
+        : "Click and drag on a piece to draw the selected shape";
   return (
     <div
       className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-lg border border-bb-accent/40 bg-bb-surface/95 px-3 py-1.5 text-[12px] text-bb-text shadow-md"

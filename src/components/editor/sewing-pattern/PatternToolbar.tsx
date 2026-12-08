@@ -46,7 +46,7 @@ export function PatternToolbar() {
             aria-label={label}
             onClick={() => {
               setActiveTool(id);
-              if (id === "shapes") setShapesOpen((v) => !v);
+              if (id === "shapes") setShapesOpen(true);
               else setShapesOpen(false);
             }}
             className={cn(

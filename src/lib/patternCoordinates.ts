@@ -54,16 +54,33 @@ export function hitTestPiece(xMm: number, yMm: number): PatternPieceId | null {
   return null;
 }
 
+export function pieceOriginMm(pieceId: PatternPieceId): {
+  xMm: number;
+  yMm: number;
+} | null {
+  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  if (!piece) return null;
+  return { xMm: piece.xCm * MM_PER_CM, yMm: piece.yCm * MM_PER_CM };
+}
+
 export function globalMmToPieceLocal(
   pieceId: PatternPieceId,
   xMm: number,
   yMm: number,
 ): { xMm: number; yMm: number } | null {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
-  if (!piece) return null;
-  const ox = piece.xCm * MM_PER_CM;
-  const oy = piece.yCm * MM_PER_CM;
-  return { xMm: xMm - ox, yMm: yMm - oy };
+  const origin = pieceOriginMm(pieceId);
+  if (!origin) return null;
+  return { xMm: xMm - origin.xMm, yMm: yMm - origin.yMm };
+}
+
+export function pieceLocalToGlobalMm(
+  pieceId: PatternPieceId,
+  localXMm: number,
+  localYMm: number,
+): { xMm: number; yMm: number } | null {
+  const origin = pieceOriginMm(pieceId);
+  if (!origin) return null;
+  return { xMm: origin.xMm + localXMm, yMm: origin.yMm + localYMm };
 }
 
 export function piecePrintableBoundsMm(pieceId: PatternPieceId) {
@@ -73,4 +90,32 @@ export function piecePrintableBoundsMm(pieceId: PatternPieceId) {
     widthMm: piece.widthCm * MM_PER_CM,
     heightMm: piece.heightCm * MM_PER_CM,
   };
+}
+
+/**
+ * Pick the piece under a global pattern point. Prefers the piece whose
+ * interior contains the point; falls back to nearest piece centre.
+ */
+export function resolvePieceAtGlobalMm(
+  xMm: number,
+  yMm: number,
+  fallback: PatternPieceId,
+): PatternPieceId {
+  const hit = hitTestPiece(xMm, yMm);
+  if (hit) return hit;
+
+  let best: PatternPieceId = fallback;
+  let bestDist = Infinity;
+  for (const piece of PATTERN_PIECES) {
+    const ox = piece.xCm * MM_PER_CM;
+    const oy = piece.yCm * MM_PER_CM;
+    const cx = ox + (piece.widthCm * MM_PER_CM) / 2;
+    const cy = oy + (piece.heightCm * MM_PER_CM) / 2;
+    const d = Math.hypot(xMm - cx, yMm - cy);
+    if (d < bestDist) {
+      bestDist = d;
+      best = piece.id as PatternPieceId;
+    }
+  }
+  return best;
 }

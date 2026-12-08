@@ -1,6 +1,12 @@
 import type { PrintTransform } from "@/lib/designDocument";
 
-const HANDLE_HIT_MM = 6;
+const HANDLE_HIT_MM = 14;
+/** Distance above the top edge (in layer space) for the rotate handle. */
+export const ROTATE_HANDLE_OFFSET_MM = 24;
+/** Visual size of corner resize knobs (mm in pattern space). */
+export const RESIZE_HANDLE_SIZE_MM = 11;
+/** Visual radius of the rotate knob. */
+export const ROTATE_HANDLE_RADIUS_MM = 7;
 
 export type ResizeHandle = "nw" | "ne" | "sw" | "se";
 
@@ -26,11 +32,13 @@ export function hitTestLayerBody(
   transform: PrintTransform,
 ): boolean {
   const { x, y } = pieceLocalToLayerSpace(localX, localY, transform);
+  // Slight padding so thin lines / small text are easier to grab.
+  const pad = 3;
   return (
-    x >= 0 &&
-    x <= transform.widthMm &&
-    y >= 0 &&
-    y <= transform.heightMm
+    x >= -pad &&
+    x <= transform.widthMm + pad &&
+    y >= -pad &&
+    y <= transform.heightMm + pad
   );
 }
 
@@ -39,22 +47,30 @@ export function hitTestResizeHandle(
   localY: number,
   transform: PrintTransform,
 ): ResizeHandle | null {
+  const { x, y } = pieceLocalToLayerSpace(localX, localY, transform);
   const corners: { id: ResizeHandle; x: number; y: number }[] = [
-    { id: "nw", x: transform.xMm, y: transform.yMm },
-    { id: "ne", x: transform.xMm + transform.widthMm, y: transform.yMm },
-    { id: "sw", x: transform.xMm, y: transform.yMm + transform.heightMm },
-    {
-      id: "se",
-      x: transform.xMm + transform.widthMm,
-      y: transform.yMm + transform.heightMm,
-    },
+    { id: "nw", x: 0, y: 0 },
+    { id: "ne", x: transform.widthMm, y: 0 },
+    { id: "sw", x: 0, y: transform.heightMm },
+    { id: "se", x: transform.widthMm, y: transform.heightMm },
   ];
 
   for (const corner of corners) {
-    const dist = Math.hypot(localX - corner.x, localY - corner.y);
+    const dist = Math.hypot(x - corner.x, y - corner.y);
     if (dist <= HANDLE_HIT_MM) return corner.id;
   }
   return null;
+}
+
+export function hitTestRotateHandle(
+  localX: number,
+  localY: number,
+  transform: PrintTransform,
+): boolean {
+  const { x, y } = pieceLocalToLayerSpace(localX, localY, transform);
+  const hx = transform.widthMm / 2;
+  const hy = -ROTATE_HANDLE_OFFSET_MM;
+  return Math.hypot(x - hx, y - hy) <= HANDLE_HIT_MM;
 }
 
 export function resizeTransformFromHandle(
@@ -109,4 +125,15 @@ export function resizeTransformFromHandle(
   }
 
   return { ...start, xMm, yMm, widthMm, heightMm };
+}
+
+/** Absolute pointer angle (deg) around the layer centre in piece-local space. */
+export function angleDegAroundLayerCenter(
+  localX: number,
+  localY: number,
+  transform: PrintTransform,
+): number {
+  const cx = transform.xMm + transform.widthMm / 2;
+  const cy = transform.yMm + transform.heightMm / 2;
+  return (Math.atan2(localY - cy, localX - cx) * 180) / Math.PI;
 }
