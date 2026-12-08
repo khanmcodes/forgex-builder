@@ -238,7 +238,7 @@ export type EditorDesignContextValue = {
     shapeKind: ShapeKind;
     pieceId?: PatternPieceId;
     side?: PrintSide;
-    atMm?: { xMm: number; yMm: number };
+    atMm?: { xMm: number; yMm: number; widthMm?: number; heightMm?: number };
   }) => void;
   updateLayer: (
     id: string,
@@ -322,7 +322,11 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     }) => {
       const pieceId = opts?.pieceId ?? state.activePieceId;
       const transform = opts?.atMm
-        ? { ...defaultTransform(120, 40, pieceId), ...opts.atMm }
+        ? {
+            ...defaultTransform(120, 40, pieceId),
+            xMm: opts.atMm.xMm,
+            yMm: opts.atMm.yMm,
+          }
         : defaultTransform(120, 40, pieceId);
       const layer: TextPrintLayer = {
         type: "text",
@@ -336,7 +340,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         text: opts?.text ?? "Your text",
         fontFamily: "Inter, system-ui, sans-serif",
         fontSize: 24,
-        fill: "#1a1a1a",
+        fill: "#FFFFFF",
         fontWeight: 600,
         align: "center",
         lineHeight: 1.2,
@@ -352,29 +356,39 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       shapeKind: ShapeKind;
       pieceId?: PatternPieceId;
       side?: PrintSide;
-      atMm?: { xMm: number; yMm: number };
+      atMm?: { xMm: number; yMm: number; widthMm?: number; heightMm?: number };
     }) => {
       const pieceId = opts.pieceId ?? state.activePieceId;
-      const w = opts.shapeKind === "line" ? 80 : 60;
-      const h = opts.shapeKind === "line" ? 4 : 60;
+      const w =
+        opts.atMm?.widthMm ?? (opts.shapeKind === "line" ? 80 : 60);
+      const h =
+        opts.atMm?.heightMm ?? (opts.shapeKind === "line" ? 4 : 60);
       const transform = opts.atMm
         ? {
             ...defaultTransform(w, h, pieceId),
             xMm: opts.atMm.xMm,
             yMm: opts.atMm.yMm,
+            widthMm: w,
+            heightMm: h,
           }
         : defaultTransform(w, h, pieceId);
+      const shapeName =
+        opts.shapeKind === "rect"
+          ? "Rectangle"
+          : opts.shapeKind === "circle"
+            ? "Circle"
+            : "Line";
       const layer: ShapePrintLayer = {
         type: "shape",
         id: createLayerId(),
-        name: opts.shapeKind,
+        name: shapeName,
         side: opts.side ?? state.patternSide,
         pieceId,
         visible: true,
         zIndex: nextZIndex(state.layers),
         transform,
         shapeKind: opts.shapeKind,
-        fill: "#1a1a1a",
+        fill: "#FFFFFF",
         stroke: "#1a1a1a",
         strokeWidth: 2,
       };

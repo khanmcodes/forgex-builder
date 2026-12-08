@@ -14,12 +14,12 @@ export type PatternPieceData = {
   showLogo?: boolean;
 };
 
-/** Layout and dimensions from BlankBuilder tee-t12 classic sheet (cm). */
+/** BlankBuilder tee-t12 outlines — stacked sheet (neck → sleeves → body). */
 export const PATTERN_PIECES: PatternPieceData[] = [
   {
     id: "neck-front",
-    xCm: 59.22,
-    yCm: 1.88,
+    xCm: 13.43,
+    yCm: 1.5,
     widthCm: 29.33,
     heightCm: 2.12,
     label: "Neck rib · front",
@@ -28,18 +28,18 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "neck-back",
-    xCm: 126.06,
-    yCm: 1.90,
+    xCm: 73.7,
+    yCm: 1.5,
     widthCm: 19.64,
-    heightCm: 2.10,
+    heightCm: 2.1,
     label: "Neck rib · back",
     cut: 1,
     kind: "rib",
   },
   {
     id: "sleeve-right",
-    xCm: 1.50,
-    yCm: 8.00,
+    xCm: 9.62,
+    yCm: 4.87,
     widthCm: 36.96,
     heightCm: 22.09,
     label: "Right sleeve",
@@ -48,8 +48,8 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "sleeve-left",
-    xCm: 171.29,
-    yCm: 8.00,
+    xCm: 65.03,
+    yCm: 4.87,
     widthCm: 36.99,
     heightCm: 22.11,
     label: "Left sleeve",
@@ -60,8 +60,8 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "front",
-    xCm: 47.29,
-    yCm: 8.00,
+    xCm: 1.5,
+    yCm: 28.21,
     widthCm: 53.19,
     heightCm: 73.26,
     label: "Front",
@@ -70,8 +70,8 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "back",
-    xCm: 109.30,
-    yCm: 8.00,
+    xCm: 56.94,
+    yCm: 28.21,
     widthCm: 53.16,
     heightCm: 73.23,
     label: "Back",
@@ -102,6 +102,30 @@ export function formatPieceSize(
 
 export const PATTERN_LABEL_SPACE_MM = 36;
 export const PATTERN_SVG_PAD_MM = 28;
+
+/** Tight bounds of all pieces (mm), for mapping prints → garment UV atlas. */
+export function patternPrintSheetBoundsMm() {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of PATTERN_PIECES) {
+    const x = p.xCm * MM_PER_CM;
+    const y = p.yCm * MM_PER_CM;
+    const w = p.widthCm * MM_PER_CM;
+    const h = p.heightCm * MM_PER_CM;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + w);
+    maxY = Math.max(maxY, y + h);
+  }
+  return {
+    minX,
+    minY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
+}
 
 export function patternBoundsMm() {
   let minX = Infinity;

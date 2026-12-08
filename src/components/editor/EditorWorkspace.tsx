@@ -9,6 +9,7 @@ import { DesignSidebar } from "./sidebar/DesignSidebar";
 import { DEFAULT_MODEL_ID } from "./modelCatalog";
 import {
   DEFAULT_PREVIEW_SCENE,
+  normalizePreviewScene,
   type PreviewSceneState,
 } from "@/lib/previewSceneSettings";
 import {
@@ -114,7 +115,7 @@ function EditorWorkspaceInner() {
     setHangerColor(d.hangerColor);
     setShowHanger(d.showHanger);
     setLabelColor(d.labelColor);
-    setPreviewScene(d.previewScene);
+    setPreviewScene(normalizePreviewScene(d.previewScene));
     setView360Synced(d.previewScene.autoRotate3d);
   }, [setView360Synced]);
 
@@ -211,7 +212,7 @@ function EditorWorkspaceInner() {
         setHangerColor(project.hangerColor);
         setShowHanger(project.showHanger);
         setLabelColor(project.labelColor);
-        setPreviewScene(project.previewScene);
+        setPreviewScene(normalizePreviewScene(project.previewScene));
         setView360Synced(project.previewScene.autoRotate3d);
         setPatternSide(project.patternSide);
         setLayers(project.layers, null);

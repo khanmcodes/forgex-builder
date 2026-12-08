@@ -1,59 +1,63 @@
+import {
+  MM_PER_CM,
+  PATTERN_PIECES,
+  patternPrintSheetBoundsMm,
+} from "@/components/editor/sewing-pattern/patternData";
 import type { PatternPieceId } from "@/lib/designDocument";
-import { piecePrintableBoundsMm } from "@/lib/patternCoordinates";
 
-/** UV window on the garment atlas (0–1). Tunable per model. */
+/** UV window on the garment texture atlas (0–1). */
 export type PieceUvWindow = {
   u0: number;
   v0: number;
   u1: number;
   v1: number;
-  mirrorU?: boolean;
 };
 
-/** Crew-neck flat GLB — approximate placement for preview parity. */
-const CREW_NECK_UV: Record<PatternPieceId, PieceUvWindow | null> = {
-  front: { u0: 0.28, v0: 0.42, u1: 0.72, v1: 0.88 },
-  back: { u0: 0.28, v0: 0.02, u1: 0.72, v1: 0.38 },
-  "sleeve-left": { u0: 0.02, v0: 0.38, u1: 0.24, v1: 0.62, mirrorU: true },
-  "sleeve-right": { u0: 0.76, v0: 0.38, u1: 0.98, v1: 0.62 },
-  "neck-front": null,
-  "neck-back": null,
+/** Measured from `public/models/model_R_neck_shirt.glb` exterior (`shirt`) mesh. */
+export const R_NECK_SHIRT_EXTERIOR_ATLAS: PieceUvWindow = {
+  u0: 0.016208790242671967,
+  v0: 0.02251875400543213,
+  u1: 0.2081683725118637,
+  v1: 0.7164435386657715,
 };
 
-export function getPieceUvWindow(
-  modelId: string,
-  pieceId: PatternPieceId,
-): PieceUvWindow | null {
-  void modelId;
-  return CREW_NECK_UV[pieceId] ?? null;
+/** Measured from the `interior` mesh (inside shell when present). */
+export const R_NECK_SHIRT_INTERIOR_ATLAS: PieceUvWindow = {
+  u0: 0.03186183422803879,
+  v0: 0.17887979745864868,
+  u1: 0.6856435537338257,
+  v1: 0.9818900227546692,
+};
+
+function exteriorAtlasForModel(_modelId: string): PieceUvWindow | null {
+  return R_NECK_SHIRT_EXTERIOR_ATLAS;
 }
 
-/** Map piece-local mm to UV 0–1 within the piece's UV window. */
-export function pieceMmToUv(
-  pieceId: PatternPieceId,
-  xMm: number,
-  yMm: number,
-  widthMm: number,
-  heightMm: number,
-  modelId: string,
-): { u: number; v: number } | null {
-  const window = getPieceUvWindow(modelId, pieceId);
-  if (!window) return null;
-  const bounds = piecePrintableBoundsMm(pieceId);
-  const nx = Math.max(0, Math.min(1, xMm / bounds.widthMm));
-  const ny = Math.max(0, Math.min(1, yMm / bounds.heightMm));
-  const nw = Math.max(0, Math.min(1, widthMm / bounds.widthMm));
-  const nh = Math.max(0, Math.min(1, heightMm / bounds.heightMm));
-  void nw;
-  void nh;
-  let u = window.u0 + (window.u1 - window.u0) * nx;
-  const v = window.v1 - (window.v1 - window.v0) * ny;
-  if (window.mirrorU) {
-    u = window.u1 - (window.u1 - window.u0) * nx;
-  }
-  return { u, v };
+function clamp01(n: number) {
+  return Math.max(0, Math.min(1, n));
 }
 
+function mapSheetNormToAtlas(
+  nu0: number,
+  nu1: number,
+  nv0: number,
+  nv1: number,
+  atlas: PieceUvWindow,
+) {
+  const du = atlas.u1 - atlas.u0;
+  const dv = atlas.v1 - atlas.v0;
+  return {
+    u0: atlas.u0 + Math.min(nu0, nu1) * du,
+    u1: atlas.u0 + Math.max(nu0, nu1) * du,
+    v0: atlas.v0 + Math.min(nv0, nv1) * dv,
+    v1: atlas.v0 + Math.max(nv0, nv1) * dv,
+  };
+}
+
+/**
+ * Map layer rect (piece-local mm) → UV on GLB atlas.
+ * Piece footprint on the 2D sheet is nested, then layer position within the piece.
+ */
 export function uvRectForLayer(
   pieceId: PatternPieceId,
   transform: {
@@ -63,25 +67,45 @@ export function uvRectForLayer(
     heightMm: number;
   },
   modelId: string,
+  options?: { side?: "outside" | "inside" },
 ) {
-  const window = getPieceUvWindow(modelId, pieceId);
-  if (!window) return null;
-  const bounds = piecePrintableBoundsMm(pieceId);
-  const x0 = transform.xMm / bounds.widthMm;
-  const y0 = transform.yMm / bounds.heightMm;
-  const x1 = (transform.xMm + transform.widthMm) / bounds.widthMm;
-  const y1 = (transform.yMm + transform.heightMm) / bounds.heightMm;
+  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const atlas =
+    options?.side === "inside"
+      ? R_NECK_SHIRT_INTERIOR_ATLAS
+      : exteriorAtlasForModel(modelId);
+  if (!piece || !atlas) return null;
 
-  const u0 = window.u0 + (window.u1 - window.u0) * Math.max(0, Math.min(1, x0));
-  const u1 = window.u0 + (window.u1 - window.u0) * Math.max(0, Math.min(1, x1));
-  const vTop = window.v1 - (window.v1 - window.v0) * Math.max(0, Math.min(1, y0));
-  const vBot = window.v1 - (window.v1 - window.v0) * Math.max(0, Math.min(1, y1));
+  const sheet = patternPrintSheetBoundsMm();
+  if (sheet.width <= 0 || sheet.height <= 0) return null;
 
-  return {
-    u0: Math.min(u0, u1),
-    u1: Math.max(u0, u1),
-    v0: Math.min(vTop, vBot),
-    v1: Math.max(vTop, vBot),
-    mirrorU: window.mirrorU,
-  };
+  const pieceX = piece.xCm * MM_PER_CM;
+  const pieceY = piece.yCm * MM_PER_CM;
+  const pieceW = piece.widthCm * MM_PER_CM;
+  const pieceH = piece.heightCm * MM_PER_CM;
+
+  const pieceNu0 = (pieceX - sheet.minX) / sheet.width;
+  const pieceNu1 = (pieceX + pieceW - sheet.minX) / sheet.width;
+  const pieceNv0 = (pieceY - sheet.minY) / sheet.height;
+  const pieceNv1 = (pieceY + pieceH - sheet.minY) / sheet.height;
+
+  const lu0 = clamp01(transform.xMm / pieceW);
+  const lu1 = clamp01((transform.xMm + transform.widthMm) / pieceW);
+  const lv0 = clamp01(transform.yMm / pieceH);
+  const lv1 = clamp01((transform.yMm + transform.heightMm) / pieceH);
+
+  const nu0 = pieceNu0 + lu0 * (pieceNu1 - pieceNu0);
+  const nu1 = pieceNu0 + lu1 * (pieceNu1 - pieceNu0);
+  const nv0 = pieceNv0 + lv0 * (pieceNv1 - pieceNv0);
+  const nv1 = pieceNv0 + lv1 * (pieceNv1 - pieceNv0);
+
+  return mapSheetNormToAtlas(nu0, nu1, nv0, nv1, atlas);
+}
+
+export function getPieceUvWindow(
+  modelId: string,
+  pieceId: PatternPieceId,
+): PieceUvWindow | null {
+  void pieceId;
+  return exteriorAtlasForModel(modelId);
 }

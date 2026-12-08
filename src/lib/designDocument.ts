@@ -88,19 +88,41 @@ export function defaultTransform(
   };
 }
 
+export function layerKindLabel(layer: PrintLayer): string {
+  if (layer.type === "text") return "Text";
+  if (layer.type === "image") return "Image";
+  const shapeNames: Record<ShapeKind, string> = {
+    rect: "Rectangle",
+    circle: "Circle",
+    line: "Line",
+  };
+  return `Shape · ${shapeNames[layer.shapeKind]}`;
+}
+
 export function layerMeta(layer: PrintLayer): string {
-  return `${layer.type} · ${layer.side}`;
+  const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
+  const pieceName = piece?.label.split("·")[0].trim() ?? layer.pieceId;
+  return `${pieceName} · ${layer.side}`;
 }
 
 export function layerTitle(layer: PrintLayer): string {
   if (layer.type === "text") {
     const t = layer.text.trim();
-    return t.length > 32 ? `${t.slice(0, 32)}…` : t || "Text";
+    if (t.length > 0) {
+      return t.length > 36 ? `${t.slice(0, 36)}…` : t;
+    }
+    return "Text layer";
   }
   if (layer.type === "shape") {
-    return layer.shapeKind.charAt(0).toUpperCase() + layer.shapeKind.slice(1);
+    if (layer.name.trim()) return layer.name;
+    const shapeNames: Record<ShapeKind, string> = {
+      rect: "Rectangle",
+      circle: "Circle",
+      line: "Line",
+    };
+    return shapeNames[layer.shapeKind];
   }
-  return layer.name || "Image";
+  return layer.name?.trim() || "Image";
 }
 
 export function sortLayersByZIndex(layers: PrintLayer[]): PrintLayer[] {
@@ -125,10 +147,12 @@ export function layersForPiece(
 
 export function visibleLayersFor3d(
   layers: PrintLayer[],
-  side: PrintSide = "outside",
+  side?: PrintSide,
 ): PrintLayer[] {
   return sortLayersByZIndex(
-    layers.filter((l) => l.visible && l.side === side),
+    layers.filter(
+      (l) => l.visible && (side === undefined || l.side === side),
+    ),
   );
 }
 

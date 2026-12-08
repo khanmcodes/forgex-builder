@@ -17,6 +17,7 @@ import {
   type PatternUnit,
 } from "./patternData";
 import type { ShapeKind } from "@/lib/designDocument";
+import { registerPatternToolController } from "./patternToolBridge";
 
 export type PatternTool = "select" | "hand" | "image" | "text" | "shapes";
 
@@ -197,6 +198,11 @@ export function PatternViewportProvider({
     syncLayoutAtDisplayZoom(PATTERN_ZOOM_DEFAULT);
   }, [syncLayoutAtDisplayZoom]);
 
+  useEffect(() => {
+    registerPatternToolController(setActiveTool);
+    return () => registerPatternToolController(null);
+  }, []);
+
   const value = useMemo(
     () => ({
       zoom,
@@ -245,4 +251,8 @@ export function usePatternViewport() {
     throw new Error("usePatternViewport must be used within PatternViewportProvider");
   }
   return ctx;
+}
+
+export function usePatternViewportOptional() {
+  return useContext(PatternViewportContext);
 }

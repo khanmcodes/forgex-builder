@@ -4,7 +4,7 @@ import { Eye, EyeOff, GripVertical, Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useEditorDesign } from "../EditorDesignContext";
-import type { PrintLayer } from "@/lib/designDocument";
+import { layerKindLabel, type PrintLayer } from "@/lib/designDocument";
 
 export function LayersSection() {
   const {
@@ -179,7 +179,12 @@ function LayerRow({
         onClick={onSelect}
         className="min-w-0 flex-1 text-left"
       >
-        <LayerCopy title={title} meta={meta} hidden={hidden} />
+        <LayerCopy
+          title={title}
+          meta={meta}
+          kind={layerKindLabel(layer)}
+          hidden={hidden}
+        />
       </button>
     </li>
   );
@@ -203,14 +208,38 @@ function LayerThumb({ layer, hidden }: { layer: PrintLayer; hidden: boolean }) {
       </span>
     );
   }
+
+  if (layer.type === "text") {
+    return (
+      <span
+        className={cn(
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded border border-bb-border bg-white text-[13px] font-semibold text-[#333]",
+          hidden && "opacity-35",
+        )}
+      >
+        T
+      </span>
+    );
+  }
+
+  const glyph =
+    layer.shapeKind === "circle"
+      ? "○"
+      : layer.shapeKind === "line"
+        ? "―"
+        : "▢";
+
   return (
     <span
       className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded border border-bb-border bg-white text-[9px] font-bold text-[#333]",
+        "flex h-8 w-8 shrink-0 flex-col items-center justify-center rounded border border-bb-border bg-white text-[#333]",
         hidden && "opacity-35",
       )}
     >
-      {layer.type === "text" ? "T" : "◼"}
+      <span className="text-[13px] leading-none">{glyph}</span>
+      <span className="mt-0.5 text-[7px] font-medium uppercase leading-none text-bb-muted-dim">
+        {layer.shapeKind}
+      </span>
     </span>
   );
 }
@@ -218,10 +247,12 @@ function LayerThumb({ layer, hidden }: { layer: PrintLayer; hidden: boolean }) {
 function LayerCopy({
   title,
   meta,
+  kind,
   hidden,
 }: {
   title: string;
   meta: string;
+  kind: string;
   hidden: boolean;
 }) {
   return (
@@ -231,15 +262,20 @@ function LayerCopy({
         hidden && "opacity-50",
       )}
     >
-      <p
-        className={cn(
-          "truncate text-[12px] font-medium",
-          hidden ? "text-bb-muted" : "text-bb-text",
-        )}
-      >
-        {title}
-      </p>
-      <p className="truncate text-[11px] text-bb-muted-dim">{meta}</p>
+      <div className="flex items-center gap-1.5">
+        <span className="shrink-0 rounded bg-bb-surface-raised px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-bb-muted">
+          {kind}
+        </span>
+        <p
+          className={cn(
+            "min-w-0 truncate text-[12px] font-medium",
+            hidden ? "text-bb-muted" : "text-bb-text",
+          )}
+        >
+          {title}
+        </p>
+      </div>
+      <p className="mt-0.5 truncate text-[11px] text-bb-muted-dim">{meta}</p>
     </div>
   );
 }

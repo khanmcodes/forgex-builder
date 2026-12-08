@@ -134,17 +134,39 @@ function PrintLayerGraphic({
         />
       )}
       {selected && (
-        <rect
-          x={-2}
-          y={-2}
-          width={widthMm + 4}
-          height={heightMm + 4}
-          fill="none"
-          stroke="#5a7255"
-          strokeWidth={1.2}
-          strokeDasharray="4 3"
-          pointerEvents="none"
-        />
+        <>
+          <rect
+            x={-2}
+            y={-2}
+            width={widthMm + 4}
+            height={heightMm + 4}
+            fill="none"
+            stroke="#5a7255"
+            strokeWidth={1.2}
+            strokeDasharray="4 3"
+            pointerEvents="none"
+          />
+          {(
+            [
+              [0, 0],
+              [widthMm, 0],
+              [0, heightMm],
+              [widthMm, heightMm],
+            ] as const
+          ).map(([hx, hy], i) => (
+            <rect
+              key={i}
+              x={hx - 3}
+              y={hy - 3}
+              width={6}
+              height={6}
+              fill="#ffffff"
+              stroke="#5a7255"
+              strokeWidth={1}
+              pointerEvents="none"
+            />
+          ))}
+        </>
       )}
     </g>
   );

@@ -40,6 +40,10 @@ export type PreviewSceneState = {
   washStrength: number;
   washSpotSize: number;
   washPrintsToo: boolean;
+  stitchType: string;
+  threadColor: string;
+  threadFinish: string;
+  stitchIntensity: number;
   labelShape: LabelShapeMode;
 };
 
@@ -68,8 +72,27 @@ export const DEFAULT_PREVIEW_SCENE: PreviewSceneState = {
   washStrength: 50,
   washSpotSize: 50,
   washPrintsToo: true,
+  stitchType: "None",
+  threadColor: "#E8E8E8",
+  threadFinish: "Matte",
+  stitchIntensity: 0.85,
   labelShape: "Small woven",
 };
+
+/** Merge partial / legacy saved scenes with current defaults. */
+export function normalizePreviewScene(
+  partial?: Partial<PreviewSceneState> | null,
+): PreviewSceneState {
+  return {
+    ...DEFAULT_PREVIEW_SCENE,
+    ...(partial ?? {}),
+    stitchType: partial?.stitchType ?? DEFAULT_PREVIEW_SCENE.stitchType,
+    threadColor: partial?.threadColor ?? DEFAULT_PREVIEW_SCENE.threadColor,
+    threadFinish: partial?.threadFinish ?? DEFAULT_PREVIEW_SCENE.threadFinish,
+    stitchIntensity:
+      partial?.stitchIntensity ?? DEFAULT_PREVIEW_SCENE.stitchIntensity,
+  };
+}
 
 const MATERIAL_ROUGHNESS: Record<string, number> = {
   Cotton: 0.88,

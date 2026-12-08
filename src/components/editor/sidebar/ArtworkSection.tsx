@@ -1,11 +1,14 @@
 "use client";
 
 import { useRef } from "react";
-import { ImageIcon, Type } from "lucide-react";
+import { Circle, ImageIcon, Minus, Square, Type } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
+import { requestPatternTool } from "../sewing-pattern/patternToolBridge";
+import type { ShapeKind } from "@/lib/designDocument";
 
 export function ArtworkSection() {
-  const { addImageLayer, addTextLayer } = useEditorDesign();
+  const { addImageLayer, addTextLayer, addShapeLayer, activePieceId } =
+    useEditorDesign();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -21,17 +24,27 @@ export function ArtworkSection() {
           src,
           naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
           name: file.name || "Image",
+          pieceId: activePieceId,
         });
+        requestPatternTool("select");
       };
       img.src = src;
     };
     reader.readAsDataURL(file);
   };
 
+  const quickShape = (shapeKind: ShapeKind) => {
+    addShapeLayer({ shapeKind, pieceId: activePieceId });
+    requestPatternTool("select");
+  };
+
   return (
     <section>
       <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Artwork</h3>
-      <p className="mb-2.5 text-[12px] text-bb-muted">Add an image or text</p>
+      <p className="mb-2.5 text-[12px] leading-snug text-bb-muted">
+        Quick add to the active piece, or use the pattern toolbar to click-to-place
+        (like Figma).
+      </p>
       <input
         ref={fileRef}
         type="file"
@@ -50,13 +63,42 @@ export function ArtworkSection() {
         </button>
         <button
           type="button"
-          onClick={() => addTextLayer()}
+          onClick={() => {
+            addTextLayer({ pieceId: activePieceId });
+            requestPatternTool("select");
+          }}
           className="flex items-center justify-center gap-2 rounded-md border border-bb-border bg-bb-surface py-2.5 text-[13px] font-medium text-bb-text hover:bg-bb-surface-raised"
         >
           <Type className="h-4 w-4 text-bb-muted" strokeWidth={1.75} />
           Text
         </button>
       </div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5">
+        <ShapeQuick label="Rect" icon={Square} onClick={() => quickShape("rect")} />
+        <ShapeQuick label="Ellipse" icon={Circle} onClick={() => quickShape("circle")} />
+        <ShapeQuick label="Line" icon={Minus} onClick={() => quickShape("line")} />
+      </div>
     </section>
+  );
+}
+
+function ShapeQuick({
+  label,
+  icon: Icon,
+  onClick,
+}: {
+  label: string;
+  icon: typeof Square;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex flex-col items-center gap-1 rounded-md border border-bb-border bg-bb-surface py-2 text-[11px] text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
+    >
+      <Icon className="h-4 w-4" strokeWidth={1.75} />
+      {label}
+    </button>
   );
 }

@@ -4,7 +4,8 @@ import {
   sortGradientStops,
   type FabricGradient,
 } from "@/lib/fabricGradient";
-import { getFabricWashEffect } from "@/lib/fabricWash";
+import { drawWashMap, getFabricWashEffect } from "@/lib/fabricWash";
+import { drawStitchOverlay } from "@/lib/stitchPresets";
 import type { PrintLayer } from "@/lib/designDocument";
 import { visibleLayersFor3d } from "@/lib/designDocument";
 import { uvRectForLayer } from "@/lib/printUvCalibration";
@@ -20,9 +21,15 @@ export type ComposeTextureInput = {
   wash: string;
   washStrength: number;
   washSpotSize: number;
-  washPrintsToo: boolean;
-  layers: PrintLayer[];
-  modelId: string;
+  washPrintsToo?: boolean;
+  stitchType?: string;
+  threadColor?: string;
+  stitchIntensity?: number;
+  layers?: PrintLayer[];
+  modelId?: string;
+  patternSide?: "outside" | "inside";
+  /** UV-bake prints into the fabric map (off by default — this GLB has overlapping UVs). */
+  bakePrints?: boolean;
 };
 
 let sharedCanvas: HTMLCanvasElement | null = null;
@@ -43,8 +50,10 @@ function fillFabricBase(
   const size = TEXTURE_SIZE;
   const wash = getFabricWashEffect(input.wash);
   const strength = Math.max(0, Math.min(1, input.washStrength / 100));
-  const brightness = input.fabricBrightness * wash.brightnessMul;
-  const contrast = input.fabricContrast * wash.contrastMul;
+  const brightness =
+    input.fabricBrightness * (1 + (wash.brightnessMul - 1) * strength);
+  const contrast =
+    input.fabricContrast * (1 + (wash.contrastMul - 1) * strength);
 
   if (input.colorMode === "gradient") {
     const stops = sortGradientStops(input.fabricGradient.stops);
@@ -68,44 +77,17 @@ function fillFabricBase(
   }
   ctx.fillRect(0, 0, size, size);
 
-  if (input.wash !== "None" && strength > 0) {
-    applyWashNoise(ctx, size, input.washSpotSize, strength);
+  drawWashMap(ctx, size, input.wash, input.washStrength, input.washSpotSize);
+
+  if (input.stitchType && input.stitchType !== "None") {
+    drawStitchOverlay(
+      ctx,
+      size,
+      input.stitchType,
+      input.threadColor ?? "#E0E0E0",
+      input.stitchIntensity ?? 0.85,
+    );
   }
-}
-
-function applyWashNoise(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  spotSize: number,
-  strength: number,
-) {
-  const cell = Math.max(4, Math.round((spotSize / 100) * 48));
-  const image = ctx.getImageData(0, 0, size, size);
-  const d = image.data;
-  for (let y = 0; y < size; y += cell) {
-    for (let x = 0; x < size; x += cell) {
-      const n = hash2d(x / cell, y / cell);
-      const delta = (n - 0.5) * strength * 42;
-      for (let py = 0; py < cell && y + py < size; py++) {
-        for (let px = 0; px < cell && x + px < size; px++) {
-          const i = ((y + py) * size + (x + px)) * 4;
-          d[i] = clamp(d[i] + delta);
-          d[i + 1] = clamp(d[i + 1] + delta);
-          d[i + 2] = clamp(d[i + 2] + delta);
-        }
-      }
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-}
-
-function clamp(v: number) {
-  return Math.max(0, Math.min(255, v));
-}
-
-function hash2d(x: number, y: number) {
-  const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-  return s - Math.floor(s);
 }
 
 async function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -114,6 +96,29 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
+
+    const trimmed = src.trim();
+    if (
+      trimmed.startsWith("<svg") ||
+      trimmed.startsWith("<?xml") ||
+      (trimmed.includes("<svg") &&
+        !trimmed.startsWith("data:") &&
+        !trimmed.startsWith("http") &&
+        !trimmed.startsWith("blob:"))
+    ) {
+      const blob = new Blob([trimmed], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
+      img.src = url;
+      return;
+    }
     img.src = src;
   });
 }
@@ -123,14 +128,17 @@ async function drawLayer(
   layer: PrintLayer,
   modelId: string,
   size: number,
+  side: "outside" | "inside",
 ) {
-  const rect = uvRectForLayer(layer.pieceId, layer.transform, modelId);
+  const rect = uvRectForLayer(layer.pieceId, layer.transform, modelId, {
+    side,
+  });
   if (!rect) return;
 
   const x = rect.u0 * size;
   const y = rect.v0 * size;
-  const w = (rect.u1 - rect.u0) * size;
-  const h = (rect.v1 - rect.v0) * size;
+  const w = Math.max(1, (rect.u1 - rect.u0) * size);
+  const h = Math.max(1, (rect.v1 - rect.v0) * size);
   const { rotationDeg, opacity } = layer.transform;
 
   ctx.save();
@@ -141,30 +149,52 @@ async function drawLayer(
 
   if (layer.type === "image") {
     const img = await loadImage(layer.src);
-    if (img) {
-      ctx.drawImage(img, 0, 0, w, h);
-    }
+    if (img) ctx.drawImage(img, 0, 0, w, h);
   } else if (layer.type === "text") {
     ctx.fillStyle = layer.fill;
-    const fontSize = Math.max(12, (layer.fontSize / 300) * w);
-    ctx.font = `${layer.fontWeight} ${fontSize}px ${layer.fontFamily}`;
+    const fontSize = Math.max(
+      12,
+      Math.min(h * 0.75, (layer.fontSize / 72) * (w / 3.5)),
+    );
+    ctx.font = `${layer.fontWeight} ${fontSize}px ${layer.fontFamily}, sans-serif`;
     ctx.textAlign = layer.align;
     ctx.textBaseline = "middle";
     const tx =
       layer.align === "left" ? 4 : layer.align === "right" ? w - 4 : w / 2;
-    ctx.fillText(layer.text, tx, h / 2, w - 8);
+    const lines = layer.text.split(/\n/);
+    const lineHeight = fontSize * (layer.lineHeight ?? 1.2);
+    const blockH = lineHeight * lines.length;
+    let ty = h / 2 - blockH / 2 + lineHeight / 2;
+    for (const line of lines) {
+      ctx.fillText(line, tx, ty, Math.max(0, w - 8));
+      ty += lineHeight;
+    }
   } else if (layer.type === "shape") {
     if (layer.shapeKind === "rect") {
-      ctx.fillStyle = layer.fill;
-      ctx.fillRect(0, 0, w, h);
+      if (layer.fill && layer.fill !== "transparent") {
+        ctx.fillStyle = layer.fill;
+        ctx.fillRect(0, 0, w, h);
+      }
+      if (layer.stroke && layer.strokeWidth > 0) {
+        ctx.strokeStyle = layer.stroke;
+        ctx.lineWidth = Math.max(1, layer.strokeWidth * (w / 120));
+        ctx.strokeRect(0, 0, w, h);
+      }
     } else if (layer.shapeKind === "circle") {
-      ctx.fillStyle = layer.fill;
       ctx.beginPath();
       ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (layer.fill && layer.fill !== "transparent") {
+        ctx.fillStyle = layer.fill;
+        ctx.fill();
+      }
+      if (layer.stroke && layer.strokeWidth > 0) {
+        ctx.strokeStyle = layer.stroke;
+        ctx.lineWidth = Math.max(1, layer.strokeWidth * (w / 120));
+        ctx.stroke();
+      }
     } else if (layer.shapeKind === "line") {
       ctx.strokeStyle = layer.stroke;
-      ctx.lineWidth = layer.strokeWidth;
+      ctx.lineWidth = Math.max(1, layer.strokeWidth * (w / 120));
       ctx.beginPath();
       ctx.moveTo(0, h / 2);
       ctx.lineTo(w, h / 2);
@@ -174,12 +204,14 @@ async function drawLayer(
   ctx.restore();
 }
 
+/**
+ * Composites fabric + wash + stitch + print layers into a UV canvas.
+ * Applied as material.map so folds/lighting shade the artwork.
+ */
 export async function composeGarmentTexture(
   input: ComposeTextureInput,
-): Promise<CanvasImageSource | null> {
-  if (typeof document === "undefined") {
-    return null;
-  }
+): Promise<HTMLCanvasElement | null> {
+  if (typeof document === "undefined") return null;
 
   const canvas = getCanvas();
   const ctx = canvas.getContext("2d");
@@ -187,18 +219,30 @@ export async function composeGarmentTexture(
 
   fillFabricBase(ctx, input);
 
-  const printLayers = visibleLayersFor3d(input.layers, "outside");
-  for (const layer of printLayers) {
-    await drawLayer(ctx, layer, input.modelId, TEXTURE_SIZE);
+  // Optional UV print bake. This mesh has overlapping front/back UVs, so
+  // surface Decals are the primary print path; UV bake is a visibility fallback
+  // when `bakePrints` is explicitly enabled.
+  if (input.bakePrints && input.layers?.length) {
+    const modelId = input.modelId ?? "default";
+    const side = input.patternSide ?? "outside";
+    const printLayers = visibleLayersFor3d(input.layers, side);
+    for (const layer of printLayers) {
+      await drawLayer(ctx, layer, modelId, TEXTURE_SIZE, side);
+    }
+    if (
+      input.washPrintsToo &&
+      input.wash !== "None" &&
+      input.washStrength > 0 &&
+      printLayers.length > 0
+    ) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 * (input.washStrength / 100);
+      drawWashMap(ctx, TEXTURE_SIZE, input.wash, 40, input.washSpotSize);
+      ctx.restore();
+    }
   }
 
-  if (input.washPrintsToo && input.wash !== "None" && input.washStrength > 0) {
-    ctx.globalAlpha = 0.35 * (input.washStrength / 100);
-    applyWashNoise(ctx, TEXTURE_SIZE, input.washSpotSize, 0.6);
-    ctx.globalAlpha = 1;
-  }
-
-  return canvas as CanvasImageSource;
+  return canvas;
 }
 
 export const GARMENT_TEXTURE_SIZE = TEXTURE_SIZE;

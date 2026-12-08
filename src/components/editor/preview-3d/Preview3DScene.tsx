@@ -27,6 +27,7 @@ export type Preview3DSceneProps = {
   resetToken: number;
   previewScene: PreviewSceneState;
   layers: PrintLayer[];
+  patternSide: "outside" | "inside";
   modelId: string;
 };
 
@@ -47,6 +48,7 @@ export function Preview3DScene({
   resetToken,
   previewScene,
   layers,
+  patternSide,
   modelId,
 }: Preview3DSceneProps) {
   return (
@@ -74,6 +76,7 @@ export function Preview3DScene({
         studioBackdrop={studioBackdrop}
         previewScene={previewScene}
         layers={layers}
+        patternSide={patternSide}
         modelId={modelId}
       />
     </div>

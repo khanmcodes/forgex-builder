@@ -103,6 +103,16 @@ function TransformSectionBody({
       />
       {layer.type === "text" && (
         <>
+          <SidebarRow label="Content" className="items-start py-1.5">
+            <textarea
+              value={layer.text}
+              onChange={(e) =>
+                updateLayer(layer.id, { text: e.target.value })
+              }
+              rows={3}
+              className="w-full max-w-[172px] resize-y rounded-lg border border-bb-border bg-bb-surface px-2.5 py-2 text-[13px] text-bb-text outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
+            />
+          </SidebarRow>
           <NumRow
             label="Font size"
             value={layer.fontSize}

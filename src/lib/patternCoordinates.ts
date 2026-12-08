@@ -25,6 +25,7 @@ export function screenToPatternMm(
   const metrics = patternSvgMetrics();
   const vb = parseViewBox(metrics.viewBox);
   const svgWidthPx = (metrics.widthMm / MM_PER_CM) * pxPerCm;
+  const svgHeightPx = (metrics.heightMm / MM_PER_CM) * pxPerCm;
 
   const localX =
     (clientX - viewportRect.left - PATTERN_RULER_INSET_LEFT - pan.x) / scale;
@@ -32,7 +33,7 @@ export function screenToPatternMm(
     (clientY - viewportRect.top - PATTERN_RULER_INSET_TOP - pan.y) / scale;
 
   const nx = localX / svgWidthPx;
-  const ny = localY / svgWidthPx;
+  const ny = localY / svgHeightPx;
 
   return {
     xMm: vb.minX + nx * vb.width,

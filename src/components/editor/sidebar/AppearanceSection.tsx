@@ -6,8 +6,15 @@ import {
   SidebarSlider,
   SidebarToggle,
 } from "./ui/SidebarControls";
+import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { KeyLightSection } from "./KeyLightSection";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
+import {
+  STITCH_TYPE_OPTIONS,
+  THREAD_FINISH_OPTIONS,
+  normalizeStitchType,
+} from "@/lib/stitchPresets";
+import { normalizeHex } from "@/lib/color";
 
 const MATERIALS = ["Cotton", "Polyester", "Fleece", "Jersey", "Linen"];
 
@@ -92,6 +99,52 @@ export function AppearanceSection({ scene, onPatch }: AppearanceSectionProps) {
         onChange={(fabricContrast) => onPatch({ fabricContrast })}
         format={(v) => v.toFixed(2)}
       />
+
+      <h3 className="pb-1 pt-3 text-[14px] font-semibold text-bb-text">
+        Stitching
+      </h3>
+
+      <SidebarRow label="Stitch type">
+        <SidebarSelect
+          value={normalizeStitchType(scene.stitchType ?? "None")}
+          onChange={(stitchType) => onPatch({ stitchType })}
+          options={[...STITCH_TYPE_OPTIONS]}
+        />
+      </SidebarRow>
+
+      {normalizeStitchType(scene.stitchType ?? "None") !== "None" && (
+        <>
+          <SidebarRow label="Thread color">
+            <ColorWheelTrigger
+              title="Thread color"
+              value={normalizeHex(scene.threadColor ?? "#E8E8E8")}
+              onApply={(threadColor) => onPatch({ threadColor })}
+            />
+          </SidebarRow>
+          <SidebarRow label="Thread finish">
+            <SidebarSelect
+              value={
+                (THREAD_FINISH_OPTIONS as readonly string[]).includes(
+                  scene.threadFinish,
+                )
+                  ? scene.threadFinish
+                  : "Matte"
+              }
+              onChange={(threadFinish) => onPatch({ threadFinish })}
+              options={[...THREAD_FINISH_OPTIONS]}
+            />
+          </SidebarRow>
+          <SidebarSlider
+            label="Stitch intensity"
+            value={scene.stitchIntensity ?? 0.85}
+            min={0}
+            max={1}
+            step={0.01}
+            onChange={(stitchIntensity) => onPatch({ stitchIntensity })}
+            format={(v) => v.toFixed(2)}
+          />
+        </>
+      )}
 
       <KeyLightSection
         side={scene.keyLightSide}

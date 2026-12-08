@@ -10,7 +10,11 @@ import {
   type PatternPieceData,
 } from "./patternData";
 import { buildPiecePath } from "./patternShapes";
-import { PATTERN_ZOOM_DEFAULT, usePatternViewport } from "./PatternViewportContext";
+import {
+  PATTERN_ZOOM_DEFAULT,
+  usePatternViewport,
+  type PatternTool,
+} from "./PatternViewportContext";
 import {
   fabricGradientSvgStops,
   type FabricGradient,
@@ -22,8 +26,20 @@ import {
   hitTestPiece,
   screenToPatternMm,
 } from "@/lib/patternCoordinates";
-import type { PatternPieceId, PrintLayer } from "@/lib/designDocument";
+import type {
+  ImagePrintLayer,
+  PatternPieceId,
+  PrintLayer,
+  ShapeKind,
+} from "@/lib/designDocument";
 import { fitImageToMm } from "@/lib/designDocument";
+import { requestPatternTool } from "./patternToolBridge";
+import {
+  hitTestLayerBody,
+  hitTestResizeHandle,
+  resizeTransformFromHandle,
+  type ResizeHandle,
+} from "@/lib/patternLayerGeometry";
 
 type PatternCanvasProps = {
   fabricColor: string;
@@ -70,7 +86,31 @@ export function PatternCanvas({
 
   const dragRef = useRef<
     | { kind: "pan"; x: number; y: number; px: number; py: number }
-    | { kind: "move"; layerId: string; startX: number; startY: number; ox: number; oy: number }
+    | {
+        kind: "move";
+        layerId: string;
+        startX: number;
+        startY: number;
+        ox: number;
+        oy: number;
+      }
+    | {
+        kind: "resize";
+        layerId: string;
+        handle: ResizeHandle;
+        startTransform: PrintLayer["transform"];
+        lockAspect: boolean;
+        aspect: number | null;
+      }
+    | {
+        kind: "createShape";
+        pieceId: PatternPieceId;
+        shapeKind: ShapeKind;
+        startX: number;
+        startY: number;
+        ox: number;
+        oy: number;
+      }
     | null
   >(null);
   const [isPanning, setIsPanning] = useState(false);
@@ -114,13 +154,7 @@ export function PatternCanvas({
         .filter((l) => l.pieceId === pieceId && l.side === patternSide && l.visible)
         .sort((a, b) => b.zIndex - a.zIndex);
       for (const layer of candidates) {
-        const { xMm: lx, yMm: ly, widthMm, heightMm } = layer.transform;
-        if (
-          local.xMm >= lx &&
-          local.xMm <= lx + widthMm &&
-          local.yMm >= ly &&
-          local.yMm <= ly + heightMm
-        ) {
+        if (hitTestLayerBody(local.xMm, local.yMm, layer.transform)) {
           return layer;
         }
       }
@@ -145,6 +179,38 @@ export function PatternCanvas({
       if (pieceId) setActivePieceId(pieceId);
 
       if (activeTool === "select") {
+        if (selectedLayerId) {
+          const selected = layers.find((l) => l.id === selectedLayerId);
+          const selectedLocal = selected
+            ? globalMmToPieceLocal(selected.pieceId, pt.xMm, pt.yMm)
+            : null;
+          if (selected && selectedLocal) {
+            const handle = hitTestResizeHandle(
+              selectedLocal.xMm,
+              selectedLocal.yMm,
+              selected.transform,
+            );
+            if (handle) {
+              const lockAspect = selected.type === "image";
+              const aspect =
+                selected.type === "image"
+                  ? (selected as ImagePrintLayer).naturalSize.w /
+                    (selected as ImagePrintLayer).naturalSize.h
+                  : null;
+              dragRef.current = {
+                kind: "resize",
+                layerId: selected.id,
+                handle,
+                startTransform: { ...selected.transform },
+                lockAspect,
+                aspect: Number.isFinite(aspect) && aspect! > 0 ? aspect : null,
+              };
+              (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+              return;
+            }
+          }
+        }
+
         const layer = hitTestLayer(pt.xMm, pt.yMm);
         if (layer) {
           selectLayer(layer.id);
@@ -171,6 +237,7 @@ export function PatternCanvas({
             side: patternSide,
             atMm: { xMm: local.xMm - 60, yMm: local.yMm - 20 },
           });
+          requestPatternTool("select");
         }
         return;
       }
@@ -178,12 +245,16 @@ export function PatternCanvas({
       if (activeTool === "shapes" && pieceId) {
         const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
         if (local) {
-          addShapeLayer({
-            shapeKind,
+          dragRef.current = {
+            kind: "createShape",
             pieceId,
-            side: patternSide,
-            atMm: { xMm: local.xMm - 30, yMm: local.yMm - 30 },
-          });
+            shapeKind,
+            startX: pt.xMm,
+            startY: pt.yMm,
+            ox: local.xMm,
+            oy: local.yMm,
+          };
+          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         }
         return;
       }
@@ -207,9 +278,11 @@ export function PatternCanvas({
       hitTestLayer,
       pan.x,
       pan.y,
+      layers,
       patternPointFromEvent,
       patternSide,
       selectLayer,
+      selectedLayerId,
       setActivePieceId,
     ],
   );
@@ -231,8 +304,6 @@ export function PatternCanvas({
         if (!pt) return;
         const layer = layers.find((l) => l.id === drag.layerId);
         if (!layer) return;
-        const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
-        if (!piece) return;
         const startLocal = globalMmToPieceLocal(layer.pieceId, drag.startX, drag.startY);
         const nowLocal = globalMmToPieceLocal(layer.pieceId, pt.xMm, pt.yMm);
         if (!startLocal || !nowLocal) return;
@@ -243,18 +314,80 @@ export function PatternCanvas({
           { xMm: drag.ox + dx, yMm: drag.oy + dy },
           false,
         );
+        return;
+      }
+
+      if (drag.kind === "resize") {
+        const pt = patternPointFromEvent(e.clientX, e.clientY);
+        if (!pt) return;
+        const layer = layers.find((l) => l.id === drag.layerId);
+        if (!layer) return;
+        const nowLocal = globalMmToPieceLocal(layer.pieceId, pt.xMm, pt.yMm);
+        if (!nowLocal) return;
+        const next = resizeTransformFromHandle(
+          drag.startTransform,
+          drag.handle,
+          nowLocal.xMm,
+          nowLocal.yMm,
+          drag.lockAspect,
+          drag.aspect,
+        );
+        updateLayerTransform(
+          drag.layerId,
+          {
+            xMm: next.xMm,
+            yMm: next.yMm,
+            widthMm: next.widthMm,
+            heightMm: next.heightMm,
+          },
+          false,
+        );
       }
     },
     [layers, patternPointFromEvent, setPan, updateLayerTransform],
   );
 
-  const onPointerUp = useCallback(() => {
-    if (dragRef.current?.kind === "move") {
-      commitHistory();
-    }
-    dragRef.current = null;
-    setIsPanning(false);
-  }, [commitHistory]);
+  const onPointerUp = useCallback(
+    (e?: React.PointerEvent) => {
+      const drag = dragRef.current;
+      if (drag?.kind === "createShape" && e) {
+        const pt = patternPointFromEvent(e.clientX, e.clientY);
+        const startLocal = globalMmToPieceLocal(
+          drag.pieceId,
+          drag.startX,
+          drag.startY,
+        );
+        const endLocal = pt
+          ? globalMmToPieceLocal(drag.pieceId, pt.xMm, pt.yMm)
+          : null;
+        if (startLocal && endLocal) {
+          const x0 = Math.min(startLocal.xMm, endLocal.xMm);
+          const y0 = Math.min(startLocal.yMm, endLocal.yMm);
+          const w = Math.max(8, Math.abs(endLocal.xMm - startLocal.xMm));
+          const h = Math.max(
+            drag.shapeKind === "line" ? 4 : 8,
+            Math.abs(endLocal.yMm - startLocal.yMm),
+          );
+          addShapeLayer({
+            shapeKind: drag.shapeKind,
+            pieceId: drag.pieceId,
+            side: patternSide,
+            atMm: { xMm: x0, yMm: y0, widthMm: w, heightMm: h },
+          });
+          requestPatternTool("select");
+        }
+      }
+      if (
+        drag?.kind === "move" ||
+        drag?.kind === "resize"
+      ) {
+        commitHistory();
+      }
+      dragRef.current = null;
+      setIsPanning(false);
+    },
+    [addShapeLayer, commitHistory, patternPointFromEvent, patternSide],
+  );
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -347,6 +480,7 @@ export function PatternCanvas({
         });
         void widthMm;
         void heightMm;
+        requestPatternTool("select");
       };
       img.src = src;
     };
@@ -357,6 +491,46 @@ export function PatternCanvas({
     <div
       ref={viewportRef}
       className="bb-pattern-dots absolute inset-0 overflow-hidden overscroll-none pl-7 pt-6 outline-none"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const file = [...e.dataTransfer.files].find((f) =>
+          f.type.startsWith("image/"),
+        );
+        if (!file) return;
+        const pt = patternPointFromEvent(e.clientX, e.clientY);
+        const pieceId = pt ? hitTestPiece(pt.xMm, pt.yMm) : null;
+        if (!pieceId || !pt) return;
+        const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
+        if (!local) return;
+        pendingPlaceRef.current = {
+          pieceId,
+          xMm: local.xMm - 40,
+          yMm: local.yMm - 40,
+        };
+        const reader = new FileReader();
+        reader.onload = () => {
+          const src = String(reader.result);
+          const img = new Image();
+          img.onload = () => {
+            addImageLayer({
+              src,
+              naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
+              pieceId,
+              side: patternSide,
+              atMm: {
+                xMm: local.xMm - 40,
+                yMm: local.yMm - 40,
+              },
+            });
+            requestPatternTool("select");
+          };
+          img.src = src;
+        };
+        reader.readAsDataURL(file);
+      }}
       style={
         {
           "--pattern-dot-size": `${gridSize}px`,
@@ -385,8 +559,11 @@ export function PatternCanvas({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
+        onPointerLeave={() => onPointerUp()}
       >
+        {activeTool !== "select" && activeTool !== "hand" && (
+          <PlacementHint activeTool={activeTool} />
+        )}
         <svg
           width={svgWidthPx}
           height={svgHeightPx}
@@ -464,6 +641,23 @@ export function PatternCanvas({
           })}
         </svg>
       </div>
+    </div>
+  );
+}
+
+function PlacementHint({ activeTool }: { activeTool: PatternTool }) {
+  const message =
+    activeTool === "text"
+      ? "Click a piece to place text · drag to move after"
+      : activeTool === "image"
+        ? "Click a piece to place an image · or drop a file onto the pattern"
+        : "Click and drag on a piece to draw a shape";
+  return (
+    <div
+      className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-lg border border-bb-accent/40 bg-bb-surface/95 px-3 py-1.5 text-[12px] text-bb-text shadow-md"
+      aria-live="polite"
+    >
+      {message}
     </div>
   );
 }
