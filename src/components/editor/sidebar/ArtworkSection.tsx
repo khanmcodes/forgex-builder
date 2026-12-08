@@ -10,8 +10,17 @@ import {
 import type { ShapeKind } from "@/lib/designDocument";
 
 export function ArtworkSection() {
-  const { addImageLayer, addTextLayer, activePieceId } = useEditorDesign();
+  const { addImageLayer, addTextLayer, activePieceId, selectedLayer } =
+    useEditorDesign();
   const fileRef = useRef<HTMLInputElement>(null);
+  const selectionLabel =
+    selectedLayer?.type === "text"
+      ? "«Text»"
+      : selectedLayer?.type === "image"
+        ? "«Image»"
+        : selectedLayer?.type === "shape"
+          ? "«Shape»"
+          : null;
 
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -44,7 +53,8 @@ export function ArtworkSection() {
     <section>
       <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Artwork</h3>
       <p className="mb-2.5 text-[12px] leading-snug text-bb-muted">
-        Add text/image, or pick a shape then click-and-drag on a pattern piece.
+        {selectionLabel ??
+          "Add text/image, or pick a shape then click-and-drag on a pattern piece."}
       </p>
       <input
         ref={fileRef}

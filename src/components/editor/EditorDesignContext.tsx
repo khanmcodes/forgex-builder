@@ -324,7 +324,8 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       const pieceId = opts?.pieceId ?? state.activePieceId;
       const text = opts?.text ?? "Your text";
       const fontFamily = "Inter, system-ui, sans-serif";
-      const fontSize = 24;
+      // ~45mm glyphs on the pattern — readable at full-piece zoom.
+      const fontSize = 128;
       const fontWeight = 600;
       const lineHeight = 1.2;
       const box = measureTextLayerBoxMm({

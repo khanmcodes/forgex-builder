@@ -84,6 +84,10 @@ function LayerDecal({
               fontFamily: layer.fontFamily,
               align: layer.align,
               lineHeight: layer.lineHeight,
+              letterSpacing: layer.letterSpacing,
+              italic: layer.italic,
+              uppercase: layer.uppercase,
+              mirrored: layer.mirrored,
             }
           : {}),
         ...(layer.type === "image" ? { srcLen: layer.src.length } : {}),

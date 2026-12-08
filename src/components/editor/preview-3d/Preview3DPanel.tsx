@@ -9,7 +9,6 @@ import { cn } from "@/lib/cn";
 import { getGlbUrlForModel } from "../modelCatalog";
 import { ModelSelector } from "../ModelSelector";
 import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
-
 type Preview3DPanelProps = {
   className?: string;
   previewView: "front" | "back" | "side";

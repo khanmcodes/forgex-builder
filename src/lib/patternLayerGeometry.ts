@@ -1,12 +1,15 @@
 import type { PrintTransform } from "@/lib/designDocument";
 
-const HANDLE_HIT_MM = 14;
-/** Distance above the top edge (in layer space) for the rotate handle. */
-export const ROTATE_HANDLE_OFFSET_MM = 24;
+const HANDLE_HIT_MM = 16;
+/** Distance above the top edge (in layer space) for rotate / delete knobs. */
+export const ROTATE_HANDLE_OFFSET_MM = 28;
+/** Horizontal gap from box centre to the delete knob (right of rotate). */
+export const DELETE_HANDLE_GAP_MM = 22;
 /** Visual size of corner resize knobs (mm in pattern space). */
-export const RESIZE_HANDLE_SIZE_MM = 11;
-/** Visual radius of the rotate knob. */
-export const ROTATE_HANDLE_RADIUS_MM = 7;
+export const RESIZE_HANDLE_SIZE_MM = 12;
+/** Visual radius of rotate / delete knobs. */
+export const ROTATE_HANDLE_RADIUS_MM = 8;
+export const DELETE_HANDLE_RADIUS_MM = 8;
 
 export type ResizeHandle = "nw" | "ne" | "sw" | "se";
 
@@ -62,15 +65,44 @@ export function hitTestResizeHandle(
   return null;
 }
 
+export function rotateHandleCenter(transform: PrintTransform): {
+  x: number;
+  y: number;
+} {
+  return {
+    x: transform.widthMm / 2,
+    y: -ROTATE_HANDLE_OFFSET_MM,
+  };
+}
+
+export function deleteHandleCenter(transform: PrintTransform): {
+  x: number;
+  y: number;
+} {
+  return {
+    x: transform.widthMm / 2 + DELETE_HANDLE_GAP_MM,
+    y: -ROTATE_HANDLE_OFFSET_MM,
+  };
+}
+
 export function hitTestRotateHandle(
   localX: number,
   localY: number,
   transform: PrintTransform,
 ): boolean {
   const { x, y } = pieceLocalToLayerSpace(localX, localY, transform);
-  const hx = transform.widthMm / 2;
-  const hy = -ROTATE_HANDLE_OFFSET_MM;
-  return Math.hypot(x - hx, y - hy) <= HANDLE_HIT_MM;
+  const h = rotateHandleCenter(transform);
+  return Math.hypot(x - h.x, y - h.y) <= HANDLE_HIT_MM;
+}
+
+export function hitTestDeleteHandle(
+  localX: number,
+  localY: number,
+  transform: PrintTransform,
+): boolean {
+  const { x, y } = pieceLocalToLayerSpace(localX, localY, transform);
+  const h = deleteHandleCenter(transform);
+  return Math.hypot(x - h.x, y - h.y) <= HANDLE_HIT_MM;
 }
 
 export function resizeTransformFromHandle(

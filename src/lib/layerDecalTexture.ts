@@ -79,26 +79,48 @@ export async function createLayerDecalTexture(
   }
 
   if (layer.type === "text") {
-    ctx.fillStyle = layer.fill;
+    const hMm = Math.max(1, layer.transform.heightMm);
+    const padY = (2 / hMm) * sizeH;
+    const padX = (3 / Math.max(1, layer.transform.widthMm)) * sizeW;
+    const innerH = Math.max(8, sizeH - padY * 2);
+    const lh = layer.lineHeight ?? 1.2;
+    const raw = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+    const lines = raw.split(/\n/);
     const fs = Math.max(
-      18,
-      Math.min(sizeH * 0.55, layer.fontSize * (sizeH / Math.max(24, layer.transform.heightMm))),
+      12,
+      Math.min(
+        innerH / Math.max(1, lines.length * lh),
+        (layer.fontSize * 0.35 * sizeH) / hMm,
+      ),
     );
-    ctx.font = `${layer.fontWeight} ${fs}px ${layer.fontFamily}, sans-serif`;
+    const style = layer.italic ? "italic " : "";
+    ctx.fillStyle = layer.fill;
+    ctx.font = `${style}${layer.fontWeight} ${fs}px ${layer.fontFamily}, sans-serif`;
     ctx.textAlign = layer.align ?? "center";
     ctx.textBaseline = "middle";
-    const lines = layer.text.split(/\n/);
-    const lineHeight = fs * (layer.lineHeight ?? 1.2);
+    if (layer.letterSpacing) {
+      try {
+        ctx.letterSpacing = `${layer.letterSpacing}px`;
+      } catch {
+        /* unsupported */
+      }
+    }
+    if (layer.mirrored) {
+      ctx.translate(sizeW, 0);
+      ctx.scale(-1, 1);
+    }
+    const lineHeight = fs * lh;
     const blockH = lineHeight * lines.length;
     let y = sizeH / 2 - blockH / 2 + lineHeight / 2;
     const tx =
       layer.align === "left"
-        ? sizeW * 0.06
+        ? padX
         : layer.align === "right"
-          ? sizeW * 0.94
+          ? sizeW - padX
           : sizeW / 2;
+    const maxW = Math.max(8, sizeW - padX * 2);
     for (const line of lines) {
-      ctx.fillText(line, tx, y, sizeW * 0.92);
+      ctx.fillText(line, tx, y, maxW);
       y += lineHeight;
     }
     return canvas;

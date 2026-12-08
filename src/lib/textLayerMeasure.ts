@@ -2,19 +2,19 @@ import type { TextPrintLayer } from "@/lib/designDocument";
 
 /**
  * Convert editor fontSize → rendered height in pattern millimetres.
- * Kept in sync with PrintLayersOverlay.
+ * Kept in sync with PrintLayersOverlay SVG text.
  */
 export function textFontSizeMm(fontSize: number): number {
   return Math.max(2, fontSize * 0.35);
 }
 
-/** Match PrintLayersOverlay foreignObject padding (`2mm 3mm`). */
-const PAD_X_MM = 3;
-const PAD_Y_MM = 2;
+/** Match PrintLayersOverlay text padding. */
+export const TEXT_PAD_X_MM = 3;
+export const TEXT_PAD_Y_MM = 2;
 
 /**
  * Measure the axis-aligned box (mm) that fits the text without clipping.
- * Uses the same font metrics as the pattern overlay so W/H hug the glyphs.
+ * Off-DOM measure uses 1px = 1 pattern mm so W/H match SVG user units.
  */
 export function measureTextLayerBoxMm(opts: {
   text: string;
@@ -48,7 +48,7 @@ export function measureTextLayerBoxMm(opts: {
       "padding:0",
       "border:0",
       `font-family:${opts.fontFamily}, sans-serif`,
-      `font-size:${fsMm}mm`,
+      `font-size:${fsMm}px`,
       `font-weight:${opts.fontWeight}`,
       `line-height:${lh}`,
       opts.letterSpacing
@@ -58,13 +58,7 @@ export function measureTextLayerBoxMm(opts: {
     el.textContent = raw;
     document.body.appendChild(el);
     const rect = el.getBoundingClientRect();
-    // Convert CSS px → mm via the same mm font-size we set.
-    const pxPerMm = rect.height > 0 ? rect.height / (lineHeightMm * lines.length || fsMm) : 96 / 25.4;
-    // More stable: use the computed font size in px.
-    const computed = getComputedStyle(el);
-    const fontPx = parseFloat(computed.fontSize) || fsMm * (96 / 25.4);
-    const mmPerPx = fsMm / fontPx;
-    contentWidthMm = Math.max(rect.width * mmPerPx, fsMm * 0.5);
+    contentWidthMm = Math.max(rect.width, fsMm * 0.5);
     document.body.removeChild(el);
   } else {
     // SSR fallback: ~0.55em average char width
@@ -72,10 +66,10 @@ export function measureTextLayerBoxMm(opts: {
     contentWidthMm = maxChars * fsMm * 0.55;
   }
 
-  const widthMm = Math.max(fsMm, contentWidthMm + PAD_X_MM * 2);
+  const widthMm = Math.max(fsMm, contentWidthMm + TEXT_PAD_X_MM * 2);
   const heightMm = Math.max(
-    fsMm + PAD_Y_MM * 2,
-    lineHeightMm * lines.length + PAD_Y_MM * 2,
+    fsMm + TEXT_PAD_Y_MM * 2,
+    lineHeightMm * lines.length + TEXT_PAD_Y_MM * 2,
   );
 
   return {

@@ -40,6 +40,7 @@ import { fitImageToMm } from "@/lib/designDocument";
 import { requestPatternTool } from "./patternToolBridge";
 import {
   angleDegAroundLayerCenter,
+  hitTestDeleteHandle,
   hitTestLayerBody,
   hitTestResizeHandle,
   hitTestRotateHandle,
@@ -68,6 +69,7 @@ export function PatternCanvas({
     selectLayer,
     updateLayer,
     updateLayerTransform,
+    removeLayer,
     setActivePieceId,
     addImageLayer,
     addTextLayer,
@@ -208,6 +210,17 @@ export function PatternCanvas({
             : null;
           if (selected && selectedLocal) {
             if (
+              hitTestDeleteHandle(
+                selectedLocal.xMm,
+                selectedLocal.yMm,
+                selected.transform,
+              )
+            ) {
+              removeLayer(selected.id);
+              return;
+            }
+
+            if (
               hitTestRotateHandle(
                 selectedLocal.xMm,
                 selectedLocal.yMm,
@@ -344,6 +357,7 @@ export function PatternCanvas({
       layers,
       patternPointFromEvent,
       patternSide,
+      removeLayer,
       selectLayer,
       selectedLayerId,
       setActivePieceId,
@@ -549,7 +563,29 @@ export function PatternCanvas({
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
+    const isTypingTarget = (t: EventTarget | null) => {
+      if (!(t instanceof HTMLElement)) return false;
+      const tag = t.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        t.isContentEditable
+      );
+    };
     const onKey = async (e: KeyboardEvent) => {
+      if (
+        (e.key === "Backspace" || e.key === "Delete") &&
+        selectedLayerId &&
+        !isTypingTarget(e.target) &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        removeLayer(selectedLayerId);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key === "v") {
         const items = await navigator.clipboard.read?.().catch(() => null);
         if (items) {
@@ -566,10 +602,12 @@ export function PatternCanvas({
         }
       }
     };
-    el.addEventListener("keydown", onKey);
+    // Capture on window so Backspace works even if focus left the viewport
+    // (e.g. after clicking a layer), but skip when typing in form fields.
+    window.addEventListener("keydown", onKey);
     el.tabIndex = 0;
-    return () => el.removeEventListener("keydown", onKey);
-  }, [pasteImageFromClipboard, viewportRef]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pasteImageFromClipboard, removeLayer, selectedLayerId, viewportRef]);
 
   const gridSize = Math.max(10, pxPerCm * 5 * scale);
 

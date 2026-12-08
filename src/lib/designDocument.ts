@@ -45,6 +45,10 @@ export type TextPrintLayer = PrintLayerBase & {
   align: "left" | "center" | "right";
   lineHeight?: number;
   letterSpacing?: number;
+  italic?: boolean;
+  uppercase?: boolean;
+  /** Horizontal mirror on the print (L↔R). */
+  mirrored?: boolean;
 };
 
 export type ShapeKind = "rect" | "circle" | "line";
