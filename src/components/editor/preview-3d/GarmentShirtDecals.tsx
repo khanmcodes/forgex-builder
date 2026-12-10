@@ -127,8 +127,11 @@ function LayerDecal({
       );
       const scale: [number, number, number] = [sx, sy, sz];
 
+      // Lift higher zIndex layers slightly farther from the surface so
+      // overlapping prints stack the same way as SVG (low = back, high = front).
+      const stackLift = 0.005 + layer.zIndex * 0.0004;
       const pos = hit
-        ? hit.position.clone().addScaledVector(hit.normal, 0.005)
+        ? hit.position.clone().addScaledVector(hit.normal, stackLift)
         : shirtApprox.clone();
 
       // Stable piece-facing Euler (array, not number). A number rotation makes
@@ -154,7 +157,7 @@ function LayerDecal({
     } catch {
       return null;
     }
-  }, [placement, shirtMesh, layer.pieceId]);
+  }, [placement, shirtMesh, layer.pieceId, layer.zIndex]);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,6 +221,9 @@ function LayerDecal({
       mat.depthTest = false;
       mat.depthWrite = false;
       mat.opacity = placement?.opacity ?? 1;
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -12 - layer.zIndex;
+      mat.polygonOffsetUnits = -12;
       if ("map" in mat && map) {
         (mat as THREE.MeshBasicMaterial).map = map;
       }
@@ -226,7 +232,7 @@ function LayerDecal({
       }
       mat.needsUpdate = true;
     }
-  }, [map, snapped, placement, layer.id]);
+  }, [map, snapped, placement, layer.id, layer.zIndex]);
 
   if (!map || !snapped || !placement) return null;
 
@@ -237,9 +243,9 @@ function LayerDecal({
       position={snapped.position}
       rotation={snapped.rotation}
       scale={snapped.scale}
-      polygonOffsetFactor={-12}
+      polygonOffsetFactor={-12 - layer.zIndex}
       depthTest={false}
-      renderOrder={30}
+      renderOrder={30 + layer.zIndex}
       onPointerDown={(e) => {
         e.stopPropagation();
         dragRef.current = true;
@@ -254,7 +260,7 @@ function LayerDecal({
         depthWrite={false}
         toneMapped={false}
         polygonOffset
-        polygonOffsetFactor={-12}
+        polygonOffsetFactor={-12 - layer.zIndex}
         polygonOffsetUnits={-12}
       />
     </Decal>
