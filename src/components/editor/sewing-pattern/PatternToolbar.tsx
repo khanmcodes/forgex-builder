@@ -70,7 +70,7 @@ export function PatternToolbar() {
                 className={cn(
                   "flex h-9 w-10 items-center justify-center rounded-lg",
                   shapeKind === id
-                    ? "bg-bb-accent-muted text-white"
+                    ? "bg-bb-accent text-white"
                     : "text-bb-muted hover:bg-bb-surface-raised",
                 )}
               >

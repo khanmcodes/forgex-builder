@@ -14,33 +14,51 @@ export type PatternPieceData = {
   showLogo?: boolean;
 };
 
+/**
+ * Vertical clear space between pattern rows (cm) so titles above and
+ * measurements below do not collide with the next row.
+ */
+export const PATTERN_ROW_GAP_CM = 9;
+/** Extra space between the sleeve row and front/back bodies. */
+export const PATTERN_SLEEVE_TO_BODY_GAP_CM = 16;
+
+const NECK_W = 48.97;
+const NECK_H = 2.12;
+const SLEEVE_RIGHT_W = 36.96;
+const SLEEVE_LEFT_W = 36.99;
+const SLEEVE_H = 22.11;
+const FRONT_W = 53.19;
+const BACK_W = 53.16;
+const BODY_GAP = 2.25;
+const SHEET_MARGIN = 1.5;
+const SLEEVE_SIDE_INSET = 8.12;
+
+const sheetWidth = FRONT_W + BODY_GAP + BACK_W;
+const sheetLeft = SHEET_MARGIN;
+const sheetCenterX = sheetLeft + sheetWidth / 2;
+
+const neckY = SHEET_MARGIN;
+const sleeveY = neckY + NECK_H + PATTERN_ROW_GAP_CM;
+const bodyY = sleeveY + SLEEVE_H + PATTERN_SLEEVE_TO_BODY_GAP_CM;
+
 /** BlankBuilder tee-t12 outlines — stacked sheet (neck → sleeves → body). */
 export const PATTERN_PIECES: PatternPieceData[] = [
   {
-    id: "neck-front",
-    xCm: 13.43,
-    yCm: 1.5,
-    widthCm: 29.33,
-    heightCm: 2.12,
-    label: "Neck rib · front",
-    cut: 1,
-    kind: "rib",
-  },
-  {
-    id: "neck-back",
-    xCm: 73.7,
-    yCm: 1.5,
-    widthCm: 19.64,
-    heightCm: 2.1,
-    label: "Neck rib · back",
+    // Single rib strip: front neckline + back neckline length.
+    id: "neck-rib",
+    xCm: sheetCenterX - NECK_W / 2,
+    yCm: neckY,
+    widthCm: NECK_W,
+    heightCm: NECK_H,
+    label: "Neck rib",
     cut: 1,
     kind: "rib",
   },
   {
     id: "sleeve-right",
-    xCm: 9.62,
-    yCm: 4.87,
-    widthCm: 36.96,
+    xCm: sheetLeft + SLEEVE_SIDE_INSET,
+    yCm: sleeveY,
+    widthCm: SLEEVE_RIGHT_W,
     heightCm: 22.09,
     label: "Right sleeve",
     cut: 1,
@@ -48,21 +66,20 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "sleeve-left",
-    xCm: 65.03,
-    yCm: 4.87,
-    widthCm: 36.99,
-    heightCm: 22.11,
+    xCm: sheetLeft + sheetWidth - SLEEVE_SIDE_INSET - SLEEVE_LEFT_W,
+    yCm: sleeveY,
+    widthCm: SLEEVE_LEFT_W,
+    heightCm: SLEEVE_H,
     label: "Left sleeve",
     cut: 1,
     kind: "sleeve",
     mirror: true,
-    showLogo: true,
   },
   {
     id: "front",
-    xCm: 1.5,
-    yCm: 28.21,
-    widthCm: 53.19,
+    xCm: sheetLeft,
+    yCm: bodyY,
+    widthCm: FRONT_W,
     heightCm: 73.26,
     label: "Front",
     cut: 1,
@@ -70,9 +87,9 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
   {
     id: "back",
-    xCm: 56.94,
-    yCm: 28.21,
-    widthCm: 53.16,
+    xCm: sheetLeft + FRONT_W + BODY_GAP,
+    yCm: bodyY,
+    widthCm: BACK_W,
     heightCm: 73.23,
     label: "Back",
     cut: 1,
@@ -100,7 +117,7 @@ export function formatPieceSize(
   return `${widthCm} × ${heightCm} cm · cut ${cut}`;
 }
 
-export const PATTERN_LABEL_SPACE_MM = 36;
+export const PATTERN_LABEL_SPACE_MM = 64;
 export const PATTERN_SVG_PAD_MM = 28;
 
 /** Tight bounds of all pieces (mm), for mapping prints → garment UV atlas. */

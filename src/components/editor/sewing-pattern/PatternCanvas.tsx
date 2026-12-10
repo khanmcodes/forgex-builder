@@ -54,8 +54,8 @@ type PatternCanvasProps = {
   fabricGradient: FabricGradient;
 };
 
-const PIECE_STROKE = "#c5c5cc";
-const CENTER_LINE = "#d4d4d8";
+const PIECE_STROKE = "var(--bb-piece-stroke)";
+const CENTER_LINE = "var(--bb-piece-guide)";
 
 export function PatternCanvas({
   fabricColor,
@@ -676,7 +676,8 @@ export function PatternCanvas({
     return () => {
       cancelled = true;
     };
-  }, [syncLayoutAtDisplayZoom, viewportRef]);
+    // Re-center when sheet size changes (row gaps / piece layout).
+  }, [syncLayoutAtDisplayZoom, svgMetrics.heightMm, svgMetrics.widthMm, viewportRef]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -1040,21 +1041,22 @@ function PatternPiece({
       )}
       <text
         x={cx}
-        y={y - 12}
+        y={y - 22}
         textAnchor="middle"
-        fill="#ececef"
-        fontSize={12.5}
-        fontWeight={500}
+        fill="var(--bb-text)"
+        fontSize={24}
+        fontWeight={600}
       >
         {piece.label}
       </text>
       {showAnnotations && (
         <text
           x={cx}
-          y={y + h + 20}
+          y={y + h + 34}
           textAnchor="middle"
-          fill="#94949e"
-          fontSize={10.5}
+          fill="var(--bb-measurement)"
+          fontSize={19}
+          fontWeight={500}
         >
           {sizeLabel}
         </text>

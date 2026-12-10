@@ -30,7 +30,7 @@ export function DefaultSettingsSection({
         <button
           type="button"
           onClick={onSave}
-          className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-bb-accent/35 bg-bb-accent-muted/90 px-2 py-2.5 text-center text-[12px] font-medium leading-tight text-[#ff8a9a] hover:bg-[#3d0a12]"
+          className="flex flex-col items-center justify-center gap-1.5 rounded-lg border border-bb-accent/35 bg-bb-accent/10 px-2 py-2.5 text-center text-[12px] font-medium leading-tight text-bb-accent hover:bg-bb-accent/15"
         >
           <Bookmark className="h-4 w-4" strokeWidth={1.75} />
           Save as default

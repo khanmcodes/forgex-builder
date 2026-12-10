@@ -12,7 +12,7 @@ import {
 } from "react";
 import {
   MM_PER_CM,
-  patternBoundsMm,
+  patternSvgMetrics,
   PX_PER_CM,
   type PatternUnit,
 } from "./patternData";
@@ -24,10 +24,12 @@ import {
 
 export type PatternTool = "select" | "hand" | "image" | "text" | "shapes";
 
-/** User-facing zoom UI (100 = fit entire pattern in the panel). */
+/** User-facing zoom UI (100 = default framed view of the pattern). */
 export const PATTERN_ZOOM_MIN = 0;
 export const PATTERN_ZOOM_MAX = 200;
 export const PATTERN_ZOOM_DEFAULT = 100;
+/** At 100% UI zoom, show the pattern 15% smaller than a tight fit. */
+export const PATTERN_DEFAULT_FIT_SCALE = 0.85;
 
 export function clampPatternZoom(z: number) {
   return Math.max(PATTERN_ZOOM_MIN, Math.min(PATTERN_ZOOM_MAX, Math.round(z)));
@@ -37,21 +39,21 @@ const VIEWPORT_PAD = 40;
 const RULER_INSET_LEFT = 28;
 const RULER_INSET_TOP = 24;
 
-/** Zoom % that fits all pieces in the viewport (internal; e.g. ~61). */
+/** Zoom % that fits the full pattern SVG in the viewport (internal). */
 export function computeFitBaselineZoom(
   viewportWidth: number,
   viewportHeight: number,
 ) {
-  const bounds = patternBoundsMm();
-  const contentW = (bounds.width / MM_PER_CM) * PX_PER_CM;
-  const contentH = (bounds.height / MM_PER_CM) * PX_PER_CM;
+  const metrics = patternSvgMetrics();
+  const contentW = (metrics.widthMm / MM_PER_CM) * PX_PER_CM;
+  const contentH = (metrics.heightMm / MM_PER_CM) * PX_PER_CM;
   const areaW = viewportWidth - RULER_INSET_LEFT - VIEWPORT_PAD;
   const areaH = viewportHeight - RULER_INSET_TOP - VIEWPORT_PAD;
   if (areaW <= 0 || areaH <= 0 || contentW <= 0 || contentH <= 0) {
     return 100;
   }
   const scale = Math.min(areaW / contentW, areaH / contentH);
-  return Math.max(1, scale * 100);
+  return Math.max(1, scale * 100 * PATTERN_DEFAULT_FIT_SCALE);
 }
 
 export function displayZoomToRenderPercent(
@@ -61,25 +63,27 @@ export function displayZoomToRenderPercent(
   return (displayZoom / 100) * fitBaselineZoom;
 }
 
-/** Pan offset that centers pattern bounds in the viewport at render zoom %. */
+/**
+ * Pan offset that centers the full pattern SVG in the drawable area.
+ * The canvas element already sits at the ruler insets, so pan is relative
+ * to that origin (do not add insets or viewBox mins again).
+ */
 export function computePatternPan(
   viewportWidth: number,
   viewportHeight: number,
   renderZoomPercent: number,
 ) {
-  const bounds = patternBoundsMm();
-  const contentW = (bounds.width / MM_PER_CM) * PX_PER_CM;
-  const contentH = (bounds.height / MM_PER_CM) * PX_PER_CM;
+  const metrics = patternSvgMetrics();
+  const contentW = (metrics.widthMm / MM_PER_CM) * PX_PER_CM;
+  const contentH = (metrics.heightMm / MM_PER_CM) * PX_PER_CM;
   const areaW = viewportWidth - RULER_INSET_LEFT - VIEWPORT_PAD;
   const areaH = viewportHeight - RULER_INSET_TOP - VIEWPORT_PAD;
   const z = renderZoomPercent / 100;
   const scaledW = contentW * z;
   const scaledH = contentH * z;
-  const originX = (bounds.minX / MM_PER_CM) * PX_PER_CM * z;
-  const originY = (bounds.minY / MM_PER_CM) * PX_PER_CM * z;
   return {
-    x: RULER_INSET_LEFT + Math.max(0, (areaW - scaledW) / 2) - originX,
-    y: RULER_INSET_TOP + Math.max(0, (areaH - scaledH) / 2) - originY,
+    x: (areaW - scaledW) / 2,
+    y: (areaH - scaledH) / 2,
   };
 }
 
@@ -121,7 +125,7 @@ export function PatternViewportProvider({
 }: PatternViewportProviderProps) {
   const [zoom, setZoom] = useState(PATTERN_ZOOM_DEFAULT);
   const [fitBaselineZoom, setFitBaselineZoom] = useState(100);
-  const [pan, setPan] = useState({ x: RULER_INSET_LEFT, y: RULER_INSET_TOP });
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [unit, setUnit] = useState<PatternUnit>("cm");
   const [showAnnotationsInternal, setShowAnnotationsInternal] = useState(true);
   const showAnnotationsControlled = showAnnotationsProp !== undefined;

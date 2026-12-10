@@ -61,7 +61,7 @@ export function Preview3DPanel({
   return (
     <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
-        <h2 className="text-[14px] font-semibold text-white">3D Preview</h2>
+        <h2 className="text-[14px] font-semibold text-bb-text">3D Preview</h2>
         <div className="flex items-center gap-2">
           {/* <button
             type="button"
@@ -138,7 +138,7 @@ function ViewToggles({
           className={cn(
             "rounded-[4px] px-2 py-0.5 text-[12px] font-medium",
             previewView === v.id
-              ? "bg-bb-surface-raised text-white"
+              ? "bg-bb-accent text-white"
               : "text-bb-muted hover:text-bb-text",
           )}
         >

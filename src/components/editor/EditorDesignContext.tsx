@@ -141,7 +141,8 @@ function designReducer(
     case "selectLayer":
       return { ...state, selectedLayerId: action.id };
     case "setPatternSide":
-      return { ...state, patternSide: action.side };
+      // Outside-only sewing pattern — ignore inside.
+      return { ...state, patternSide: "outside" };
     case "setActivePieceId":
       return { ...state, activePieceId: action.pieceId };
     case "toggleLayerVisible":

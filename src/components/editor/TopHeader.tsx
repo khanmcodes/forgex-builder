@@ -7,12 +7,14 @@ import {
   FolderOpen,
   HelpCircle,
   Languages,
+  Moon,
   Redo2,
   Save,
   Sun,
   Undo2,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { useTheme } from "@/components/theme/ThemeProvider";
 import type { ViewMode } from "./EditorWorkspace";
 import { ExportMenu } from "./ExportMenu";
 import { formatModelSubtitle, getModelById } from "./modelCatalog";
@@ -49,6 +51,7 @@ export function TopHeader({
   onQuickExport,
 }: TopHeaderProps) {
   const model = getModelById(selectedModelId);
+  const { theme, toggleTheme } = useTheme();
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-bb-border bg-bb-panel px-4">
@@ -58,7 +61,7 @@ export function TopHeader({
         </div>
         <div className="hidden h-6 w-px bg-bb-border md:block" />
         <div className="hidden min-w-0 flex-col leading-tight sm:flex">
-          <span className="truncate text-[13px] font-semibold tracking-wide text-white">
+          <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">
             {model?.name ?? "T-SHIRT FLAT"}
           </span>
           <span className="truncate text-[12px] font-medium uppercase tracking-wider text-bb-muted">
@@ -83,7 +86,7 @@ export function TopHeader({
               className={cn(
                 "rounded-[6px] px-3 py-1.5 text-[13px] font-medium transition-colors",
                 viewMode === mode.id
-                  ? "bg-bb-accent-muted text-white shadow-sm"
+                  ? "bg-bb-accent text-white shadow-sm"
                   : "text-bb-muted hover:text-bb-text",
               )}
             >
@@ -94,10 +97,15 @@ export function TopHeader({
         <div className="hidden h-6 w-px bg-bb-border lg:block" />
         <button
           type="button"
-          className="hidden rounded-md p-1.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text lg:flex"
-          aria-label="Toggle theme"
+          className="flex rounded-md p-1.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
+          aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          onClick={toggleTheme}
         >
-          <Sun className="h-5 w-5" />
+          {theme === "dark" ? (
+            <Sun className="h-5 w-5" />
+          ) : (
+            <Moon className="h-5 w-5" />
+          )}
         </button>
         <button
           type="button"

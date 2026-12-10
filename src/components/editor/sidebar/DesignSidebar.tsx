@@ -70,7 +70,7 @@ export function DesignSidebar({
             className={cn(
               "relative flex-1 py-3 text-center text-[14px] font-medium capitalize",
               activeTab === tab
-                ? "text-white"
+                ? "text-bb-text"
                 : "text-bb-muted hover:text-bb-text",
             )}
           >

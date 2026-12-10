@@ -7,8 +7,7 @@ export type PatternPieceId =
   | "back"
   | "sleeve-left"
   | "sleeve-right"
-  | "neck-front"
-  | "neck-back";
+  | "neck-rib";
 
 export type PrintTransform = {
   xMm: number;

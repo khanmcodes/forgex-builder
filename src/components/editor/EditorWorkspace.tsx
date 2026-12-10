@@ -204,7 +204,7 @@ function EditorWorkspaceInner() {
         setLabelColor(project.labelColor);
         setPreviewScene(normalizePreviewScene(project.previewScene));
         setView360Synced(project.previewScene.autoRotate3d);
-        setPatternSide(project.patternSide);
+        setPatternSide("outside");
         setLayers(project.layers, null);
       };
       reader.readAsText(file);

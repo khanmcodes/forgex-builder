@@ -127,7 +127,7 @@ function ColorPickerPanel({
     <div className="forgex-color-picker flex flex-col">
       <div className="flex items-start justify-between border-b border-bb-border px-3.5 py-3">
         <div>
-          <p className="text-[15px] font-semibold text-white">{title}</p>
+          <p className="text-[15px] font-semibold text-bb-text">{title}</p>
           <p className="text-[12px] text-bb-muted">Choose a colour</p>
         </div>
         <button

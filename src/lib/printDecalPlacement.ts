@@ -56,16 +56,10 @@ const PIECE_DECAL: Record<
     rot: [0, -Math.PI / 2, 0],
     depthMul: 2.4,
   },
-  "neck-front": {
-    base: [0, 0.88, 0.28],
-    outward: [0, 0.4, 1],
+  "neck-rib": {
+    base: [0, 0.88, 0.05],
+    outward: [0, 0.55, 0.85],
     rot: [0, 0, 0],
-    depthMul: 1.5,
-  },
-  "neck-back": {
-    base: [0, 0.88, -0.28],
-    outward: [0, 0.4, -1],
-    rot: [0, Math.PI, 0],
     depthMul: 1.5,
   },
 };

@@ -7,7 +7,6 @@ import { PatternCanvas } from "./PatternCanvas";
 import { PatternFooter } from "./PatternFooter";
 import { PatternViewportProvider } from "./PatternViewportContext";
 import type { FabricGradient } from "@/lib/fabricGradient";
-import { useEditorDesign } from "../EditorDesignContext";
 
 type SewingPatternPanelProps = {
   className?: string;
@@ -42,20 +41,18 @@ function SewingPatternPanelInner({
   SewingPatternPanelProps,
   "patternMarkings" | "onPatternMarkingsChange"
 >) {
-  const { patternSide, setPatternSide } = useEditorDesign();
   return (
     <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-[14px] font-medium text-white">
+          <h2 className="text-[14px] font-medium text-bb-text">
             Sewing pattern
           </h2>
-          <span className="text-[13px] text-bb-muted">6 pieces</span>
+          <span className="text-[13px] text-bb-muted">5 pieces</span>
         </div>
-        <SideToggle value={patternSide} onChange={setPatternSide} />
       </div>
 
-      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-[#1b1b1e]">
+      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-bb-canvas">
         <PatternRulers />
         <PatternToolbar />
         <PatternCanvas
@@ -66,33 +63,5 @@ function SewingPatternPanelInner({
         <PatternFooter />
       </div>
     </section>
-  );
-}
-
-function SideToggle({
-  value,
-  onChange,
-}: {
-  value: "outside" | "inside";
-  onChange: (v: "outside" | "inside") => void;
-}) {
-  return (
-    <div className="flex rounded-lg border border-bb-border bg-bb-surface p-0.5 text-[12px] font-medium">
-      {(["outside", "inside"] as const).map((side) => (
-        <button
-          key={side}
-          type="button"
-          onClick={() => onChange(side)}
-          className={cn(
-            "rounded-md px-3 py-1 capitalize transition-colors",
-            value === side
-              ? "bg-bb-accent-muted text-white"
-              : "text-bb-muted hover:text-bb-text",
-          )}
-        >
-          {side}
-        </button>
-      ))}
-    </div>
   );
 }

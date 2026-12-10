@@ -51,15 +51,8 @@ export const PLACE_AT_PRESETS: PlaceAtPreset[] = [
   },
   {
     id: "label",
-    label: "Label",
-    pieceId: "neck-back",
-    cx: 0.5,
-    cy: 0.5,
-  },
-  {
-    id: "printed-label",
-    label: "Printed label",
-    pieceId: "neck-front",
+    label: "Neck label",
+    pieceId: "neck-rib",
     cx: 0.5,
     cy: 0.5,
   },

@@ -77,7 +77,7 @@ export function SidebarSegmented({
           className={cn(
             "flex-1 rounded-[6px] px-3 py-1.5 capitalize transition-colors",
             value === opt.value
-              ? "bg-bb-surface-raised text-white"
+              ? "bg-bb-accent text-white"
               : "text-bb-muted hover:text-bb-text",
           )}
         >
