@@ -69,29 +69,31 @@ export function ModelSelector({
         type="button"
         className={cn(
           variant === "preview" &&
-            "flex max-w-[min(100%,260px)] items-center gap-2 rounded-2xl border border-white/[0.12] bg-black/45 py-1.5 pl-1.5 pr-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.35)] backdrop-blur-xl transition-colors hover:bg-black/55",
-          open && variant === "preview" && "border-white/20 bg-black/55",
+            "flex max-w-[min(100%,260px)] items-center gap-2 rounded-xl border border-bb-border bg-white/90 px-1.5 py-1.5 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-black/55 dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)]",
+          open &&
+            variant === "preview" &&
+            "border-bb-border bg-white dark:border-white/20 dark:bg-black/55",
           className,
         )}
         aria-label="Select garment model"
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08]">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/[0.04] dark:bg-white/[0.08]">
           <Shirt
-            className="h-[18px] w-[18px] text-white/70"
+            className="h-[18px] w-[18px] text-bb-muted dark:text-white/70"
             strokeWidth={1.6}
           />
         </span>
         <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left leading-none">
-          <span className="w-full truncate text-[11px] font-bold tracking-[0.06em] text-white/90">
+          <span className="w-full truncate text-[11px] font-bold tracking-[0.06em] text-bb-text dark:text-white/90">
             {selected?.name ?? "T-SHIRT FLAT"}
           </span>
-          <span className="w-full truncate text-[11px] font-normal text-white/75">
+          <span className="w-full truncate text-[11px] font-normal text-bb-muted dark:text-white/75">
             {formatModelSubtitle(selected)}
           </span>
         </span>
         <ChevronDown
           className={cn(
-            "ml-0.5 h-4 w-4 shrink-0 text-white/45 transition-transform",
+            "ml-1 h-4 w-4 shrink-0 text-bb-muted transition-transform dark:text-white/45",
             open && "rotate-180",
           )}
           strokeWidth={2}

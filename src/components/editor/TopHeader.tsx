@@ -1,18 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import {
-  ChevronDown,
-  Download,
-  FolderOpen,
-  HelpCircle,
-  Languages,
-  Moon,
-  Redo2,
-  Save,
-  Sun,
-  Undo2,
-} from "lucide-react";
+import { Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import type { ViewMode } from "./EditorWorkspace";
@@ -28,7 +17,6 @@ type TopHeaderProps = {
   onUndo: () => void;
   onRedo: () => void;
   onSave: () => void;
-  onOpen: () => void;
   onQuickExport: () => void;
 };
 
@@ -47,7 +35,6 @@ export function TopHeader({
   onUndo,
   onRedo,
   onSave,
-  onOpen,
   onQuickExport,
 }: TopHeaderProps) {
   const model = getModelById(selectedModelId);
@@ -107,21 +94,6 @@ export function TopHeader({
             <Moon className="h-5 w-5" />
           )}
         </button>
-        <button
-          type="button"
-          className="hidden rounded-md p-1.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text lg:flex"
-          aria-label="Help"
-        >
-          <HelpCircle className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          className="hidden items-center gap-1.5 rounded-md border border-bb-border bg-bb-surface px-2.5 py-1.5 text-[13px] text-bb-muted hover:text-bb-text lg:flex"
-        >
-          <Languages className="h-4 w-4" />
-          EN
-          <ChevronDown className="h-4 w-4 opacity-60" />
-        </button>
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -134,12 +106,6 @@ export function TopHeader({
         <div className="mx-0.5 hidden h-6 w-px bg-bb-border sm:block" />
         <IconButton label="Save" onClick={onSave}>
           <Save className="h-5 w-5" />
-        </IconButton>
-        <IconButton label="Open folder" onClick={onOpen}>
-          <FolderOpen className="h-5 w-5" />
-        </IconButton>
-        <IconButton label="Download" onClick={onQuickExport}>
-          <Download className="h-5 w-5" />
         </IconButton>
         <div className="mx-0.5 hidden h-6 w-px bg-bb-border md:block" />
         <ExportMenu onExportId={onQuickExport} />
@@ -179,9 +145,14 @@ function IconButton({
 }
 
 function ForgexLogo({ className }: { className?: string }) {
+  const { theme } = useTheme();
   return (
     <Image
-      src="/Forgex-Builder-Logo.png"
+      src={
+        theme === "light"
+          ? "/forgex-logo-light.png"
+          : "/Forgex-Builder-Logo.png"
+      }
       alt="Forgex Builder"
       width={168}
       height={36}

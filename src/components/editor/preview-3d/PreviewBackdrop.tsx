@@ -23,10 +23,15 @@ export function PreviewBackdrop({
     invertBackdropLight ? " invert(1)" : ""
   }`;
 
+  const isLightBackdrop = hexLuminance(backdropColor) > 0.55;
+  const vignette = isLightBackdrop
+    ? "radial-gradient(ellipse 78% 68% at 50% 44%, transparent 48%, rgba(0,0,0,0.08) 100%)"
+    : "radial-gradient(ellipse 78% 68% at 50% 44%, transparent 48%, rgba(0,0,0,0.22) 100%)";
+
   if (!studioBackdrop) {
     return (
       <div
-        className="absolute inset-0 z-0 bg-[#121214]"
+        className="absolute inset-0 z-0"
         style={{ backgroundColor: backdropColor }}
         aria-hidden
       />
@@ -51,7 +56,8 @@ export function PreviewBackdrop({
         />
       </div>
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_78%_68%_at_50%_44%,transparent_48%,rgba(0,0,0,0.22)_100%)]"
+        className="pointer-events-none absolute inset-0"
+        style={{ backgroundImage: vignette }}
         aria-hidden
       />
     </div>
@@ -242,4 +248,14 @@ function shadeColor(hex: string, percent: number): string {
   const g = Math.min(255, Math.max(0, ((num >> 8) & 0xff) + percent));
   const b = Math.min(255, Math.max(0, (num & 0xff) + percent));
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
+}
+
+function hexLuminance(hex: string): number {
+  const normalized = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(normalized)) return 0;
+  const num = parseInt(normalized, 16);
+  const r = (num >> 16) & 0xff;
+  const g = (num >> 8) & 0xff;
+  const b = num & 0xff;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }

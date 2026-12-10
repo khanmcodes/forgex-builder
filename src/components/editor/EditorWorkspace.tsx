@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
 import { TopHeader } from "./TopHeader";
 import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
@@ -22,13 +22,15 @@ import {
   saveDefaults,
   type SavedEditorDefaults,
 } from "@/lib/editorDefaults";
-import {
-  downloadTextFile,
-  parseProject,
-  serializeProject,
-} from "@/lib/projectFile";
+import { downloadTextFile, serializeProject } from "@/lib/projectFile";
+import { useTheme } from "@/components/theme/ThemeProvider";
 
 export type ViewMode = "sewing" | "split" | "3d";
+
+const DARK_BACKDROP = "#34373C";
+const LIGHT_BACKDROP = "#E8E8EC";
+const DARK_BACKDROP_FALLBACK = "#121214";
+const LIGHT_BACKDROP_FALLBACK = "#F3F3F5";
 
 export function EditorWorkspace() {
   return (
@@ -42,8 +44,6 @@ function EditorWorkspaceInner() {
   const {
     layers,
     patternSide,
-    setLayers,
-    setPatternSide,
     undo,
     redo,
     canUndo,
@@ -81,7 +81,29 @@ function EditorWorkspaceInner() {
     DEFAULT_PREVIEW_SCENE,
   );
   const [view360, setView360] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { theme } = useTheme();
+
+  useEffect(() => {
+    setBackdropColor((current) => {
+      const normalized = current.toUpperCase();
+      if (theme === "light") {
+        if (
+          normalized === DARK_BACKDROP.toUpperCase() ||
+          normalized === DARK_BACKDROP_FALLBACK.toUpperCase()
+        ) {
+          return LIGHT_BACKDROP;
+        }
+        return current;
+      }
+      if (
+        normalized === LIGHT_BACKDROP.toUpperCase() ||
+        normalized === LIGHT_BACKDROP_FALLBACK.toUpperCase()
+      ) {
+        return DARK_BACKDROP;
+      }
+      return current;
+    });
+  }, [theme]);
 
   const patchPreviewScene = useCallback((partial: Partial<PreviewSceneState>) => {
     setPreviewScene((scene) => ({ ...scene, ...partial }));
@@ -181,37 +203,6 @@ function EditorWorkspaceInner() {
     layers,
   ]);
 
-  const onOpenProject = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
-
-  const onProjectFile = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      e.target.value = "";
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const project = parseProject(String(reader.result));
-        if (!project) return;
-        setFabricColor(project.fabricColor);
-        setColorMode(project.colorMode);
-        setFabricGradient(project.fabricGradient);
-        setBackdropColor(project.backdropColor);
-        setBackdropBrightness(project.backdropBrightness);
-        setBackdropContrast(project.backdropContrast);
-        setStudioBackdrop(project.studioBackdrop);
-        setLabelColor(project.labelColor);
-        setPreviewScene(normalizePreviewScene(project.previewScene));
-        setView360Synced(project.previewScene.autoRotate3d);
-        setPatternSide("outside");
-        setLayers(project.layers, null);
-      };
-      reader.readAsText(file);
-    },
-    [setLayers, setPatternSide, setView360Synced],
-  );
-
   const onExportPattern = useCallback(() => {
     downloadTextFile(
       "forgex-pattern-export.json",
@@ -224,13 +215,6 @@ function EditorWorkspaceInner() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="application/json,.json"
-        className="hidden"
-        onChange={onProjectFile}
-      />
       <TopHeader
         viewMode={viewMode}
         onViewModeChange={setViewMode}
@@ -240,7 +224,6 @@ function EditorWorkspaceInner() {
         onUndo={undo}
         onRedo={redo}
         onSave={onSaveProject}
-        onOpen={onOpenProject}
         onQuickExport={onExportPattern}
       />
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
@@ -271,7 +254,13 @@ function EditorWorkspaceInner() {
               fabricColor={fabricColor}
               colorMode={colorMode}
               fabricGradient={fabricGradient}
-              backdropColor={studioBackdrop ? backdropColor : "#121214"}
+              backdropColor={
+                studioBackdrop
+                  ? backdropColor
+                  : theme === "light"
+                    ? LIGHT_BACKDROP_FALLBACK
+                    : DARK_BACKDROP_FALLBACK
+              }
               backdropBrightness={backdropBrightness}
               backdropContrast={backdropContrast}
               studioBackdrop={studioBackdrop}

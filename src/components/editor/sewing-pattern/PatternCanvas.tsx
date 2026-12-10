@@ -1013,7 +1013,7 @@ function PatternPiece({
         d={path}
         fill={fabricFill}
         stroke={PIECE_STROKE}
-        strokeWidth={1}
+        strokeWidth={1.35}
         strokeLinejoin="round"
       />
       {showCenterLine && (
@@ -1023,7 +1023,7 @@ function PatternPiece({
           x2={cx}
           y2={y + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}
           stroke={CENTER_LINE}
-          strokeWidth={0.75}
+          strokeWidth={0.9}
           strokeDasharray="5 4"
           opacity={0.9}
         />

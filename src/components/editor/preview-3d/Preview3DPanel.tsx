@@ -151,7 +151,7 @@ function ViewToggles({
 
 function LivePreviewBadge() {
   return (
-    <div className="absolute bottom-4 left-3 z-20 flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/45 px-2.5 py-1.5 text-[12px] text-white/90 backdrop-blur-md">
+    <div className="absolute bottom-4 left-3 z-20 flex items-center gap-1.5 rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] text-bb-text shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:text-white/90 dark:shadow-none">
       <span className="relative flex h-2 w-2">
         <span className="bb-pulse-dot absolute inline-flex h-full w-full rounded-full bg-bb-accent opacity-75" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-bb-accent" />
@@ -174,12 +174,12 @@ function PreviewControls({
     cn(
       "rounded-lg p-2 transition-colors",
       active
-        ? "bg-bb-accent-muted text-white"
-        : "text-white/50 hover:bg-white/10 hover:text-white/80",
+        ? "bg-bb-accent text-white"
+        : "text-bb-muted hover:bg-black/5 hover:text-bb-text dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white/80",
     );
 
   return (
-    <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-white/10 bg-black/55 px-1.5 py-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.45)] backdrop-blur-md">
+    <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-bb-border bg-white/90 px-1.5 py-1.5 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-black/55 dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
       <button
         type="button"
         aria-pressed={view360}
@@ -193,7 +193,7 @@ function PreviewControls({
       <button
         type="button"
         onClick={onResetView}
-        className="rounded-lg px-5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-white/10"
+        className="rounded-lg px-5 py-2 text-[13px] font-medium text-bb-text transition-colors hover:bg-black/5 dark:text-white dark:hover:bg-white/10"
       >
         Reset view
       </button>
