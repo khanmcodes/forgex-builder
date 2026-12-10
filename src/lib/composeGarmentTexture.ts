@@ -152,21 +152,32 @@ async function drawLayer(
     if (img) ctx.drawImage(img, 0, 0, w, h);
   } else if (layer.type === "text") {
     ctx.fillStyle = layer.fill;
-    const fontSize = Math.max(
-      12,
-      Math.min(h * 0.75, (layer.fontSize / 72) * (w / 3.5)),
-    );
-    ctx.font = `${layer.fontWeight} ${fontSize}px ${layer.fontFamily}, sans-serif`;
+    const style = layer.italic ? "italic " : "";
+    const lines = (layer.uppercase ? layer.text.toUpperCase() : layer.text).split(/\n/);
+    const lh = Math.max(1.2, layer.lineHeight ?? 1.2);
+    const innerW = Math.max(1, w - 8);
+    const innerH = Math.max(1, h - 8);
+    let fontSize =
+      (layer.fontSize * 0.35 * h) / Math.max(1, layer.transform.heightMm);
+    ctx.font = `${style}${layer.fontWeight} ${fontSize}px ${layer.fontFamily}, sans-serif`;
+    const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
+    const scale = Math.min(1, innerW / widest, innerH / (fontSize * lh * lines.length));
+    fontSize = Math.max(4, fontSize * scale);
+    ctx.font = `${style}${layer.fontWeight} ${fontSize}px ${layer.fontFamily}, sans-serif`;
+    const blockW = widest * scale;
     ctx.textAlign = layer.align;
     ctx.textBaseline = "middle";
     const tx =
-      layer.align === "left" ? 4 : layer.align === "right" ? w - 4 : w / 2;
-    const lines = layer.text.split(/\n/);
-    const lineHeight = fontSize * (layer.lineHeight ?? 1.2);
+      layer.align === "left"
+        ? (w - blockW) / 2
+        : layer.align === "right"
+          ? (w + blockW) / 2
+          : w / 2;
+    const lineHeight = fontSize * lh;
     const blockH = lineHeight * lines.length;
     let ty = h / 2 - blockH / 2 + lineHeight / 2;
     for (const line of lines) {
-      ctx.fillText(line, tx, ty, Math.max(0, w - 8));
+      ctx.fillText(line, tx, ty);
       ty += lineHeight;
     }
   } else if (layer.type === "shape") {

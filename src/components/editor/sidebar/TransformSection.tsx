@@ -22,7 +22,7 @@ import type {
   TextPrintLayer,
 } from "@/lib/designDocument";
 import { PLACE_AT_PRESETS, transformForPlaceAt } from "@/lib/placeAtPresets";
-import { measureTextLayerBoxMm } from "@/lib/textLayerMeasure";
+import { fitTextTransformToContent } from "@/lib/textLayerMeasure";
 
 const FONT_FAMILIES = [
   { value: "Inter, system-ui, sans-serif", label: "Inter" },
@@ -75,10 +75,28 @@ export function TransformSection() {
     return img.naturalSize.w / img.naturalSize.h;
   }, [selectedLayer]);
 
+  /** Text boxes scale uniformly around their centre, taking the font with them. */
+  const scaleTextLayer = useCallback(
+    (layer: TextPrintLayer, scale: number) => {
+      if (!Number.isFinite(scale) || scale <= 0) return;
+      const fontSize = Math.max(1, Math.round(layer.fontSize * scale * 10) / 10);
+      const box = fitTextTransformToContent({ ...layer, fontSize });
+      updateLayer(layer.id, {
+        fontSize,
+        transform: { ...layer.transform, ...box },
+      });
+    },
+    [updateLayer],
+  );
+
   const setWidth = useCallback(
     (widthMm: number) => {
       if (!selectedLayer) return;
       const w = Math.max(5, widthMm);
+      if (selectedLayer.type === "text") {
+        scaleTextLayer(selectedLayer, w / selectedLayer.transform.widthMm);
+        return;
+      }
       if (isImage && aspect) {
         updateLayerTransform(selectedLayer.id, {
           widthMm: w,
@@ -88,13 +106,17 @@ export function TransformSection() {
         updateLayerTransform(selectedLayer.id, { widthMm: w });
       }
     },
-    [aspect, isImage, selectedLayer, updateLayerTransform],
+    [aspect, isImage, scaleTextLayer, selectedLayer, updateLayerTransform],
   );
 
   const setHeight = useCallback(
     (heightMm: number) => {
       if (!selectedLayer) return;
       const h = Math.max(5, heightMm);
+      if (selectedLayer.type === "text") {
+        scaleTextLayer(selectedLayer, h / selectedLayer.transform.heightMm);
+        return;
+      }
       if (isImage && aspect) {
         updateLayerTransform(selectedLayer.id, {
           heightMm: h,
@@ -104,7 +126,7 @@ export function TransformSection() {
         updateLayerTransform(selectedLayer.id, { heightMm: h });
       }
     },
-    [aspect, isImage, selectedLayer, updateLayerTransform],
+    [aspect, isImage, scaleTextLayer, selectedLayer, updateLayerTransform],
   );
 
   if (!selectedLayer) return null;
@@ -281,6 +303,15 @@ function TextStylePanel({
     [layer.id, updateLayer],
   );
 
+  /** For edits that change the text's size: grow/shrink the box to fit, keeping its centre. */
+  const patchAndFit = useCallback(
+    (p: Partial<TextPrintLayer>) => {
+      const box = fitTextTransformToContent({ ...layer, ...p });
+      updateLayer(layer.id, { ...p, transform: { ...layer.transform, ...box } });
+    },
+    [layer, updateLayer],
+  );
+
   const lineHeight = layer.lineHeight ?? 1.2;
   const letterSpacing = layer.letterSpacing ?? 0;
   const isBold = layer.fontWeight >= 700;
@@ -305,7 +336,7 @@ function TextStylePanel({
 
       <textarea
         value={layer.text}
-        onChange={(e) => patch({ text: e.target.value })}
+        onChange={(e) => patchAndFit({ text: e.target.value })}
         rows={3}
         className="w-full resize-y rounded-lg border border-bb-border bg-bb-surface px-2.5 py-2 text-[13px] text-bb-text outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
       />
@@ -313,7 +344,7 @@ function TextStylePanel({
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <select
           value={layer.fontFamily}
-          onChange={(e) => patch({ fontFamily: e.target.value })}
+          onChange={(e) => patchAndFit({ fontFamily: e.target.value })}
           className="w-full cursor-pointer rounded-lg border border-bb-border bg-bb-surface px-2.5 py-2 text-[12px] text-bb-text outline-none"
         >
           {FONT_FAMILIES.map((f) => (
@@ -340,7 +371,7 @@ function TextStylePanel({
       <div className="grid grid-cols-2 gap-2">
         <select
           value={layer.fontWeight}
-          onChange={(e) => patch({ fontWeight: Number(e.target.value) })}
+          onChange={(e) => patchAndFit({ fontWeight: Number(e.target.value) })}
           className="w-full cursor-pointer rounded-lg border border-bb-border bg-bb-surface px-2.5 py-2 text-[12px] text-bb-text outline-none"
         >
           {FONT_WEIGHTS.map((w) => (
@@ -353,11 +384,13 @@ function TextStylePanel({
           <span className="text-[11px] text-bb-muted">Size</span>
           <input
             type="number"
-            min={8}
+            min={1}
+            step={0.1}
             value={layer.fontSize}
-            onChange={(e) =>
-              patch({ fontSize: Math.max(8, Number(e.target.value)) })
-            }
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v) && v > 0) patchAndFit({ fontSize: v });
+            }}
             className="w-full rounded-lg border border-bb-border bg-bb-surface px-2.5 py-2 text-[13px] text-bb-text outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
           />
         </label>
@@ -369,21 +402,21 @@ function TextStylePanel({
           <IconToggle
             active={isBold}
             label="Bold"
-            onClick={() => patch({ fontWeight: isBold ? 400 : 700 })}
+            onClick={() => patchAndFit({ fontWeight: isBold ? 400 : 700 })}
           >
             <Bold className="h-3.5 w-3.5" />
           </IconToggle>
           <IconToggle
             active={!!layer.italic}
             label="Italic"
-            onClick={() => patch({ italic: !layer.italic })}
+            onClick={() => patchAndFit({ italic: !layer.italic })}
           >
             <Italic className="h-3.5 w-3.5" />
           </IconToggle>
           <IconToggle
             active={!!layer.uppercase}
             label="Uppercase"
-            onClick={() => patch({ uppercase: !layer.uppercase })}
+            onClick={() => patchAndFit({ uppercase: !layer.uppercase })}
           >
             <CaseSensitive className="h-3.5 w-3.5" />
           </IconToggle>
@@ -412,31 +445,11 @@ function TextStylePanel({
       <SliderRow
         label="Line height"
         value={lineHeight}
-        min={0.8}
+        min={1.2}
         max={2.4}
         step={0.01}
         display={lineHeight.toFixed(2)}
-        onChange={(v) => {
-          // Grow/shrink height so spacing is visible; keep width & centre.
-          const box = measureTextLayerBoxMm({
-            text: layer.text,
-            fontFamily: layer.fontFamily,
-            fontSize: layer.fontSize,
-            fontWeight: layer.fontWeight,
-            lineHeight: v,
-            letterSpacing: layer.letterSpacing,
-          });
-          const cy =
-            layer.transform.yMm + layer.transform.heightMm / 2;
-          patch({
-            lineHeight: v,
-            transform: {
-              ...layer.transform,
-              heightMm: box.heightMm,
-              yMm: cy - box.heightMm / 2,
-            },
-          });
-        }}
+        onChange={(v) => patchAndFit({ lineHeight: v })}
       />
       <SliderRow
         label="Letter spacing"
@@ -445,7 +458,7 @@ function TextStylePanel({
         max={20}
         step={0.1}
         display={letterSpacing.toFixed(2)}
-        onChange={(v) => patch({ letterSpacing: v })}
+        onChange={(v) => patchAndFit({ letterSpacing: v })}
       />
 
       <div className="grid grid-cols-3 gap-1.5">

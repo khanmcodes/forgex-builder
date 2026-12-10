@@ -83,27 +83,35 @@ export async function createLayerDecalTexture(
     const padY = (2 / hMm) * sizeH;
     const padX = (3 / Math.max(1, layer.transform.widthMm)) * sizeW;
     const innerH = Math.max(8, sizeH - padY * 2);
-    const lh = layer.lineHeight ?? 1.2;
+    const lh = Math.max(1.2, layer.lineHeight ?? 1.2);
     const raw = layer.uppercase ? layer.text.toUpperCase() : layer.text;
     const lines = raw.split(/\n/);
-    // Cap to one line of the box — dividing by lines*lh cancelled line-height
-    // by shrinking glyphs as spacing grew.
-    const fs = Math.max(
-      12,
-      Math.min(innerH, (layer.fontSize * 0.35 * sizeH) / hMm),
-    );
+    const innerW = Math.max(8, sizeW - padX * 2);
     const style = layer.italic ? "italic " : "";
+    const pxPerMm = sizeH / hMm;
+    const applyFont = (px: number) => {
+      ctx.font = `${style}${layer.fontWeight} ${px}px ${layer.fontFamily}, sans-serif`;
+      if (layer.letterSpacing) {
+        try {
+          ctx.letterSpacing = `${layer.letterSpacing * pxPerMm}px`;
+        } catch {
+          /* unsupported */
+        }
+      }
+    };
+
+    // Shrink (never grow) so every line fits inside the box, both ways.
+    let fs = (layer.fontSize * 0.35 * sizeH) / hMm;
+    applyFont(fs);
+    const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
+    const scale = Math.min(1, innerW / widest, innerH / (fs * lh * lines.length));
+    fs = Math.max(4, fs * scale);
+    applyFont(fs);
+    const blockW = widest * scale;
+
     ctx.fillStyle = layer.fill;
-    ctx.font = `${style}${layer.fontWeight} ${fs}px ${layer.fontFamily}, sans-serif`;
     ctx.textAlign = layer.align ?? "center";
     ctx.textBaseline = "middle";
-    if (layer.letterSpacing) {
-      try {
-        ctx.letterSpacing = `${layer.letterSpacing}px`;
-      } catch {
-        /* unsupported */
-      }
-    }
     if (layer.mirrored) {
       ctx.translate(sizeW, 0);
       ctx.scale(-1, 1);
@@ -113,13 +121,12 @@ export async function createLayerDecalTexture(
     let y = sizeH / 2 - blockH / 2 + lineHeight / 2;
     const tx =
       layer.align === "left"
-        ? padX
+        ? (sizeW - blockW) / 2
         : layer.align === "right"
-          ? sizeW - padX
+          ? (sizeW + blockW) / 2
           : sizeW / 2;
-    const maxW = Math.max(8, sizeW - padX * 2);
     for (const line of lines) {
-      ctx.fillText(line, tx, y, maxW);
+      ctx.fillText(line, tx, y);
       y += lineHeight;
     }
     return canvas;

@@ -249,7 +249,7 @@ export type EditorDesignContextValue = {
     pieceId?: PatternPieceId;
     side?: PrintSide;
     atMm?: { xMm: number; yMm: number };
-  }) => void;
+  }) => string;
   addShapeLayer: (opts: {
     shapeKind: ShapeKind;
     pieceId?: PatternPieceId;
@@ -360,9 +360,10 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
             yMm: opts.atMm.yMm - box.heightMm / 2,
           }
         : base;
+      const id = createLayerId();
       const layer: TextPrintLayer = {
         type: "text",
-        id: createLayerId(),
+        id,
         name: "Text",
         side: opts?.side ?? state.patternSide,
         pieceId,
@@ -379,6 +380,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         letterSpacing: 0,
       };
       dispatch({ type: "addLayer", layer });
+      return id;
     },
     [state.activePieceId, state.layers, state.patternSide],
   );

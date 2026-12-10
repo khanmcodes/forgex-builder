@@ -15,15 +15,15 @@ import {
   rotateHandleCenter,
 } from "@/lib/patternLayerGeometry";
 import {
-  TEXT_PAD_X_MM,
-  TEXT_PAD_Y_MM,
-  textFontSizeMm,
+  fitTextInBoxMm,
+  SVG_ALPHABETIC_FROM_CENTER,
+  TEXT_MIN_LINE_HEIGHT,
 } from "@/lib/textLayerMeasure";
 
 /**
  * Native SVG text in pattern-mm user units — stays locked to the layer box
- * under zoom/pan. foreignObject + CSS px/mm tracks screen pixels instead and
- * turns glyphs into clipped blobs. Font capped to box height like 3D.
+ * under zoom/pan. Uses alphabetic baseline + a fixed offset (not
+ * dominantBaseline="middle") so Safari/WebKit matches Chromium.
  */
 function TextLayerSvg({
   layer,
@@ -36,26 +36,29 @@ function TextLayerSvg({
 }) {
   const display = layer.uppercase ? layer.text.toUpperCase() : layer.text;
   const lines = display.length ? display.split(/\n/) : [" "];
-  const lh = layer.lineHeight ?? 1.2;
-  const requested = textFontSizeMm(layer.fontSize);
-  const innerH = Math.max(1, heightMm - TEXT_PAD_Y_MM * 2);
-  // Cap to one line of the box — do not divide by lines*lh (that cancelled
-  // line-height by shrinking the font as spacing grew).
-  const fontMm = Math.min(requested, innerH);
+  const lh = Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2);
+  const { fontMm, blockWidthMm } = fitTextInBoxMm(layer, widthMm, heightMm);
   const lineHeight = fontMm * lh;
   const blockH = lineHeight * lines.length;
-  const startY = heightMm / 2 - blockH / 2 + lineHeight / 2;
+  // Centre the block, then place each alphabetic baseline below the line
+  // centre so the em-box (not the baseline) sits in the middle of the slot.
+  const firstBaselineY =
+    heightMm / 2 -
+    blockH / 2 +
+    lineHeight / 2 +
+    fontMm * SVG_ALPHABETIC_FROM_CENTER;
   const anchor =
     layer.align === "left"
       ? "start"
       : layer.align === "right"
         ? "end"
         : "middle";
+  // Alignment applies within the text block; the block itself stays centred.
   const x =
     layer.align === "left"
-      ? TEXT_PAD_X_MM
+      ? (widthMm - blockWidthMm) / 2
       : layer.align === "right"
-        ? widthMm - TEXT_PAD_X_MM
+        ? (widthMm + blockWidthMm) / 2
         : widthMm / 2;
   const clipId = `print-text-clip-${layer.id}`;
 
@@ -81,13 +84,20 @@ function TextLayerSvg({
           fontStyle={layer.italic ? "italic" : "normal"}
           fill={layer.fill}
           textAnchor={anchor}
-          dominantBaseline="middle"
+          // Explicit alphabetic — Safari ignores "middle" and would otherwise
+          // treat our centred y as the baseline, pushing glyphs out of the box.
+          dominantBaseline="alphabetic"
           letterSpacing={
             layer.letterSpacing ? layer.letterSpacing : undefined
           }
         >
           {lines.map((line, i) => (
-            <tspan key={i} x={x} y={startY + i * lineHeight}>
+            <tspan
+              key={i}
+              x={x}
+              y={firstBaselineY + i * lineHeight}
+              dominantBaseline="alphabetic"
+            >
               {line.length ? line : " "}
             </tspan>
           ))}
@@ -104,6 +114,8 @@ type PrintLayersOverlayProps = {
   layers: PrintLayer[];
   patternSide: "outside" | "inside";
   selectedLayerId: string | null;
+  /** Hide SVG text while the HTML inline editor is open over this layer. */
+  editingTextId?: string | null;
 };
 
 export function PrintLayersOverlay({
@@ -113,6 +125,7 @@ export function PrintLayersOverlay({
   layers,
   patternSide,
   selectedLayerId,
+  editingTextId = null,
 }: PrintLayersOverlayProps) {
   const pieceLayers = layersForPiece(layers, pieceId, patternSide, true);
 
@@ -122,8 +135,9 @@ export function PrintLayersOverlay({
         <PrintLayerGraphic
           key={layer.id}
           layer={layer}
-          selected={layer.id === selectedLayerId}
+          selected={layer.id === selectedLayerId && layer.id !== editingTextId}
           dimmed={!layer.visible}
+          hideText={layer.id === editingTextId}
         />
       ))}
     </g>
@@ -134,10 +148,12 @@ function PrintLayerGraphic({
   layer,
   selected,
   dimmed,
+  hideText,
 }: {
   layer: PrintLayer;
   selected: boolean;
   dimmed: boolean;
+  hideText?: boolean;
 }) {
   const { xMm, yMm, widthMm, heightMm, rotationDeg, opacity } = layer.transform;
   const cx = xMm + widthMm / 2;
@@ -159,7 +175,7 @@ function PrintLayerGraphic({
           preserveAspectRatio="xMidYMid meet"
         />
       )}
-      {layer.type === "text" && (
+      {layer.type === "text" && !hideText && (
         <TextLayerSvg layer={layer} widthMm={widthMm} heightMm={heightMm} />
       )}
       {layer.type === "shape" && layer.shapeKind === "rect" && (
