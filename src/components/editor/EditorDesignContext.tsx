@@ -44,6 +44,7 @@ type DesignAction =
   | { type: "setActivePieceId"; pieceId: PatternPieceId }
   | { type: "toggleLayerVisible"; id: string }
   | { type: "duplicateLayer"; id: string }
+  | { type: "cloneLayerFrom"; layer: PrintLayer; offsetMm?: number }
   | { type: "setLayers"; layers: PrintLayer[]; selectedLayerId?: string | null }
   | { type: "undo" }
   | { type: "redo" }
@@ -153,12 +154,25 @@ function designReducer(
     case "duplicateLayer": {
       const source = state.layers.find((l) => l.id === action.id);
       if (!source) return state;
+      return designReducer(state, {
+        type: "cloneLayerFrom",
+        layer: source,
+        offsetMm: 8,
+      });
+    }
+    case "cloneLayerFrom": {
+      const source = action.layer;
+      const offset = action.offsetMm ?? 8;
       const copy = {
         ...source,
         id: createLayerId(),
-        name: `${source.name} copy`,
+        name: / copy$/.test(source.name) ? source.name : `${source.name} copy`,
         zIndex: nextZIndex(state.layers),
-        transform: { ...source.transform },
+        transform: {
+          ...source.transform,
+          xMm: source.transform.xMm + offset,
+          yMm: source.transform.yMm + offset,
+        },
       } as PrintLayer;
       return designReducer(state, { type: "addLayer", layer: copy });
     }
@@ -258,6 +272,7 @@ export type EditorDesignContextValue = {
   setActivePieceId: (pieceId: PatternPieceId) => void;
   toggleLayerVisible: (id: string) => void;
   duplicateLayer: (id: string) => void;
+  pasteLayerClone: (layer: PrintLayer) => void;
   pasteImageFromClipboard: (file: File) => Promise<boolean>;
   undo: () => void;
   redo: () => void;
@@ -487,6 +502,8 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "setActivePieceId", pieceId }),
       toggleLayerVisible: (id) => dispatch({ type: "toggleLayerVisible", id }),
       duplicateLayer: (id) => dispatch({ type: "duplicateLayer", id }),
+      pasteLayerClone: (layer) =>
+        dispatch({ type: "cloneLayerFrom", layer, offsetMm: 8 }),
       pasteImageFromClipboard,
       undo: () => dispatch({ type: "undo" }),
       redo: () => dispatch({ type: "redo" }),

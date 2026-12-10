@@ -74,9 +74,13 @@ export function PatternCanvas({
     addImageLayer,
     addTextLayer,
     addShapeLayer,
+    pasteLayerClone,
     pasteImageFromClipboard,
     commitHistory,
   } = useEditorDesign();
+
+  /** Snapshot of the last Ctrl/Cmd+C layer for Ctrl/Cmd+V paste. */
+  const layerClipboardRef = useRef<PrintLayer | null>(null);
 
   const {
     zoom,
@@ -573,11 +577,21 @@ export function PatternCanvas({
         t.isContentEditable
       );
     };
+    const cloneLayerSnapshot = (layer: PrintLayer): PrintLayer =>
+      ({
+        ...layer,
+        transform: { ...layer.transform },
+        ...(layer.type === "image"
+          ? { naturalSize: { ...layer.naturalSize } }
+          : {}),
+      }) as PrintLayer;
+
     const onKey = async (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return;
+
       if (
         (e.key === "Backspace" || e.key === "Delete") &&
         selectedLayerId &&
-        !isTypingTarget(e.target) &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey
@@ -586,12 +600,39 @@ export function PatternCanvas({
         removeLayer(selectedLayerId);
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === "v") {
+
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && (e.key === "c" || e.key === "C") && selectedLayerId) {
+        const layer = layers.find((l) => l.id === selectedLayerId);
+        if (!layer) return;
+        e.preventDefault();
+        layerClipboardRef.current = cloneLayerSnapshot(layer);
+        return;
+      }
+
+      if (mod && (e.key === "v" || e.key === "V")) {
+        const clip = layerClipboardRef.current;
+        if (clip) {
+          e.preventDefault();
+          pasteLayerClone(clip);
+          // Cascade offset for repeated pastes.
+          layerClipboardRef.current = {
+            ...clip,
+            transform: {
+              ...clip.transform,
+              xMm: clip.transform.xMm + 8,
+              yMm: clip.transform.yMm + 8,
+            },
+          };
+          return;
+        }
+
         const items = await navigator.clipboard.read?.().catch(() => null);
         if (items) {
           for (const item of items) {
             for (const type of item.types) {
               if (type.startsWith("image/")) {
+                e.preventDefault();
                 const blob = await item.getType(type);
                 const file = new File([blob], "paste.png", { type });
                 await pasteImageFromClipboard(file);
@@ -602,12 +643,19 @@ export function PatternCanvas({
         }
       }
     };
-    // Capture on window so Backspace works even if focus left the viewport
+    // Capture on window so shortcuts work even if focus left the viewport
     // (e.g. after clicking a layer), but skip when typing in form fields.
     window.addEventListener("keydown", onKey);
     el.tabIndex = 0;
     return () => window.removeEventListener("keydown", onKey);
-  }, [pasteImageFromClipboard, removeLayer, selectedLayerId, viewportRef]);
+  }, [
+    layers,
+    pasteImageFromClipboard,
+    pasteLayerClone,
+    removeLayer,
+    selectedLayerId,
+    viewportRef,
+  ]);
 
   const gridSize = Math.max(10, pxPerCm * 5 * scale);
 
