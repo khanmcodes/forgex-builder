@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { HangerIcon, RotateThreeDIcon } from "@hugeicons/core-free-icons";
+import { RotateThreeDIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/cn";
 import { getGlbUrlForModel } from "../modelCatalog";
 import { ModelSelector } from "../ModelSelector";
@@ -20,10 +20,7 @@ type Preview3DPanelProps = {
   backdropBrightness: number;
   backdropContrast: number;
   studioBackdrop: boolean;
-  hangerColor: string;
   labelColor: string;
-  showHanger: boolean;
-  onShowHangerChange: (v: boolean) => void;
   selectedModelId: string;
   onModelChange: (id: string) => void;
   previewScene: PreviewSceneState;
@@ -48,10 +45,7 @@ export function Preview3DPanel({
   backdropBrightness,
   backdropContrast,
   studioBackdrop,
-  hangerColor,
   labelColor,
-  showHanger,
-  onShowHangerChange,
   selectedModelId,
   onModelChange,
   previewScene,
@@ -98,9 +92,7 @@ export function Preview3DPanel({
           backdropBrightness={backdropBrightness}
           backdropContrast={backdropContrast}
           studioBackdrop={studioBackdrop}
-          hangerColor={hangerColor}
           labelColor={labelColor}
-          showHanger={showHanger}
           previewView={previewView}
           view360={view360}
           resetToken={resetToken}
@@ -118,8 +110,6 @@ export function Preview3DPanel({
         <PreviewControls
           view360={view360}
           onView360Change={toggleView360}
-          showHanger={showHanger}
-          onShowHangerChange={onShowHangerChange}
           onResetView={() => {
             onPreviewViewChange("front");
             onView360Change(false);
@@ -174,14 +164,10 @@ function LivePreviewBadge() {
 function PreviewControls({
   view360,
   onView360Change,
-  showHanger,
-  onShowHangerChange,
   onResetView,
 }: {
   view360: boolean;
   onView360Change: () => void;
-  showHanger: boolean;
-  onShowHangerChange: (v: boolean) => void;
   onResetView: () => void;
 }) {
   const toggleSurface = (active: boolean) =>
@@ -210,16 +196,6 @@ function PreviewControls({
         className="rounded-lg px-5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-white/10"
       >
         Reset view
-      </button>
-
-      <button
-        type="button"
-        aria-pressed={showHanger}
-        aria-label={showHanger ? "Hide hanger" : "Show hanger"}
-        onClick={() => onShowHangerChange(!showHanger)}
-        className={toggleSurface(showHanger)}
-      >
-        <HugeiconsIcon icon={HangerIcon} size={18} strokeWidth={1.75} />
       </button>
     </div>
   );

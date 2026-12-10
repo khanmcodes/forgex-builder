@@ -65,9 +65,7 @@ export type GarmentGLBViewerProps = {
   fabricColor: string;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
-  hangerColor: string;
   labelColor: string;
-  showHanger: boolean;
   previewView: GarmentPreviewView;
   view360: boolean;
   resetToken: number;
@@ -126,9 +124,7 @@ function GarmentScene({
   fabricColor,
   colorMode,
   fabricGradient,
-  hangerColor,
   labelColor,
-  showHanger,
   previewView,
   view360,
   resetToken,
@@ -158,9 +154,7 @@ function GarmentScene({
           fabricColor={fabricColor}
           colorMode={colorMode}
           fabricGradient={fabricGradient}
-          hangerColor={hangerColor}
           labelColor={labelColor}
-          showHanger={showHanger}
           showLabel={previewScene.neckLabel}
           previewScene={previewScene}
           modelId={modelId}
@@ -217,9 +211,7 @@ function GarmentModel({
   fabricColor,
   colorMode,
   fabricGradient,
-  hangerColor,
   labelColor,
-  showHanger,
   showLabel,
   previewScene,
   modelId,
@@ -229,9 +221,7 @@ function GarmentModel({
   fabricColor: string;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
-  hangerColor: string;
   labelColor: string;
-  showHanger: boolean;
   showLabel: boolean;
   previewScene: PreviewSceneState;
   modelId: string;
@@ -360,7 +350,6 @@ function GarmentModel({
           return classifyGarmentMesh(mesh.name) === "fabric";
         })
       : null;
-    const hanger = new THREE.Color(hexForThreeColor(hangerColor, "#F5F5F5"));
     const label = new THREE.Color(hexForThreeColor(labelColor, "#FFFFFF"));
     const roughness = materialRoughness(
       previewScene.material,
@@ -426,17 +415,7 @@ function GarmentModel({
       }
 
       if (role === "hanger") {
-        object.visible = showHanger;
-        ensureMeshPhysicalMaterial(object);
-        applyMeshMaterial(object, hanger, {
-          roughness: 0.35,
-          metalness: 0.85,
-          bumpScale: 0,
-          sheen: 0,
-          sheenRoughness: 1,
-          sheenColor: hanger,
-          map: null,
-        });
+        object.visible = false;
         return;
       }
 
@@ -505,9 +484,7 @@ function GarmentModel({
     fabricColor,
     colorMode,
     fabricGradient,
-    hangerColor,
     labelColor,
-    showHanger,
     showLabel,
     previewScene,
     fabricTexture,

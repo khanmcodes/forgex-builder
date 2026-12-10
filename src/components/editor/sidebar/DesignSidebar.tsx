@@ -3,7 +3,6 @@
 import { cn } from "@/lib/cn";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
-import { ArtworkSection } from "./ArtworkSection";
 import { TransformSection } from "./TransformSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
@@ -22,18 +21,8 @@ type DesignSidebarProps = {
   onFabricGradientChange: (gradient: FabricGradient) => void;
   backdropColor: string;
   onBackdropColorChange: (color: string) => void;
-  backdropBrightness: number;
-  onBackdropBrightnessChange: (n: number) => void;
-  backdropContrast: number;
-  onBackdropContrastChange: (n: number) => void;
   studioBackdrop: boolean;
   onStudioBackdropChange: (v: boolean) => void;
-  hangerColor: string;
-  onHangerColorChange: (color: string) => void;
-  showHanger: boolean;
-  onShowHangerChange: (v: boolean) => void;
-  labelColor: string;
-  onLabelColorChange: (color: string) => void;
   previewScene: PreviewSceneState;
   onPreviewScenePatch: (partial: Partial<PreviewSceneState>) => void;
   view360: boolean;
@@ -55,18 +44,8 @@ export function DesignSidebar({
   onFabricGradientChange,
   backdropColor,
   onBackdropColorChange,
-  backdropBrightness,
-  onBackdropBrightnessChange,
-  backdropContrast,
-  onBackdropContrastChange,
   studioBackdrop,
   onStudioBackdropChange,
-  hangerColor,
-  onHangerColorChange,
-  showHanger,
-  onShowHangerChange,
-  labelColor,
-  onLabelColorChange,
   previewScene,
   onPreviewScenePatch,
   view360,
@@ -115,20 +94,6 @@ export function DesignSidebar({
               onColorModeChange={onColorModeChange}
               fabricGradient={fabricGradient}
               onFabricGradientChange={onFabricGradientChange}
-              wash={previewScene.wash}
-              onWashChange={(wash) => onPreviewScenePatch({ wash })}
-              washStrength={previewScene.washStrength}
-              onWashStrengthChange={(washStrength) =>
-                onPreviewScenePatch({ washStrength })
-              }
-              washSpotSize={previewScene.washSpotSize}
-              onWashSpotSizeChange={(washSpotSize) =>
-                onPreviewScenePatch({ washSpotSize })
-              }
-              washPrintsToo={previewScene.washPrintsToo}
-              onWashPrintsTooChange={(washPrintsToo) =>
-                onPreviewScenePatch({ washPrintsToo })
-              }
             />
             <AppearanceSection
               scene={previewScene}
@@ -141,18 +106,8 @@ export function DesignSidebar({
             onPatch={onPreviewScenePatch}
             backdropColor={backdropColor}
             onBackdropColorChange={onBackdropColorChange}
-            backdropBrightness={backdropBrightness}
-            onBackdropBrightnessChange={onBackdropBrightnessChange}
-            backdropContrast={backdropContrast}
-            onBackdropContrastChange={onBackdropContrastChange}
             studioBackdrop={studioBackdrop}
             onStudioBackdropChange={onStudioBackdropChange}
-            hangerColor={hangerColor}
-            onHangerColorChange={onHangerColorChange}
-            showHanger={showHanger}
-            onShowHangerChange={onShowHangerChange}
-            labelColor={labelColor}
-            onLabelColorChange={onLabelColorChange}
             view360={view360}
             onView360Change={onView360Change}
             onSaveDefaults={onSaveDefaults}

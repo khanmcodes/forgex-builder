@@ -4,13 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pipette } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { hexEquals, normalizeHex, pickScreenColor } from "@/lib/color";
-import {
-  SidebarRow,
-  SidebarSelect,
-  SidebarSegmented,
-  SidebarSlider,
-  SidebarToggle,
-} from "./ui/SidebarControls";
+import { SidebarRow, SidebarSegmented } from "./ui/SidebarControls";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { FabricGradientEditor } from "./FabricGradientEditor";
 import {
@@ -19,7 +13,6 @@ import {
   sortGradientStops,
   type FabricGradient,
 } from "@/lib/fabricGradient";
-import { FABRIC_WASH_OPTIONS, normalizeFabricWash } from "@/lib/fabricWash";
 
 const swatches = [
   "#f5f5f5",
@@ -41,14 +34,6 @@ type FabricSectionProps = {
   onColorModeChange: (mode: "solid" | "gradient") => void;
   fabricGradient: FabricGradient;
   onFabricGradientChange: (gradient: FabricGradient) => void;
-  wash: string;
-  onWashChange: (wash: string) => void;
-  washStrength: number;
-  onWashStrengthChange: (n: number) => void;
-  washSpotSize: number;
-  onWashSpotSizeChange: (n: number) => void;
-  washPrintsToo: boolean;
-  onWashPrintsTooChange: (v: boolean) => void;
 };
 
 export function FabricSection({
@@ -58,14 +43,6 @@ export function FabricSection({
   onColorModeChange,
   fabricGradient,
   onFabricGradientChange,
-  wash,
-  onWashChange,
-  washStrength,
-  onWashStrengthChange,
-  washSpotSize,
-  onWashSpotSizeChange,
-  washPrintsToo,
-  onWashPrintsTooChange,
 }: FabricSectionProps) {
   const [selectedGradientStopId, setSelectedGradientStopId] = useState("");
 
@@ -176,45 +153,6 @@ export function FabricSection({
           )}
           onSelectedStopIdChange={setSelectedGradientStopId}
         />
-      )}
-
-      <SidebarRow label="Wash" className="pt-0">
-        <SidebarSelect
-          className="max-w-[196px]"
-          value={normalizeFabricWash(wash)}
-          onChange={onWashChange}
-          options={[...FABRIC_WASH_OPTIONS]}
-        />
-      </SidebarRow>
-
-      {normalizeFabricWash(wash) !== "None" && (
-        <>
-          <SidebarSlider
-            label="Wash strength"
-            value={washStrength}
-            min={0}
-            max={100}
-            step={1}
-            onChange={onWashStrengthChange}
-            format={(v) => `${Math.round(v)}%`}
-          />
-          <SidebarSlider
-            label="Spot size"
-            value={washSpotSize}
-            min={0}
-            max={100}
-            step={1}
-            onChange={onWashSpotSizeChange}
-            format={(v) => `${Math.round(v)}%`}
-          />
-          <SidebarRow label="Wash prints too">
-            <SidebarToggle
-              label="Wash prints too"
-              checked={washPrintsToo}
-              onChange={onWashPrintsTooChange}
-            />
-          </SidebarRow>
-        </>
       )}
     </section>
   );

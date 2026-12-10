@@ -1,7 +1,6 @@
 "use client";
 import {
   SidebarRow,
-  SidebarSelect,
   SidebarSlider,
   SidebarToggle,
 } from "../ui/SidebarControls";
@@ -28,46 +27,13 @@ const backdropSwatches = [
   "#c9a227",
 ];
 
-const hangerSwatches = [
-  "#f5f5f5",
-  "#2c2c30",
-  "#8b6914",
-  "#6b4a32",
-  "#b8bcc2",
-  "#d4af5a",
-];
-
-const labelSwatches = ["#ffffff", "#f5f0e6", "#1a1a1a"];
-
-const BACKDROP_LIGHTS = [
-  "Leaf shadows",
-  "Soft gradient",
-  "Studio grey",
-  "Window light",
-  "Dappled sun",
-  "Spotlight",
-  "None",
-] as const;
-
-const LABEL_SHAPES = ["Small woven", "Large woven", "Printed", "Heat transfer"];
-
 type SceneTabContentProps = {
   scene: PreviewSceneState;
   onPatch: (partial: Partial<PreviewSceneState>) => void;
   backdropColor: string;
   onBackdropColorChange: (color: string) => void;
-  backdropBrightness: number;
-  onBackdropBrightnessChange: (n: number) => void;
-  backdropContrast: number;
-  onBackdropContrastChange: (n: number) => void;
   studioBackdrop: boolean;
   onStudioBackdropChange: (v: boolean) => void;
-  hangerColor: string;
-  onHangerColorChange: (color: string) => void;
-  showHanger: boolean;
-  onShowHangerChange: (v: boolean) => void;
-  labelColor: string;
-  onLabelColorChange: (color: string) => void;
   view360: boolean;
   onView360Change: (value: boolean) => void;
   onSaveDefaults: () => void;
@@ -80,18 +46,8 @@ export function SceneTabContent({
   onPatch,
   backdropColor,
   onBackdropColorChange,
-  backdropBrightness,
-  onBackdropBrightnessChange,
-  backdropContrast,
-  onBackdropContrastChange,
   studioBackdrop,
   onStudioBackdropChange,
-  hangerColor,
-  onHangerColorChange,
-  showHanger,
-  onShowHangerChange,
-  labelColor,
-  onLabelColorChange,
   view360,
   onView360Change,
   onSaveDefaults,
@@ -162,112 +118,16 @@ export function SceneTabContent({
           onSelect={onBackdropColorChange}
           pickerTitle="Backdrop colour"
         />
-
-        <SidebarRow label="Backdrop light">
-          <SidebarSelect
-            value={scene.backdropLight}
-            onChange={(backdropLight) =>
-              onPatch({
-                backdropLight: backdropLight as PreviewSceneState["backdropLight"],
-              })
-            }
-            options={[...BACKDROP_LIGHTS]}
-          />
-        </SidebarRow>
-
-        <SidebarRow label="Invert light">
-          <SidebarToggle
-            label="Invert light"
-            checked={scene.invertBackdropLight}
-            onChange={(invertBackdropLight) => onPatch({ invertBackdropLight })}
-          />
-        </SidebarRow>
-
-        <SidebarSlider
-          label="Backdrop brightness"
-          value={backdropBrightness}
-          min={0}
-          max={2}
-          step={0.01}
-          onChange={onBackdropBrightnessChange}
-          format={(v) => v.toFixed(2)}
-        />
-        <SidebarSlider
-          label="Backdrop contrast"
-          value={backdropContrast}
-          min={0}
-          max={2}
-          step={0.01}
-          onChange={onBackdropContrastChange}
-          format={(v) => v.toFixed(2)}
-        />
-      </section>
-
-      <section className="border-t border-bb-border pt-2">
-        <h3 className="pb-2 text-[14px] font-semibold text-bb-text">Hanger</h3>
-
-        <SidebarRow label="Show hanger">
-          <SidebarToggle
-            label="Show hanger"
-            checked={showHanger}
-            onChange={onShowHangerChange}
-          />
-        </SidebarRow>
-
-        <ColorSwatches
-          colors={hangerSwatches}
-          selected={hangerColor}
-          onSelect={onHangerColorChange}
-          showPicker
-          pickerTitle="Hanger colour"
-        />
       </section>
 
       <section className="border-t border-bb-border pt-2">
         <h3 className="pb-2 text-[14px] font-semibold text-bb-text">Details</h3>
-
-        <SidebarRow label="Neck label">
-          <SidebarToggle
-            label="Neck label"
-            checked={scene.neckLabel}
-            onChange={(neckLabel) => onPatch({ neckLabel })}
-          />
-        </SidebarRow>
-
-        <SidebarRow label="Label shape">
-          <SidebarSelect
-            value={scene.labelShape}
-            onChange={(labelShape) =>
-              onPatch({
-                labelShape: labelShape as PreviewSceneState["labelShape"],
-              })
-            }
-            options={LABEL_SHAPES}
-          />
-        </SidebarRow>
-
-        <ColorSwatches
-          className="mb-1"
-          colors={labelSwatches}
-          selected={labelColor}
-          onSelect={onLabelColorChange}
-          size="sm"
-          pickerTitle="Label colour"
-        />
 
         <SidebarRow label="Auto-rotate 3D">
           <SidebarToggle
             label="Auto-rotate 3D"
             checked={view360}
             onChange={setAutoRotate}
-          />
-        </SidebarRow>
-
-        <SidebarRow label="Pattern markings">
-          <SidebarToggle
-            label="Pattern markings"
-            checked={scene.patternMarkings}
-            onChange={(patternMarkings) => onPatch({ patternMarkings })}
           />
         </SidebarRow>
       </section>

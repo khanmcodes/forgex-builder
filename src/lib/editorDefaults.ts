@@ -54,7 +54,7 @@ export function factoryDefaults(): SavedEditorDefaults {
     backdropContrast: 1,
     studioBackdrop: true,
     hangerColor: "#F5F5F5",
-    showHanger: true,
+    showHanger: false,
     labelColor: "#FFFFFF",
     previewScene: DEFAULT_PREVIEW_SCENE,
   };

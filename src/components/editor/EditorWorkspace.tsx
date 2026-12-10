@@ -75,8 +75,6 @@ function EditorWorkspaceInner() {
   const [backdropBrightness, setBackdropBrightness] = useState(1);
   const [backdropContrast, setBackdropContrast] = useState(1);
   const [studioBackdrop, setStudioBackdrop] = useState(true);
-  const [hangerColor, setHangerColor] = useState("#F5F5F5");
-  const [showHanger, setShowHanger] = useState(true);
   const [labelColor, setLabelColor] = useState("#FFFFFF");
   const [selectedModelId, setSelectedModelId] = useState(DEFAULT_MODEL_ID);
   const [previewScene, setPreviewScene] = useState<PreviewSceneState>(
@@ -112,8 +110,6 @@ function EditorWorkspaceInner() {
     setBackdropBrightness(d.backdropBrightness);
     setBackdropContrast(d.backdropContrast);
     setStudioBackdrop(d.studioBackdrop);
-    setHangerColor(d.hangerColor);
-    setShowHanger(d.showHanger);
     setLabelColor(d.labelColor);
     setPreviewScene(normalizePreviewScene(d.previewScene));
     setView360Synced(d.previewScene.autoRotate3d);
@@ -128,8 +124,8 @@ function EditorWorkspaceInner() {
       backdropBrightness,
       backdropContrast,
       studioBackdrop,
-      hangerColor,
-      showHanger,
+      hangerColor: "#F5F5F5",
+      showHanger: false,
       labelColor,
       previewScene,
     });
@@ -141,8 +137,6 @@ function EditorWorkspaceInner() {
     backdropBrightness,
     backdropContrast,
     studioBackdrop,
-    hangerColor,
-    showHanger,
     labelColor,
     previewScene,
   ]);
@@ -165,8 +159,8 @@ function EditorWorkspaceInner() {
       backdropBrightness,
       backdropContrast,
       studioBackdrop,
-      hangerColor,
-      showHanger,
+      hangerColor: "#F5F5F5",
+      showHanger: false,
       labelColor,
       previewScene,
       patternSide,
@@ -181,8 +175,6 @@ function EditorWorkspaceInner() {
     backdropBrightness,
     backdropContrast,
     studioBackdrop,
-    hangerColor,
-    showHanger,
     labelColor,
     previewScene,
     patternSide,
@@ -209,8 +201,6 @@ function EditorWorkspaceInner() {
         setBackdropBrightness(project.backdropBrightness);
         setBackdropContrast(project.backdropContrast);
         setStudioBackdrop(project.studioBackdrop);
-        setHangerColor(project.hangerColor);
-        setShowHanger(project.showHanger);
         setLabelColor(project.labelColor);
         setPreviewScene(normalizePreviewScene(project.previewScene));
         setView360Synced(project.previewScene.autoRotate3d);
@@ -285,10 +275,7 @@ function EditorWorkspaceInner() {
               backdropBrightness={backdropBrightness}
               backdropContrast={backdropContrast}
               studioBackdrop={studioBackdrop}
-              hangerColor={hangerColor}
               labelColor={labelColor}
-              showHanger={showHanger}
-              onShowHangerChange={setShowHanger}
               selectedModelId={selectedModelId}
               onModelChange={setSelectedModelId}
               previewScene={previewScene}
@@ -308,18 +295,8 @@ function EditorWorkspaceInner() {
             onFabricGradientChange={setFabricGradient}
             backdropColor={backdropColor}
             onBackdropColorChange={setBackdropColor}
-            backdropBrightness={backdropBrightness}
-            onBackdropBrightnessChange={setBackdropBrightness}
-            backdropContrast={backdropContrast}
-            onBackdropContrastChange={setBackdropContrast}
             studioBackdrop={studioBackdrop}
             onStudioBackdropChange={setStudioBackdrop}
-            hangerColor={hangerColor}
-            onHangerColorChange={setHangerColor}
-            showHanger={showHanger}
-            onShowHangerChange={setShowHanger}
-            labelColor={labelColor}
-            onLabelColorChange={setLabelColor}
             previewScene={previewScene}
             onPreviewScenePatch={patchPreviewScene}
             view360={view360}

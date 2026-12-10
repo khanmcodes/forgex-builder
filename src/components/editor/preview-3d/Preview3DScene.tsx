@@ -19,9 +19,7 @@ export type Preview3DSceneProps = {
   backdropBrightness: number;
   backdropContrast: number;
   studioBackdrop: boolean;
-  hangerColor: string;
   labelColor: string;
-  showHanger: boolean;
   previewView: GarmentPreviewView;
   view360: boolean;
   resetToken: number;
@@ -40,9 +38,7 @@ export function Preview3DScene({
   backdropBrightness,
   backdropContrast,
   studioBackdrop,
-  hangerColor,
   labelColor,
-  showHanger,
   previewView,
   view360,
   resetToken,
@@ -67,9 +63,7 @@ export function Preview3DScene({
         fabricColor={fabricColor}
         colorMode={colorMode}
         fabricGradient={fabricGradient}
-        hangerColor={hangerColor}
         labelColor={labelColor}
-        showHanger={showHanger}
         previewView={previewView}
         view360={view360}
         resetToken={resetToken}
