@@ -9,6 +9,24 @@ export type BackdropLightMode =
   | "Spotlight"
   | "None";
 
+export const STUDIO_LIGHTING_PRESETS = [
+  "Soft studio",
+  "Daylight studio",
+  "Product",
+  "Overcast",
+  "Warm daylight",
+] as const;
+
+export type StudioLightingPreset = (typeof STUDIO_LIGHTING_PRESETS)[number];
+
+export function normalizeStudioLightingPreset(
+  value: string | undefined | null,
+): StudioLightingPreset {
+  return (STUDIO_LIGHTING_PRESETS as readonly string[]).includes(value ?? "")
+    ? (value as StudioLightingPreset)
+    : "Soft studio";
+}
+
 export type LabelShapeMode =
   | "Small woven"
   | "Large woven"
@@ -17,6 +35,7 @@ export type LabelShapeMode =
 
 export type PreviewSceneState = {
   studioHdri: boolean;
+  hdriPreset: StudioLightingPreset;
   hdriIntensity: number;
   hdriRotation: number;
   backdropShadow: boolean;
@@ -49,10 +68,11 @@ export type PreviewSceneState = {
 
 export const DEFAULT_PREVIEW_SCENE: PreviewSceneState = {
   studioHdri: true,
-  hdriIntensity: 1.15,
-  hdriRotation: 38,
+  hdriPreset: "Soft studio",
+  hdriIntensity: 1,
+  hdriRotation: 0,
   backdropShadow: true,
-  backdropLight: "Leaf shadows",
+  backdropLight: "Soft gradient",
   invertBackdropLight: false,
   neckLabel: false,
   autoRotate3d: false,
@@ -86,6 +106,10 @@ export function normalizePreviewScene(
   return {
     ...DEFAULT_PREVIEW_SCENE,
     ...(partial ?? {}),
+    hdriPreset: normalizeStudioLightingPreset(partial?.hdriPreset),
+    // Backdrop light / invert are no longer user-editable.
+    backdropLight: DEFAULT_PREVIEW_SCENE.backdropLight,
+    invertBackdropLight: false,
     stitchType: partial?.stitchType ?? DEFAULT_PREVIEW_SCENE.stitchType,
     threadColor: partial?.threadColor ?? DEFAULT_PREVIEW_SCENE.threadColor,
     threadFinish: partial?.threadFinish ?? DEFAULT_PREVIEW_SCENE.threadFinish,

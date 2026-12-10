@@ -968,7 +968,7 @@ function PlacementHint({ activeTool }: { activeTool: PatternTool }) {
         : "Click and drag on a piece to draw the selected shape";
   return (
     <div
-      className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-lg border border-bb-accent/40 bg-bb-surface/95 px-3 py-1.5 text-[12px] text-bb-text shadow-md"
+      className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-lg border border-bb-accent/40 bg-white px-3 py-1.5 text-[12px] text-bb-text shadow-md dark:bg-bb-surface/95"
       aria-live="polite"
     >
       {message}

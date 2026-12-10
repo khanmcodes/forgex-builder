@@ -38,7 +38,7 @@ export function PatternToolbar() {
 
   return (
     <>
-      <div className="absolute left-9 top-9 z-20 flex flex-col gap-1 rounded-xl border border-bb-border bg-bb-surface/95 p-1 shadow-lg backdrop-blur-sm">
+      <div className="absolute left-9 top-9 z-20 flex flex-col gap-1 rounded-xl border border-bb-border bg-white p-1 shadow-lg dark:bg-bb-surface/95 dark:backdrop-blur-sm">
         {tools.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
@@ -53,7 +53,7 @@ export function PatternToolbar() {
               "flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
               activeTool === id
                 ? "bg-bb-accent text-white"
-                : "text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text",
+                : "text-bb-muted hover:bg-black/5 hover:text-bb-text dark:hover:bg-bb-surface-raised",
             )}
           >
             <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -71,7 +71,7 @@ export function PatternToolbar() {
                   "flex h-9 w-10 items-center justify-center rounded-lg",
                   shapeKind === id
                     ? "bg-bb-accent text-white"
-                    : "text-bb-muted hover:bg-bb-surface-raised",
+                    : "text-bb-muted hover:bg-black/5 dark:hover:bg-bb-surface-raised",
                 )}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.75} />
@@ -80,7 +80,7 @@ export function PatternToolbar() {
           </div>
         )}
       </div>
-      <div className="absolute bottom-4 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-surface/95 p-1 shadow-lg backdrop-blur-sm">
+      <div className="absolute bottom-4 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-bb-border bg-white p-1 shadow-lg dark:bg-bb-surface/95 dark:backdrop-blur-sm">
         {units.map((u) => (
           <button
             key={u}

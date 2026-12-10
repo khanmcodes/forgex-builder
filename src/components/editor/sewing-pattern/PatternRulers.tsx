@@ -25,8 +25,8 @@ export function PatternRulers() {
 
   return (
     <>
-      <div className="bb-pattern-ruler pointer-events-none absolute left-0 right-0 top-0 z-10 flex h-6 border-b border-white/[0.06] pl-7">
-        <div className="bb-pattern-ruler absolute left-0 top-0 flex h-6 w-7 items-center justify-center border-r border-white/[0.06] text-[9px] font-medium uppercase text-bb-muted-dim">
+      <div className="bb-pattern-ruler pointer-events-none absolute left-0 right-0 top-0 z-10 flex h-6 border-b border-bb-border pl-7">
+        <div className="bb-pattern-ruler absolute left-0 top-0 flex h-6 w-7 items-center justify-center border-r border-bb-border text-[9px] font-medium uppercase text-bb-muted-dim">
           {unit}
         </div>
         <div className="relative h-full flex-1 overflow-hidden">
@@ -49,7 +49,7 @@ export function PatternRulers() {
             ))}
         </div>
       </div>
-      <div className="bb-pattern-ruler pointer-events-none absolute bottom-0 left-0 top-6 z-10 w-7 overflow-hidden border-r border-white/[0.06]">
+      <div className="bb-pattern-ruler pointer-events-none absolute bottom-0 left-0 top-6 z-10 w-7 overflow-hidden border-r border-bb-border">
         <div className="relative h-full w-full overflow-hidden">
           {CM_MAJORS_V.map((cm) => {
             const label =
@@ -100,8 +100,8 @@ function RulerTickH({
       <div
         className={
           major
-            ? "h-2 w-px bg-white/28"
-            : "h-1 w-px bg-white/14"
+            ? "h-2 w-px bg-bb-muted/45 dark:bg-white/28"
+            : "h-1 w-px bg-bb-muted/25 dark:bg-white/14"
         }
       />
     </div>
@@ -128,8 +128,8 @@ function RulerTickV({
       <div
         className={
           major
-            ? "h-px w-2.5 bg-white/28"
-            : "h-px w-1 bg-white/14"
+            ? "h-px w-2.5 bg-bb-muted/45 dark:bg-white/28"
+            : "h-px w-1 bg-bb-muted/25 dark:bg-white/14"
         }
       />
     </div>

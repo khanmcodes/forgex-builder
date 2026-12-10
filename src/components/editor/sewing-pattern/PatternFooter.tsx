@@ -16,10 +16,10 @@ export function PatternFooter() {
   } = usePatternViewport();
 
   return (
-    <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0 rounded-xl border border-bb-border bg-bb-surface/95 px-1 py-1 shadow-lg backdrop-blur-sm">
+    <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0 rounded-xl border border-bb-border bg-white px-1 py-1 shadow-lg dark:bg-bb-surface/95 dark:backdrop-blur-sm">
       <button
         type="button"
-        className="rounded-lg p-1.5 text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
+        className="rounded-lg p-1.5 text-bb-muted hover:bg-black/5 hover:text-bb-text dark:hover:bg-bb-surface-raised"
         onClick={() => setZoomAnchored((z) => z - 10)}
         aria-label="Zoom out"
       >
@@ -30,7 +30,7 @@ export function PatternFooter() {
       </span>
       <button
         type="button"
-        className="rounded-lg p-1.5 text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
+        className="rounded-lg p-1.5 text-bb-muted hover:bg-black/5 hover:text-bb-text dark:hover:bg-bb-surface-raised"
         onClick={() => setZoomAnchored((z) => z + 10)}
         aria-label="Zoom in"
       >
@@ -39,7 +39,7 @@ export function PatternFooter() {
       <div className="mx-1 h-5 w-px bg-bb-border" />
       <button
         type="button"
-        className="rounded-lg px-3 py-1 text-[12px] font-medium text-bb-text hover:bg-bb-surface-raised"
+        className="rounded-lg px-3 py-1 text-[12px] font-medium text-bb-text hover:bg-black/5 dark:hover:bg-bb-surface-raised"
         onClick={fitToView}
       >
         Fit
@@ -52,7 +52,7 @@ export function PatternFooter() {
         className={cn(
           "rounded-lg p-1.5",
           showAnnotations
-            ? "bg-bb-surface-raised text-bb-text"
+            ? "bg-black/5 text-bb-text dark:bg-bb-surface-raised"
             : "text-bb-muted hover:text-bb-text",
         )}
         aria-label="Toggle piece markings and dimensions"

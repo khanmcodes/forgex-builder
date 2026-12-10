@@ -98,12 +98,14 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
         onCreated={({ gl, scene }) => {
           gl.setClearColor(0x000000, 0);
           scene.background = null;
-          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          // Neutral keeps fabric colours true; ACES shifts hue and crushes darks.
+          gl.toneMapping = THREE.NeutralToneMapping;
           gl.toneMappingExposure = 1.05;
         }}
       >
         <StudioLighting
           studioHdri={props.previewScene.studioHdri}
+          hdriPreset={props.previewScene.hdriPreset}
           hdriIntensity={props.previewScene.hdriIntensity}
           hdriRotation={props.previewScene.hdriRotation}
           keyLightSide={props.previewScene.keyLightSide}
@@ -178,11 +180,12 @@ function GarmentScene({
       {studioBackdrop && previewScene.backdropShadow && (
         <ContactShadows
           position={[0, -PREVIEW_TARGET_HEIGHT / 2 - 0.06, 0]}
-          opacity={0.45}
-          scale={6}
-          blur={2.8}
-          far={4}
-          color="#000000"
+          opacity={0.32}
+          scale={5}
+          blur={3.2}
+          far={2.6}
+          resolution={1024}
+          color="#0b0b0d"
         />
       )}
       <OrbitControls

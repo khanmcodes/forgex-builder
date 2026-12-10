@@ -1,12 +1,17 @@
 "use client";
 import {
   SidebarRow,
+  SidebarSelect,
   SidebarSlider,
   SidebarToggle,
 } from "../ui/SidebarControls";
 import { ColorSwatches } from "../ui/ColorSwatches";
 import { DefaultSettingsSection } from "../DefaultSettingsSection";
-import type { PreviewSceneState } from "@/lib/previewSceneSettings";
+import {
+  STUDIO_LIGHTING_PRESETS,
+  type PreviewSceneState,
+  type StudioLightingPreset,
+} from "@/lib/previewSceneSettings";
 
 const backdropSwatches = [
   "#f8f8f6",
@@ -74,6 +79,15 @@ export function SceneTabContent({
 
         {scene.studioHdri && (
           <>
+            <SidebarRow label="Lighting">
+              <SidebarSelect
+                value={scene.hdriPreset}
+                onChange={(v) =>
+                  onPatch({ hdriPreset: v as StudioLightingPreset })
+                }
+                options={[...STUDIO_LIGHTING_PRESETS]}
+              />
+            </SidebarRow>
             <SidebarSlider
               label="HDRI intensity"
               value={scene.hdriIntensity}
