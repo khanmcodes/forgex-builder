@@ -15,10 +15,9 @@ import {
   rotateHandleCenter,
 } from "@/lib/patternLayerGeometry";
 import {
-  fitTextInBoxMm,
-  SVG_ALPHABETIC_FROM_CENTER,
-  TEXT_MIN_LINE_HEIGHT,
-} from "@/lib/textLayerMeasure";
+  getTextLayerSvgLayout,
+  svgLetterSpacingValue,
+} from "@/lib/textLayerSvgShared";
 
 /**
  * Native SVG text in pattern-mm user units — stays locked to the layer box
@@ -34,33 +33,16 @@ function TextLayerSvg({
   widthMm: number;
   heightMm: number;
 }) {
-  const display = layer.uppercase ? layer.text.toUpperCase() : layer.text;
-  const lines = display.length ? display.split(/\n/) : [" "];
-  const lh = Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2);
-  const { fontMm, blockWidthMm } = fitTextInBoxMm(layer, widthMm, heightMm);
-  const lineHeight = fontMm * lh;
-  const blockH = lineHeight * lines.length;
-  // Centre the block, then place each alphabetic baseline below the line
-  // centre so the em-box (not the baseline) sits in the middle of the slot.
-  const firstBaselineY =
-    heightMm / 2 -
-    blockH / 2 +
-    lineHeight / 2 +
-    fontMm * SVG_ALPHABETIC_FROM_CENTER;
-  const anchor =
-    layer.align === "left"
-      ? "start"
-      : layer.align === "right"
-        ? "end"
-        : "middle";
-  // Alignment applies within the text block; the block itself stays centred.
-  const x =
-    layer.align === "left"
-      ? (widthMm - blockWidthMm) / 2
-      : layer.align === "right"
-        ? (widthMm + blockWidthMm) / 2
-        : widthMm / 2;
   const clipId = `print-text-clip-${layer.id}`;
+  const {
+    lines,
+    fontMm,
+    lineHeight,
+    firstBaselineY,
+    anchor,
+    x,
+  } = getTextLayerSvgLayout(layer, widthMm, heightMm, clipId);
+  const letterSpacing = svgLetterSpacingValue(layer);
 
   return (
     <g>
@@ -78,6 +60,7 @@ function TextLayerSvg({
         }
       >
         <text
+          xmlSpace="preserve"
           fontFamily={layer.fontFamily}
           fontSize={fontMm}
           fontWeight={layer.fontWeight}
@@ -87,9 +70,7 @@ function TextLayerSvg({
           // Explicit alphabetic — Safari ignores "middle" and would otherwise
           // treat our centred y as the baseline, pushing glyphs out of the box.
           dominantBaseline="alphabetic"
-          letterSpacing={
-            layer.letterSpacing ? layer.letterSpacing : undefined
-          }
+          letterSpacing={letterSpacing}
         >
           {lines.map((line, i) => (
             <tspan

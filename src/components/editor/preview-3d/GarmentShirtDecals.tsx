@@ -274,7 +274,7 @@ export function findShirtMesh(root: THREE.Object3D): THREE.Mesh | null {
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     const n = obj.name.toLowerCase();
-    if (n === "shirt") shirt = obj;
+    if (n === "shirt" || n === "front") shirt = obj;
     else if (!fallback && n !== "interior") fallback = obj;
   });
   return shirt ?? fallback;

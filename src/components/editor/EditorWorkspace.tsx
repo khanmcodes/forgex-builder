@@ -22,8 +22,16 @@ import {
   saveDefaults,
   type SavedEditorDefaults,
 } from "@/lib/editorDefaults";
-import { downloadTextFile, serializeProject } from "@/lib/projectFile";
+import { runDesignExport } from "@/lib/export/runDesignExport";
+import { getModelById } from "./modelCatalog";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { normalizeHex } from "@/lib/color";
+import {
+  createUniformPieceColors,
+  normalizePieceColors,
+  pieceColorsAreUniform,
+  type PieceColors,
+} from "@/lib/pieceColors";
 
 export type ViewMode = "sewing" | "split" | "3d";
 
@@ -55,8 +63,24 @@ function EditorWorkspaceInner() {
   const [previewView, setPreviewView] = useState<"front" | "back" | "side">(
     "front",
   );
-  const [fabricColor, setFabricColor] = useState("#8B3A3B");
+  const [fabricColor, setFabricColorRaw] = useState("#8B3A3B");
+  const [pieceColors, setPieceColorsRaw] = useState<PieceColors>(() =>
+    createUniformPieceColors("#8B3A3B"),
+  );
   const [colorMode, setColorMode] = useState<"solid" | "gradient">("solid");
+
+  const setFabricColor = useCallback((hex: string) => {
+    const normalized = normalizeHex(hex);
+    setFabricColorRaw(normalized);
+    setPieceColorsRaw(createUniformPieceColors(normalized));
+  }, []);
+
+  const setPieceColors = useCallback((colors: PieceColors) => {
+    setPieceColorsRaw(colors);
+    if (pieceColorsAreUniform(colors)) {
+      setFabricColorRaw(colors.front);
+    }
+  }, []);
   const [fabricGradient, setFabricGradient] = useState<FabricGradient>(() =>
     createDefaultFabricGradient("#8B3A3B"),
   );
@@ -125,7 +149,8 @@ function EditorWorkspaceInner() {
   );
 
   const applyDefaults = useCallback((d: SavedEditorDefaults) => {
-    setFabricColor(d.fabricColor);
+    setFabricColorRaw(d.fabricColor);
+    setPieceColorsRaw(normalizePieceColors(d.pieceColors, d.fabricColor));
     setColorMode(d.colorMode);
     setFabricGradient(d.fabricGradient);
     setBackdropColor(d.backdropColor);
@@ -140,6 +165,7 @@ function EditorWorkspaceInner() {
   const onSaveDefaults = useCallback(() => {
     saveDefaults({
       fabricColor,
+      pieceColors,
       colorMode,
       fabricGradient,
       backdropColor,
@@ -153,6 +179,7 @@ function EditorWorkspaceInner() {
     });
   }, [
     fabricColor,
+    pieceColors,
     colorMode,
     fabricGradient,
     backdropColor,
@@ -172,43 +199,40 @@ function EditorWorkspaceInner() {
     applyDefaults(factoryDefaults());
   }, [applyDefaults]);
 
-  const onSaveProject = useCallback(() => {
-    const json = serializeProject({
+  const onExport = useCallback(
+    async (exportId: string) => {
+      const model = getModelById(selectedModelId);
+      try {
+        await runDesignExport(
+          exportId,
+          {
+            modelName: model?.name ?? "Garment",
+            layers,
+            patternSide,
+            fabricColor,
+            pieceColors,
+            colorMode,
+            fabricGradient,
+          },
+          { setView360: setView360Synced },
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Export failed.";
+        window.alert(message);
+      }
+    },
+    [
+      selectedModelId,
+      layers,
+      patternSide,
       fabricColor,
+      pieceColors,
       colorMode,
       fabricGradient,
-      backdropColor,
-      backdropBrightness,
-      backdropContrast,
-      studioBackdrop,
-      hangerColor: "#F5F5F5",
-      showHanger: false,
-      labelColor,
-      previewScene,
-      patternSide,
-      layers,
-    });
-    downloadTextFile("forgex-project.json", json);
-  }, [
-    fabricColor,
-    colorMode,
-    fabricGradient,
-    backdropColor,
-    backdropBrightness,
-    backdropContrast,
-    studioBackdrop,
-    labelColor,
-    previewScene,
-    patternSide,
-    layers,
-  ]);
-
-  const onExportPattern = useCallback(() => {
-    downloadTextFile(
-      "forgex-pattern-export.json",
-      JSON.stringify({ layers, fabricColor, colorMode }, null, 2),
-    );
-  }, [layers, fabricColor, colorMode]);
+      setView360Synced,
+    ],
+  );
 
   const showSewing = viewMode === "sewing" || viewMode === "split";
   const show3d = viewMode === "3d" || viewMode === "split";
@@ -223,8 +247,8 @@ function EditorWorkspaceInner() {
         canRedo={canRedo}
         onUndo={undo}
         onRedo={redo}
-        onSave={onSaveProject}
-        onQuickExport={onExportPattern}
+        saveDisabled
+        onExport={onExport}
       />
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
         <div className="flex h-full min-h-0 min-w-[1260px]">
@@ -236,6 +260,7 @@ function EditorWorkspaceInner() {
                   : "min-w-0 w-[44%] max-w-[54%] shrink-0 border-r border-bb-border"
               }
               fabricColor={fabricColor}
+              pieceColors={pieceColors}
               colorMode={colorMode}
               fabricGradient={fabricGradient}
               patternMarkings={previewScene.patternMarkings}
@@ -252,6 +277,7 @@ function EditorWorkspaceInner() {
               previewView={previewView}
               onPreviewViewChange={setPreviewView}
               fabricColor={fabricColor}
+              pieceColors={pieceColors}
               colorMode={colorMode}
               fabricGradient={fabricGradient}
               backdropColor={
@@ -278,6 +304,8 @@ function EditorWorkspaceInner() {
             onTabChange={setDesignTab}
             fabricColor={fabricColor}
             onFabricColorChange={setFabricColor}
+            pieceColors={pieceColors}
+            onPieceColorsChange={setPieceColors}
             colorMode={colorMode}
             onColorModeChange={handleColorModeChange}
             fabricGradient={fabricGradient}

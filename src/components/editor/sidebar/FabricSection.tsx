@@ -5,6 +5,13 @@ import { Pipette } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { hexEquals, normalizeHex, pickScreenColor } from "@/lib/color";
 import { SidebarRow, SidebarSegmented } from "./ui/SidebarControls";
+import {
+  PIECE_COLOR_TARGETS,
+  colorForPieceTarget,
+  setPieceColorTarget as applyColorToPieceTarget,
+  type PieceColorTarget,
+  type PieceColors,
+} from "@/lib/pieceColors";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { FabricGradientEditor } from "./FabricGradientEditor";
 import {
@@ -30,6 +37,8 @@ const swatches = [
 type FabricSectionProps = {
   fabricColor: string;
   onFabricColorChange: (color: string) => void;
+  pieceColors: PieceColors;
+  onPieceColorsChange: (colors: PieceColors) => void;
   colorMode: "solid" | "gradient";
   onColorModeChange: (mode: "solid" | "gradient") => void;
   fabricGradient: FabricGradient;
@@ -39,12 +48,16 @@ type FabricSectionProps = {
 export function FabricSection({
   fabricColor,
   onFabricColorChange,
+  pieceColors,
+  onPieceColorsChange,
   colorMode,
   onColorModeChange,
   fabricGradient,
   onFabricGradientChange,
 }: FabricSectionProps) {
   const [selectedGradientStopId, setSelectedGradientStopId] = useState("");
+  const [pieceColorTarget, setPieceColorTargetSelection] =
+    useState<PieceColorTarget>("all");
 
   useEffect(() => {
     if (colorMode !== "gradient") return;
@@ -54,20 +67,35 @@ export function FabricSection({
   }, [colorMode, fabricGradient]);
 
   const activeColor = useMemo(() => {
-    if (colorMode === "solid") return normalizeHex(fabricColor);
+    if (colorMode === "solid") {
+      return normalizeHex(colorForPieceTarget(pieceColors, pieceColorTarget));
+    }
     const stop = fabricGradient.stops.find(
       (entry) => entry.id === selectedGradientStopId,
     );
     return normalizeHex(
       stop?.color ?? sortGradientStops(fabricGradient.stops)[0]?.color ?? fabricColor,
     );
-  }, [colorMode, fabricColor, fabricGradient, selectedGradientStopId]);
+  }, [
+    colorMode,
+    fabricColor,
+    fabricGradient,
+    pieceColorTarget,
+    pieceColors,
+    selectedGradientStopId,
+  ]);
 
   const applyActiveColor = useCallback(
     (hex: string) => {
       const normalized = normalizeHex(hex);
       if (colorMode === "solid") {
-        onFabricColorChange(normalized);
+        if (pieceColorTarget === "all") {
+          onFabricColorChange(normalized);
+        } else {
+          onPieceColorsChange(
+            applyColorToPieceTarget(pieceColors, pieceColorTarget, normalized),
+          );
+        }
         return;
       }
       const stopId = resolveGradientStopId(
@@ -84,6 +112,9 @@ export function FabricSection({
       fabricGradient,
       onFabricColorChange,
       onFabricGradientChange,
+      onPieceColorsChange,
+      pieceColorTarget,
+      pieceColors,
       selectedGradientStopId,
     ],
   );
@@ -142,6 +173,26 @@ export function FabricSection({
           ]}
         />
       </SidebarRow>
+
+      {colorMode === "solid" && (
+        <SidebarRow label="Apply to" className="py-1">
+          <div className="relative w-full max-w-[172px]">
+            <select
+              value={pieceColorTarget}
+              onChange={(e) =>
+                setPieceColorTargetSelection(e.target.value as PieceColorTarget)
+              }
+              className="w-full cursor-pointer appearance-none rounded-lg border border-bb-border bg-bb-surface py-2 pl-3 pr-9 text-[13px] text-bb-text outline-none hover:bg-bb-surface-raised focus:border-ring focus:ring-2 focus:ring-ring/30"
+            >
+              {PIECE_COLOR_TARGETS.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </SidebarRow>
+      )}
 
       {colorMode === "gradient" && (
         <FabricGradientEditor

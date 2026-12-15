@@ -7,10 +7,12 @@ import { PatternCanvas } from "./PatternCanvas";
 import { PatternFooter } from "./PatternFooter";
 import { PatternViewportProvider } from "./PatternViewportContext";
 import type { FabricGradient } from "@/lib/fabricGradient";
+import type { PieceColors } from "@/lib/pieceColors";
 
 type SewingPatternPanelProps = {
   className?: string;
   fabricColor: string;
+  pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
   patternMarkings: boolean;
@@ -35,6 +37,7 @@ export function SewingPatternPanel({
 function SewingPatternPanelInner({
   className,
   fabricColor,
+  pieceColors,
   colorMode,
   fabricGradient,
 }: Omit<
@@ -57,6 +60,7 @@ function SewingPatternPanelInner({
         <PatternToolbar />
         <PatternCanvas
           fabricColor={fabricColor}
+          pieceColors={pieceColors}
           colorMode={colorMode}
           fabricGradient={fabricGradient}
         />

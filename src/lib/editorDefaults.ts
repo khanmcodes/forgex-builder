@@ -6,11 +6,13 @@ import {
   createDefaultFabricGradient,
   type FabricGradient,
 } from "@/lib/fabricGradient";
+import type { PieceColors } from "@/lib/pieceColors";
 
 const STORAGE_KEY = "forgex-default-settings";
 
 export type SavedEditorDefaults = {
   fabricColor: string;
+  pieceColors?: PieceColors;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
   backdropColor: string;

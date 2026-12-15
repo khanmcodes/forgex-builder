@@ -3,6 +3,7 @@
 import { cn } from "@/lib/cn";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
+import type { PieceColors } from "@/lib/pieceColors";
 import { TransformSection } from "./TransformSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
@@ -15,6 +16,8 @@ type DesignSidebarProps = {
   onTabChange: (tab: "design" | "scene") => void;
   fabricColor: string;
   onFabricColorChange: (color: string) => void;
+  pieceColors: PieceColors;
+  onPieceColorsChange: (colors: PieceColors) => void;
   colorMode: "solid" | "gradient";
   onColorModeChange: (mode: "solid" | "gradient") => void;
   fabricGradient: FabricGradient;
@@ -38,6 +41,8 @@ export function DesignSidebar({
   onTabChange,
   fabricColor,
   onFabricColorChange,
+  pieceColors,
+  onPieceColorsChange,
   colorMode,
   onColorModeChange,
   fabricGradient,
@@ -90,6 +95,8 @@ export function DesignSidebar({
             <FabricSection
               fabricColor={fabricColor}
               onFabricColorChange={onFabricColorChange}
+              pieceColors={pieceColors}
+              onPieceColorsChange={onPieceColorsChange}
               colorMode={colorMode}
               onColorModeChange={onColorModeChange}
               fabricGradient={fabricGradient}

@@ -4,6 +4,7 @@ import { useState, type ElementType } from "react";
 import {
   Camera,
   ChevronDown,
+  FileCode2,
   FileText,
   Printer,
   Shirt,
@@ -30,6 +31,13 @@ const exportOptions: ExportOption[] = [
     description:
       "Photo-quality pictures for your website and catalogue",
     icon: Camera,
+  },
+  {
+    id: "pattern-svg",
+    title: "Sewing pattern (SVG)",
+    description:
+      "One vector file with every piece, fabric colours, and prints — for Illustrator, Inkscape, or laser cutting",
+    icon: FileCode2,
   },
   {
     id: "print-zip",

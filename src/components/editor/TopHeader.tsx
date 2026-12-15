@@ -16,8 +16,9 @@ type TopHeaderProps = {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  onSave: () => void;
-  onQuickExport: () => void;
+  onSave?: () => void;
+  saveDisabled?: boolean;
+  onExport: (exportId: string) => void;
 };
 
 const viewModes: { id: ViewMode; label: string }[] = [
@@ -35,7 +36,8 @@ export function TopHeader({
   onUndo,
   onRedo,
   onSave,
-  onQuickExport,
+  saveDisabled = false,
+  onExport,
 }: TopHeaderProps) {
   const model = getModelById(selectedModelId);
   const { theme, toggleTheme } = useTheme();
@@ -104,11 +106,15 @@ export function TopHeader({
           <Redo2 className="h-5 w-5" />
         </IconButton>
         <div className="mx-0.5 hidden h-6 w-px bg-bb-border sm:block" />
-        <IconButton label="Save" onClick={onSave}>
+        <IconButton
+          label={saveDisabled ? "Save (coming soon)" : "Save"}
+          disabled={saveDisabled}
+          onClick={saveDisabled ? undefined : onSave}
+        >
           <Save className="h-5 w-5" />
         </IconButton>
         <div className="mx-0.5 hidden h-6 w-px bg-bb-border md:block" />
-        <ExportMenu onExportId={onQuickExport} />
+        <ExportMenu onExportId={onExport} />
         <button
           type="button"
           className="rounded-md border border-bb-border bg-bb-surface-raised px-3.5 py-2 text-[13px] font-medium text-bb-text hover:bg-bb-surface"

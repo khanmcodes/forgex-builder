@@ -23,6 +23,16 @@ import { cn } from "@/lib/cn";
 import { adjustFabricColor, hexForThreeColor } from "@/lib/fabricColor";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import {
+  pieceColorsAreUniform,
+  type PieceColors,
+} from "@/lib/pieceColors";
+import {
+  auditGarmentMeshes,
+  detachMeshMaterials,
+  garmentHasDedicatedPieceMeshes,
+} from "@/lib/garmentMeshRegistry";
+import { resolveMeshFabricTint } from "@/lib/garmentPieceMaterials";
+import {
   clearMeshVertexColors,
   computeFabricHeightBounds,
   paintMeshWorldYGradient,
@@ -56,6 +66,7 @@ import {
   findShirtMesh,
   GarmentShirtDecals,
 } from "./GarmentShirtDecals";
+import { registerPreviewExport } from "@/lib/previewExportBridge";
 
 type OrbitControlsHandle = ComponentRef<typeof OrbitControls>;
 
@@ -63,6 +74,7 @@ export type GarmentGLBViewerProps = {
   className?: string;
   glbUrl: string;
   fabricColor: string;
+  pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
   labelColor: string;
@@ -114,6 +126,7 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
           foldShadows={props.previewScene.foldShadows}
         />
         <Suspense fallback={null}>
+          <PreviewExportRegistrar />
           <GarmentScene {...props} />
         </Suspense>
       </Canvas>
@@ -124,6 +137,7 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
 function GarmentScene({
   glbUrl,
   fabricColor,
+  pieceColors,
   colorMode,
   fabricGradient,
   labelColor,
@@ -154,6 +168,7 @@ function GarmentScene({
         <GarmentModel
           url={glbUrl}
           fabricColor={fabricColor}
+          pieceColors={pieceColors}
           colorMode={colorMode}
           fabricGradient={fabricGradient}
           labelColor={labelColor}
@@ -212,6 +227,7 @@ function GarmentScene({
 function GarmentModel({
   url,
   fabricColor,
+  pieceColors,
   colorMode,
   fabricGradient,
   labelColor,
@@ -222,6 +238,7 @@ function GarmentModel({
 }: {
   url: string;
   fabricColor: string;
+  pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
   labelColor: string;
@@ -241,8 +258,20 @@ function GarmentModel({
   const root = useMemo(() => {
     const clone = scene.clone(true);
     centerAndScaleGarment(clone, PREVIEW_TARGET_HEIGHT);
+    detachMeshMaterials(clone);
     return clone;
   }, [scene]);
+
+  const garmentMeshAudit = useMemo(() => auditGarmentMeshes(root), [root]);
+  const dedicatedPieceMeshes = garmentHasDedicatedPieceMeshes(garmentMeshAudit);
+
+  useEffect(() => {
+    if (garmentMeshAudit.structuralIssues.length === 0) return;
+    console.info(
+      "[Forgex] Garment GLB structure:\n",
+      garmentMeshAudit.structuralIssues.join("\n"),
+    );
+  }, [garmentMeshAudit]);
 
   const shirtMesh = useMemo(() => findShirtMesh(root), [root]);
 
@@ -251,12 +280,20 @@ function GarmentModel({
     return () => onShirtMesh?.(null);
   }, [shirtMesh, onShirtMesh]);
 
+  const perPieceSolid =
+    colorMode === "solid" &&
+    !pieceColorsAreUniform(pieceColors) &&
+    dedicatedPieceMeshes;
+
+  const neutralFabricBaseForCompose =
+    dedicatedPieceMeshes && colorMode === "solid";
+
   // Composite fabric + wash + stitch into UV canvas (prints use Decals).
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       const source = await composeGarmentTexture({
-        fabricColor,
+        fabricColor: neutralFabricBaseForCompose ? "#ffffff" : fabricColor,
         colorMode,
         fabricGradient,
         fabricBrightness: previewScene.fabricBrightness,
@@ -301,6 +338,7 @@ function GarmentModel({
     };
   }, [
     fabricColor,
+    neutralFabricBaseForCompose,
     colorMode,
     fabricGradient,
     previewScene.fabricBrightness,
@@ -340,7 +378,7 @@ function GarmentModel({
       previewScene.fabricBrightness * washEffect.brightnessMul;
     const fabricContrast = previewScene.fabricContrast * washEffect.contrastMul;
     const baseFabric = adjustFabricColor(
-      fabricColor,
+      neutralFabricBaseForCompose ? "#ffffff" : fabricColor,
       fabricBrightness,
       fabricContrast,
     );
@@ -447,6 +485,7 @@ function GarmentModel({
 
       object.visible = true;
       ensureMeshPhysicalMaterial(object);
+
       if (useGradient && gradientBounds) {
         paintMeshWorldYGradient(
           object,
@@ -467,7 +506,30 @@ function GarmentModel({
             ? fabricTexture
             : null;
 
-      applyMeshMaterial(object, useMap ? new THREE.Color(0xffffff) : fabricMain, {
+      const meshFabricTint =
+        colorMode === "solid" &&
+        (dedicatedPieceMeshes || role === "fabric")
+          ? resolveMeshFabricTint(
+              object,
+              pieceColors,
+              fabricColor,
+              fabricBrightness,
+              fabricContrast,
+              dedicatedPieceMeshes,
+            )
+          : fabricMain;
+
+      // Combined `shirt` mesh: colour baked in UV map. Split piece meshes: tint material only.
+      const tintWhite =
+        !!mapForMesh &&
+        colorMode === "solid" &&
+        !dedicatedPieceMeshes &&
+        role === "fabric";
+
+      applyMeshMaterial(
+        object,
+        tintWhite ? new THREE.Color(0xffffff) : meshFabricTint,
+        {
         roughness,
         metalness,
         bumpScale,
@@ -480,11 +542,16 @@ function GarmentModel({
         sheenRoughness: washEffect.sheenRoughness,
         sheenColor,
         normalScale: washEffect.normalScale * (0.4 + previewScene.texture * 0.8),
-      });
+      },
+      );
     });
   }, [
     root,
     fabricColor,
+    pieceColors,
+    dedicatedPieceMeshes,
+    neutralFabricBaseForCompose,
+    perPieceSolid,
     colorMode,
     fabricGradient,
     labelColor,
@@ -574,7 +641,8 @@ function applyMeshMaterial(
       if (opts.roughnessMap !== undefined) {
         material.roughnessMap = opts.roughnessMap;
       }
-      material.vertexColors = !!opts.vertexColors && !opts.map;
+      // Per-piece fabric tints need vertex colours even when a wash/stitch UV map is set.
+      material.vertexColors = !!opts.vertexColors;
       if (opts.map || opts.vertexColors) {
         material.color.set(0xffffff);
       } else {
@@ -598,6 +666,53 @@ function applyMeshMaterial(
       material.needsUpdate = true;
     }
   }
+}
+
+/** Registers canvas capture for catalogue PNG and turntable WebM exports. */
+function PreviewExportRegistrar() {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    registerPreviewExport({
+      capturePng: async () => {
+        gl.render(scene, camera);
+        return await new Promise<Blob | null>((resolve) => {
+          gl.domElement.toBlob((blob) => resolve(blob), "image/png", 1);
+        });
+      },
+      captureTurntableVideo: async (setView360) => {
+        setView360(true);
+        await new Promise((r) => window.setTimeout(r, 200));
+        const canvas = gl.domElement;
+        if (!canvas.captureStream) {
+          setView360(false);
+          return null;
+        }
+        const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+          ? "video/webm;codecs=vp9"
+          : "video/webm";
+        const stream = canvas.captureStream(30);
+        const recorder = new MediaRecorder(stream, { mimeType: mime });
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (event) => {
+          if (event.data.size > 0) chunks.push(event.data);
+        };
+        const finished = new Promise<Blob>((resolve) => {
+          recorder.onstop = () =>
+            resolve(new Blob(chunks, { type: mime.split(";")[0] }));
+        });
+        recorder.start(100);
+        await new Promise((r) => window.setTimeout(r, 6500));
+        recorder.stop();
+        stream.getTracks().forEach((track) => track.stop());
+        setView360(false);
+        return finished;
+      },
+    });
+    return () => registerPreviewExport(null);
+  }, [gl, scene, camera]);
+
+  return null;
 }
 
 function FramingDirector({

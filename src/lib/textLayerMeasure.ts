@@ -66,6 +66,7 @@ export function measureTextLayerBoxMm(opts: {
       `font-weight:${opts.fontWeight}`,
       `font-style:${opts.italic ? "italic" : "normal"}`,
       `line-height:${lh}`,
+      // Match SVG export: spacing is in pattern mm (same numeric units as font-size here).
       opts.letterSpacing
         ? `letter-spacing:${opts.letterSpacing}px`
         : "letter-spacing:normal",

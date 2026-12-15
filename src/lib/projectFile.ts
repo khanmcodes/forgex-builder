@@ -1,11 +1,13 @@
 import type { PrintLayer } from "@/lib/designDocument";
 import type { FabricGradient } from "@/lib/fabricGradient";
+import type { PieceColors } from "@/lib/pieceColors";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 
 export type ForgexProjectFile = {
   version: 1;
   savedAt: string;
   fabricColor: string;
+  pieceColors?: PieceColors;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
   backdropColor: string;

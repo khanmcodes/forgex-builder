@@ -54,8 +54,11 @@ import {
   textLayerFromEditedContent,
 } from "./TextLayerInlineEditor";
 
+import type { PieceColors } from "@/lib/pieceColors";
+
 type PatternCanvasProps = {
   fabricColor: string;
+  pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
   fabricGradient: FabricGradient;
 };
@@ -65,6 +68,7 @@ const CENTER_LINE = "var(--bb-piece-guide)";
 
 export function PatternCanvas({
   fabricColor,
+  pieceColors,
   colorMode,
   fabricGradient,
 }: PatternCanvasProps) {
@@ -983,7 +987,7 @@ export function PatternCanvas({
               fabricFill={
                 colorMode === "gradient"
                   ? "url(#fabric-gradient-fill)"
-                  : fabricColor
+                  : (pieceColors[piece.id as PatternPieceId] ?? fabricColor)
               }
               unit={unit}
               showAnnotations={showAnnotations}
