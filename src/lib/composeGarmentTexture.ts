@@ -8,6 +8,10 @@ import { drawWashMap, getFabricWashEffect } from "@/lib/fabricWash";
 import { drawStitchOverlay } from "@/lib/stitchPresets";
 import type { PrintLayer } from "@/lib/designDocument";
 import { visibleLayersFor3d } from "@/lib/designDocument";
+import {
+  bakeSleeveLayersOnFabricMap,
+  type SleeveUvMasks,
+} from "@/lib/sleeveUvPrint";
 import { uvRectForLayer } from "@/lib/printUvCalibration";
 
 const TEXTURE_SIZE = 2048;
@@ -30,6 +34,9 @@ export type ComposeTextureInput = {
   patternSide?: "outside" | "inside";
   /** UV-bake prints into the fabric map (off by default — this GLB has overlapping UVs). */
   bakePrints?: boolean;
+  /** Bake sleeve-left / sleeve-right into material.map (UV-space; follows fabric lighting). */
+  bakeSleevePrints?: boolean;
+  sleeveUvMasks?: SleeveUvMasks;
 };
 
 let sharedCanvas: HTMLCanvasElement | null = null;
@@ -233,6 +240,19 @@ export async function composeGarmentTexture(
   // Optional UV print bake. This mesh has overlapping front/back UVs, so
   // surface Decals are the primary print path; UV bake is a visibility fallback
   // when `bakePrints` is explicitly enabled.
+  if (input.bakeSleevePrints && input.layers?.length) {
+    const modelId = input.modelId ?? "default";
+    const side = input.patternSide ?? "outside";
+    await bakeSleeveLayersOnFabricMap(
+      ctx,
+      input.layers,
+      modelId,
+      TEXTURE_SIZE,
+      side,
+      input.sleeveUvMasks,
+    );
+  }
+
   if (input.bakePrints && input.layers?.length) {
     const modelId = input.modelId ?? "default";
     const side = input.patternSide ?? "outside";

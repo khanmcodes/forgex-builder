@@ -13,11 +13,17 @@ import {
   worldSizeToShirtLocal,
   worldToShirtLocal,
 } from "@/lib/printDecalPlacement";
+import { isSleeveUvPiece } from "@/lib/sleeveUvPrint";
+import {
+  resolveDecalTransformFromUv,
+  useUvMappedDecalPlacement,
+} from "@/lib/uvMeshPlacement";
 
 type GarmentShirtDecalsProps = {
   shirtMesh: THREE.Mesh;
   layers: PrintLayer[];
   patternSide?: "outside" | "inside";
+  modelId: string;
   onDraggingChange?: (dragging: boolean) => void;
 };
 
@@ -30,10 +36,14 @@ export function GarmentShirtDecals({
   shirtMesh,
   layers,
   patternSide,
+  modelId,
   onDraggingChange,
 }: GarmentShirtDecalsProps) {
   const printable = useMemo(
-    () => visibleLayersFor3d(layers, patternSide),
+    () =>
+      visibleLayersFor3d(layers, patternSide).filter(
+        (layer) => !isSleeveUvPiece(layer.pieceId),
+      ),
     [layers, patternSide],
   );
 
@@ -46,6 +56,8 @@ export function GarmentShirtDecals({
           key={layer.id}
           layer={layer}
           shirtMesh={shirtMesh}
+          modelId={modelId}
+          patternSide={patternSide}
           onDraggingChange={onDraggingChange}
         />
       ))}
@@ -57,10 +69,14 @@ export function GarmentShirtDecals({
 function LayerDecal({
   layer,
   shirtMesh,
+  modelId,
+  patternSide = "outside",
   onDraggingChange,
 }: {
   layer: PrintLayer;
   shirtMesh: THREE.Mesh;
+  modelId: string;
+  patternSide?: "outside" | "inside";
   onDraggingChange?: (dragging: boolean) => void;
 }) {
   const [map, setMap] = useState<THREE.CanvasTexture | null>(null);
@@ -109,6 +125,15 @@ function LayerDecal({
     if (!placement) return null;
     try {
       shirtMesh.updateWorldMatrix(true, false);
+      if (useUvMappedDecalPlacement(layer.pieceId)) {
+        const fromUv = resolveDecalTransformFromUv(
+          shirtMesh,
+          layer,
+          modelId,
+          patternSide,
+        );
+        if (fromUv) return fromUv;
+      }
       const worldApprox = new THREE.Vector3(...placement.worldPosition);
       const shirtApprox = worldToShirtLocal(shirtMesh, worldApprox);
       const hit = snapDecalToSurface(shirtMesh, shirtApprox, layer.pieceId);
@@ -157,7 +182,15 @@ function LayerDecal({
     } catch {
       return null;
     }
-  }, [placement, shirtMesh, layer.pieceId, layer.zIndex]);
+  }, [
+    placement,
+    shirtMesh,
+    layer,
+    modelId,
+    patternSide,
+    layer.pieceId,
+    layer.zIndex,
+  ]);
 
   useEffect(() => {
     let cancelled = false;

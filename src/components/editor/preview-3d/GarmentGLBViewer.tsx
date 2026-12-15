@@ -61,7 +61,9 @@ import {
 } from "@/lib/stitchPresets";
 import { StudioLighting } from "./StudioLighting";
 import type { PrintLayer } from "@/lib/designDocument";
+import { buildPieceUvMaskCanvas } from "@/lib/garmentPieceUvMask";
 import { composeGarmentTexture } from "@/lib/composeGarmentTexture";
+import type { SleeveUvMasks } from "@/lib/sleeveUvPrint";
 import {
   findShirtMesh,
   GarmentShirtDecals,
@@ -175,6 +177,8 @@ function GarmentScene({
           showLabel={previewScene.neckLabel}
           previewScene={previewScene}
           modelId={modelId}
+          layers={layers}
+          patternSide={patternSide}
           onShirtMesh={setShirtMesh}
         />
         <FramingDirector
@@ -189,6 +193,7 @@ function GarmentScene({
           shirtMesh={shirtMesh}
           layers={layers}
           patternSide={patternSide}
+          modelId={modelId}
           onDraggingChange={onDraggingChange}
         />
       )}
@@ -234,6 +239,8 @@ function GarmentModel({
   showLabel,
   previewScene,
   modelId,
+  layers,
+  patternSide,
   onShirtMesh,
 }: {
   url: string;
@@ -245,9 +252,10 @@ function GarmentModel({
   showLabel: boolean;
   previewScene: PreviewSceneState;
   modelId: string;
+  layers: PrintLayer[];
+  patternSide: "outside" | "inside";
   onShirtMesh?: (mesh: THREE.Mesh | null) => void;
 }) {
-  void modelId;
   const { scene } = useGLTF(url);
   const [fabricTexture, setFabricTexture] = useState<THREE.CanvasTexture | null>(
     null,
@@ -275,6 +283,18 @@ function GarmentModel({
 
   const shirtMesh = useMemo(() => findShirtMesh(root), [root]);
 
+  const sleeveUvMasks = useMemo((): SleeveUvMasks | undefined => {
+    if (!shirtMesh) return undefined;
+    const size = 2048;
+    const left = buildPieceUvMaskCanvas(shirtMesh, "sleeve-left", size);
+    const right = buildPieceUvMaskCanvas(shirtMesh, "sleeve-right", size);
+    if (!left && !right) return undefined;
+    return {
+      ...(left ? { "sleeve-left": left } : {}),
+      ...(right ? { "sleeve-right": right } : {}),
+    };
+  }, [shirtMesh]);
+
   useEffect(() => {
     onShirtMesh?.(shirtMesh);
     return () => onShirtMesh?.(null);
@@ -288,7 +308,7 @@ function GarmentModel({
   const neutralFabricBaseForCompose =
     dedicatedPieceMeshes && colorMode === "solid";
 
-  // Composite fabric + wash + stitch into UV canvas (prints use Decals).
+  // Fabric map: wash/stitch + sleeve prints UV-baked; other prints use Decals.
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
@@ -305,6 +325,11 @@ function GarmentModel({
         threadColor: previewScene.threadColor,
         stitchIntensity: previewScene.stitchIntensity,
         bakePrints: false,
+        bakeSleevePrints: true,
+        layers,
+        modelId,
+        patternSide,
+        sleeveUvMasks,
       });
       if (cancelled || !source) return;
 
@@ -349,6 +374,10 @@ function GarmentModel({
     previewScene.stitchType,
     previewScene.threadColor,
     previewScene.stitchIntensity,
+    layers,
+    modelId,
+    patternSide,
+    sleeveUvMasks,
   ]);
 
   useEffect(() => {
