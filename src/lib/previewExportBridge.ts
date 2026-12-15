@@ -1,7 +1,11 @@
 export type PreviewExportApi = {
   capturePng: () => Promise<Blob | null>;
+  /**
+   * Records the WebGL canvas; caller handles countdown UI. Does not enable auto-rotate.
+   */
   captureTurntableVideo: (
-    setView360: (enabled: boolean) => void,
+    durationMs: number,
+    onTick?: (secondsRemaining: number) => void,
   ) => Promise<Blob | null>;
 };
 

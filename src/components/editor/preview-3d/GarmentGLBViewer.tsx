@@ -680,14 +680,11 @@ function PreviewExportRegistrar() {
           gl.domElement.toBlob((blob) => resolve(blob), "image/png", 1);
         });
       },
-      captureTurntableVideo: async (setView360) => {
-        setView360(true);
-        await new Promise((r) => window.setTimeout(r, 200));
+      captureTurntableVideo: async (durationMs, onTick) => {
+        gl.render(scene, camera);
         const canvas = gl.domElement;
-        if (!canvas.captureStream) {
-          setView360(false);
-          return null;
-        }
+        if (!canvas.captureStream) return null;
+
         const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
           ? "video/webm;codecs=vp9"
           : "video/webm";
@@ -701,11 +698,30 @@ function PreviewExportRegistrar() {
           recorder.onstop = () =>
             resolve(new Blob(chunks, { type: mime.split(";")[0] }));
         });
+
+        const totalSec = Math.max(1, durationMs / 1000);
+        let remainingSec = Math.ceil(totalSec);
+        onTick?.(remainingSec);
         recorder.start(100);
-        await new Promise((r) => window.setTimeout(r, 6500));
+
+        const started = performance.now();
+        await new Promise<void>((resolve) => {
+          const interval = window.setInterval(() => {
+            const elapsed = performance.now() - started;
+            remainingSec = Math.max(
+              0,
+              Math.ceil(totalSec - elapsed / 1000),
+            );
+            onTick?.(remainingSec);
+            if (elapsed >= durationMs) {
+              window.clearInterval(interval);
+              resolve();
+            }
+          }, 200);
+        });
+
         recorder.stop();
         stream.getTracks().forEach((track) => track.stop());
-        setView360(false);
         return finished;
       },
     });

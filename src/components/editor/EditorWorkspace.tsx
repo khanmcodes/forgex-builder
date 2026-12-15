@@ -23,6 +23,8 @@ import {
   type SavedEditorDefaults,
 } from "@/lib/editorDefaults";
 import { runDesignExport } from "@/lib/export/runDesignExport";
+import type { TurntableExportOverlayState } from "@/lib/export/turntableExport";
+import { TurntableExportOverlay } from "./TurntableExportOverlay";
 import { getModelById } from "./modelCatalog";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { normalizeHex } from "@/lib/color";
@@ -214,7 +216,10 @@ function EditorWorkspaceInner() {
             colorMode,
             fabricGradient,
           },
-          { setView360: setView360Synced },
+          {
+            setView360: setView360Synced,
+            setTurntableOverlay: setTurntableOverlay,
+          },
         );
       } catch (error) {
         const message =
@@ -234,11 +239,15 @@ function EditorWorkspaceInner() {
     ],
   );
 
+  const [turntableOverlay, setTurntableOverlay] =
+    useState<TurntableExportOverlayState | null>(null);
+
   const showSewing = viewMode === "sewing" || viewMode === "split";
   const show3d = viewMode === "3d" || viewMode === "split";
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text">
+      <TurntableExportOverlay state={turntableOverlay} />
       <TopHeader
         viewMode={viewMode}
         onViewModeChange={setViewMode}

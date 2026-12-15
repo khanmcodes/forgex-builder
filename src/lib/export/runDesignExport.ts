@@ -16,6 +16,15 @@ import { standalonePrintLayerSvg } from "@/lib/export/printLayerMarkup";
 import { svgStringToPngBlob } from "@/lib/export/svgRasterize";
 import { buildSpecSheetPdf } from "@/lib/export/specSheetPdf";
 import { getPreviewExport } from "@/lib/previewExportBridge";
+import {
+  TURNTABLE_COUNTDOWN_SECONDS,
+  TURNTABLE_RECORD_SECONDS,
+  type TurntableExportOverlayState,
+} from "@/lib/export/turntableExport";
+
+function delay(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 export type DesignExportSnapshot = {
   modelName: string;
@@ -29,6 +38,7 @@ export type DesignExportSnapshot = {
 
 export type DesignExportHelpers = {
   setView360: (enabled: boolean) => void;
+  setTurntableOverlay?: (state: TurntableExportOverlayState | null) => void;
 };
 
 const PRINT_BLEED_MM = 0;
@@ -170,9 +180,41 @@ async function exportTurntable(helpers: DesignExportHelpers) {
   if (!api) {
     throw new Error("Open the 3D preview to export a turntable video.");
   }
-  const blob = await api.captureTurntableVideo(helpers.setView360);
-  if (!blob) throw new Error("Could not record turntable video.");
-  downloadBlob("forgex-turntable.webm", blob);
+
+  const setOverlay = helpers.setTurntableOverlay;
+  const recordSec = TURNTABLE_RECORD_SECONDS;
+
+  try {
+    for (let s = TURNTABLE_COUNTDOWN_SECONDS; s >= 1; s--) {
+      setOverlay?.({
+        phase: "countdown",
+        secondsLeft: s,
+        recordDurationSec: recordSec,
+      });
+      await delay(1000);
+    }
+
+    setOverlay?.({
+      phase: "recording",
+      secondsLeft: recordSec,
+      recordDurationSec: recordSec,
+    });
+
+    const blob = await api.captureTurntableVideo(
+      recordSec * 1000,
+      (secondsRemaining) => {
+        setOverlay?.({
+          phase: "recording",
+          secondsLeft: secondsRemaining,
+          recordDurationSec: recordSec,
+        });
+      },
+    );
+    if (!blob) throw new Error("Could not record turntable video.");
+    downloadBlob("forgex-turntable.webm", blob);
+  } finally {
+    setOverlay?.(null);
+  }
 }
 
 export async function runDesignExport(
