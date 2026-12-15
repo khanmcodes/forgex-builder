@@ -4,6 +4,11 @@ import {
   patternSvgMetrics,
   PX_PER_CM,
 } from "@/components/editor/sewing-pattern/patternData";
+import {
+  pieceLayoutSizeMm,
+  pieceLocalToSheetMm,
+  sheetMmToPieceLocal,
+} from "@/components/editor/sewing-pattern/patternSheetLayout";
 import type { PatternPieceId } from "@/lib/designDocument";
 
 export const PATTERN_RULER_INSET_LEFT = 28;
@@ -45,10 +50,10 @@ export function hitTestPiece(xMm: number, yMm: number): PatternPieceId | null {
   for (const piece of PATTERN_PIECES) {
     const x = piece.xCm * MM_PER_CM;
     const y = piece.yCm * MM_PER_CM;
-    const w = piece.widthCm * MM_PER_CM;
-    const h = piece.heightCm * MM_PER_CM;
+    const { widthMm: w, heightMm: h } = pieceLayoutSizeMm(piece);
     if (xMm >= x && xMm <= x + w && yMm >= y && yMm <= y + h) {
-      return piece.id as PatternPieceId;
+      const local = sheetMmToPieceLocal(piece, xMm, yMm);
+      if (local) return piece.id as PatternPieceId;
     }
   }
   return null;
@@ -68,9 +73,9 @@ export function globalMmToPieceLocal(
   xMm: number,
   yMm: number,
 ): { xMm: number; yMm: number } | null {
-  const origin = pieceOriginMm(pieceId);
-  if (!origin) return null;
-  return { xMm: xMm - origin.xMm, yMm: yMm - origin.yMm };
+  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  if (!piece) return null;
+  return sheetMmToPieceLocal(piece, xMm, yMm);
 }
 
 export function pieceLocalToGlobalMm(
@@ -78,9 +83,9 @@ export function pieceLocalToGlobalMm(
   localXMm: number,
   localYMm: number,
 ): { xMm: number; yMm: number } | null {
-  const origin = pieceOriginMm(pieceId);
-  if (!origin) return null;
-  return { xMm: origin.xMm + localXMm, yMm: origin.yMm + localYMm };
+  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  if (!piece) return null;
+  return pieceLocalToSheetMm(piece, localXMm, localYMm);
 }
 
 export function piecePrintableBoundsMm(pieceId: PatternPieceId) {
@@ -109,8 +114,9 @@ export function resolvePieceAtGlobalMm(
   for (const piece of PATTERN_PIECES) {
     const ox = piece.xCm * MM_PER_CM;
     const oy = piece.yCm * MM_PER_CM;
-    const cx = ox + (piece.widthCm * MM_PER_CM) / 2;
-    const cy = oy + (piece.heightCm * MM_PER_CM) / 2;
+    const { widthMm, heightMm } = pieceLayoutSizeMm(piece);
+    const cx = ox + widthMm / 2;
+    const cy = oy + heightMm / 2;
     const d = Math.hypot(xMm - cx, yMm - cy);
     if (d < bestDist) {
       bestDist = d;

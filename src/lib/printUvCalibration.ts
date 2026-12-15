@@ -3,6 +3,7 @@ import {
   PATTERN_PIECES,
 } from "@/components/editor/sewing-pattern/patternData";
 import type { PatternPieceId } from "@/lib/designDocument";
+import { sleeveUsesSwappedUvAxes } from "@/lib/uvConfigurator/pieceSleeveUvAxes";
 import { pieceLocalUToNormalized } from "@/lib/uvConfigurator/pieceUvMapping";
 import { pieceUvWindowForGarment } from "@/lib/uvConfigurator/pieceUvWindowsFromSvg";
 
@@ -73,6 +74,36 @@ export function uvRectForLayer(
 
   const pieceW = piece.widthCm * MM_PER_CM;
   const pieceH = piece.heightCm * MM_PER_CM;
+  const du = window.u1 - window.u0;
+  const dv = window.v1 - window.v0;
+
+  /**
+   * Sleeves: pattern X↔UV V and pattern Y↔UV U (island is 90° vs body).
+   * No SVG change — mapping only.
+   */
+  if (sleeveUsesSwappedUvAxes(pieceId)) {
+    let lu0 = transform.yMm / pieceH;
+    let lu1 = (transform.yMm + transform.heightMm) / pieceH;
+    let lv0 = transform.xMm / pieceW;
+    let lv1 = (transform.xMm + transform.widthMm) / pieceW;
+    // Left sleeve atlas runs opposite along U vs pattern Y.
+    if (pieceId === "sleeve-left") {
+      const a = 1 - lu1;
+      const b = 1 - lu0;
+      lu0 = a;
+      lu1 = b;
+    }
+    lu0 = clamp01(lu0);
+    lu1 = clamp01(lu1);
+    lv0 = clamp01(lv0);
+    lv1 = clamp01(lv1);
+    return {
+      u0: window.u0 + Math.min(lu0, lu1) * du,
+      u1: window.u0 + Math.max(lu0, lu1) * du,
+      v0: window.v0 + Math.min(lv0, lv1) * dv,
+      v1: window.v0 + Math.max(lv0, lv1) * dv,
+    };
+  }
 
   const { lu0: lu0raw, lu1: lu1raw } = pieceLocalUToNormalized(
     pieceId,
@@ -84,9 +115,6 @@ export function uvRectForLayer(
   const lu1 = clamp01(lu1raw);
   const lv0 = clamp01(transform.yMm / pieceH);
   const lv1 = clamp01((transform.yMm + transform.heightMm) / pieceH);
-
-  const du = window.u1 - window.u0;
-  const dv = window.v1 - window.v0;
 
   return {
     u0: window.u0 + Math.min(lu0, lu1) * du,
