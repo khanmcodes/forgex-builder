@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
 import { TopHeader } from "./TopHeader";
 import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
@@ -34,6 +34,11 @@ import {
   pieceColorsAreUniform,
   type PieceColors,
 } from "@/lib/pieceColors";
+import type { CustomizePanel } from "@/lib/uvConfigurator/types";
+import {
+  loadDefaultCustomizePanels,
+  mergeCustomizePanels,
+} from "@/lib/uvConfigurator/uvCustomizePersistence";
 
 export type ViewMode = "sewing" | "split" | "3d";
 
@@ -86,6 +91,31 @@ function EditorWorkspaceInner() {
   const [fabricGradient, setFabricGradient] = useState<FabricGradient>(() =>
     createDefaultFabricGradient("#8B3A3B"),
   );
+  const [uvPanelSeed, setUvPanelSeed] = useState<CustomizePanel[] | null>(null);
+  const [uvCustomizeSaved, setUvCustomizeSaved] = useState<
+    CustomizePanel[] | null
+  >(null);
+
+  useEffect(() => {
+    void loadDefaultCustomizePanels().then(setUvPanelSeed);
+  }, []);
+
+  const uvCustomizePanels = useMemo(() => {
+    if (!uvPanelSeed) return null;
+    return mergeCustomizePanels(
+      uvPanelSeed,
+      uvCustomizeSaved,
+      pieceColors,
+      colorMode,
+      fabricGradient,
+    );
+  }, [
+    uvPanelSeed,
+    uvCustomizeSaved,
+    pieceColors,
+    colorMode,
+    fabricGradient,
+  ]);
 
   const handleColorModeChange = useCallback(
     (mode: "solid" | "gradient") => {
@@ -162,6 +192,9 @@ function EditorWorkspaceInner() {
     setLabelColor(d.labelColor);
     setPreviewScene(normalizePreviewScene(d.previewScene));
     setView360Synced(d.previewScene.autoRotate3d);
+    if (d.uvCustomizePanels?.length) {
+      setUvCustomizeSaved(d.uvCustomizePanels);
+    }
   }, [setView360Synced]);
 
   const onSaveDefaults = useCallback(() => {
@@ -178,6 +211,7 @@ function EditorWorkspaceInner() {
       showHanger: false,
       labelColor,
       previewScene,
+      uvCustomizePanels: uvCustomizePanels ?? undefined,
     });
   }, [
     fabricColor,
@@ -190,6 +224,7 @@ function EditorWorkspaceInner() {
     studioBackdrop,
     labelColor,
     previewScene,
+    uvCustomizePanels,
   ]);
 
   const onRestoreDefaults = useCallback(() => {
@@ -305,6 +340,7 @@ function EditorWorkspaceInner() {
               previewScene={previewScene}
               view360={view360}
               onView360Change={setView360Synced}
+              uvCustomizePanels={uvCustomizePanels}
             />
           )}
           <DesignSidebar

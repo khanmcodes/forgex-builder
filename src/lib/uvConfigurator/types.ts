@@ -1,0 +1,61 @@
+export type CustomizePanel = {
+  id: string;
+  label: string;
+  color1: string;
+  color2: string;
+  isGradient: boolean;
+  gradientAngle: number;
+  gradientTranslate: number;
+  isPattern: boolean;
+  pattern: string | null;
+  patternColor: string;
+  patternColors: string[];
+  patternScale: number;
+  patternAngle: number;
+};
+
+export type UvDecalType = "text" | "logo";
+
+export type UvDecal = {
+  id: string;
+  type: UvDecalType;
+  /** UV centre 0–1 */
+  u: number;
+  v: number;
+  /** Layer box height in UV space (0–1). */
+  h: number;
+  /** Layer box width in UV space (0–1). */
+  w?: number;
+  /** Text cap height in UV (mm-accurate); defaults to `h` when omitted. */
+  textHeightUv?: number;
+  boxHeightMm?: number;
+  fontSize?: number;
+  lineHeight?: number;
+  align?: "left" | "center" | "right";
+  uppercase?: boolean;
+  italic?: boolean;
+  /** Radians */
+  rot: number;
+  region?: string | null;
+  text?: string;
+  font?: string;
+  fontWeight?: string | number;
+  color?: string;
+  strokeColor?: string;
+  bgColor?: string;
+  src?: string;
+  mirrored?: boolean;
+};
+
+export type UvModelConfig = {
+  printMesh: string;
+  uvLayoutSvg: string;
+  /** Optional per-mesh tint for non-print accessories */
+  accessoryColors?: Record<string, string>;
+};
+
+export type RegionMapData = {
+  canvas: HTMLCanvasElement;
+  size: number;
+  labelsByRgb: Map<string, string>;
+};

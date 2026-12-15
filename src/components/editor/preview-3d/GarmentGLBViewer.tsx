@@ -61,8 +61,13 @@ import {
 } from "@/lib/stitchPresets";
 import { StudioLighting } from "./StudioLighting";
 import type { PrintLayer } from "@/lib/designDocument";
+import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import { buildPieceUvMaskCanvas } from "@/lib/garmentPieceUvMask";
+import { useRegionMap } from "@/hooks/useRegionMap";
 import { composeGarmentTexture } from "@/lib/composeGarmentTexture";
+import { getUvModelConfigForGlb } from "@/lib/uvConfigurator/modelConfig";
+import { UvConfiguratorInteraction } from "./uvConfigurator/UvConfiguratorInteraction";
+import { UvDesignTextureComposer } from "./uvConfigurator/UvDesignTextureComposer";
 import type { SleeveUvMasks } from "@/lib/sleeveUvPrint";
 import {
   findShirtMesh,
@@ -88,9 +93,16 @@ export type GarmentGLBViewerProps = {
   layers: PrintLayer[];
   patternSide: "outside" | "inside";
   modelId: string;
+  uvCustomizePanels?: CustomizePanel[] | null;
 };
 
 export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
+  const uvModelConfig = useMemo(
+    () => getUvModelConfigForGlb(props.glbUrl),
+    [props.glbUrl],
+  );
+  const { regionMap } = useRegionMap(uvModelConfig?.uvLayoutSvg ?? null);
+
   return (
     <div className={cn("pointer-events-auto bg-transparent", props.className)}>
       <Canvas
@@ -129,7 +141,11 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
         />
         <Suspense fallback={null}>
           <PreviewExportRegistrar />
-          <GarmentScene {...props} />
+          <GarmentScene
+            {...props}
+            uvModelConfig={uvModelConfig}
+            regionMap={regionMap}
+          />
         </Suspense>
       </Canvas>
     </div>
@@ -151,8 +167,15 @@ function GarmentScene({
   layers,
   patternSide,
   modelId,
-}: GarmentGLBViewerProps) {
+  uvCustomizePanels,
+  uvModelConfig,
+  regionMap,
+}: GarmentGLBViewerProps & {
+  uvModelConfig: ReturnType<typeof getUvModelConfigForGlb>;
+  regionMap: ReturnType<typeof useRegionMap>["regionMap"];
+}) {
   const controlsRef = useRef<OrbitControlsHandle>(null);
+  const useUvCompositor = uvModelConfig != null;
   const [controlsEnabled, setControlsEnabled] = useState(true);
   const [shirtMesh, setShirtMesh] = useState<THREE.Mesh | null>(null);
 
@@ -179,6 +202,7 @@ function GarmentScene({
           modelId={modelId}
           layers={layers}
           patternSide={patternSide}
+          useUvCompositor={useUvCompositor}
           onShirtMesh={setShirtMesh}
         />
         <FramingDirector
@@ -188,7 +212,33 @@ function GarmentScene({
         />
       </Bounds>
       {/* Decals outside Bounds so projector meshes cannot break camera fit. */}
-      {shirtMesh && (
+      {shirtMesh && useUvCompositor && uvModelConfig && (
+        <>
+          <UvDesignTextureComposer
+            printMesh={shirtMesh}
+            uvLayoutSvg={uvModelConfig.uvLayoutSvg}
+            fabricColor={fabricColor}
+            pieceColors={pieceColors}
+            colorMode={colorMode}
+            fabricGradient={fabricGradient}
+            layers={layers}
+            patternSide={patternSide}
+            modelId={modelId}
+            customizePanels={uvCustomizePanels ?? null}
+            fabricBrightness={previewScene.fabricBrightness}
+            fabricContrast={previewScene.fabricContrast}
+          />
+          <UvConfiguratorInteraction
+            printMesh={shirtMesh}
+            regionMap={regionMap}
+            patternSide={patternSide}
+            modelId={modelId}
+            controlsRef={controlsRef}
+            onControlsDragging={onDraggingChange}
+          />
+        </>
+      )}
+      {shirtMesh && !useUvCompositor && (
         <GarmentShirtDecals
           shirtMesh={shirtMesh}
           layers={layers}
@@ -241,6 +291,7 @@ function GarmentModel({
   modelId,
   layers,
   patternSide,
+  useUvCompositor,
   onShirtMesh,
 }: {
   url: string;
@@ -254,6 +305,7 @@ function GarmentModel({
   modelId: string;
   layers: PrintLayer[];
   patternSide: "outside" | "inside";
+  useUvCompositor: boolean;
   onShirtMesh?: (mesh: THREE.Mesh | null) => void;
 }) {
   const { scene } = useGLTF(url);
@@ -308,8 +360,9 @@ function GarmentModel({
   const neutralFabricBaseForCompose =
     dedicatedPieceMeshes && colorMode === "solid";
 
-  // Fabric map: wash/stitch + sleeve prints UV-baked; other prints use Decals.
+  // Legacy fabric compose (skipped when UV SVG compositor drives material.map).
   useEffect(() => {
+    if (useUvCompositor) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       const source = await composeGarmentTexture({
@@ -378,6 +431,7 @@ function GarmentModel({
     modelId,
     patternSide,
     sleeveUvMasks,
+    useUvCompositor,
   ]);
 
   useEffect(() => {
@@ -529,11 +583,13 @@ function GarmentModel({
 
       const isExteriorShirt = nameLower === "shirt";
       const mapForMesh =
-        useMap && (isExteriorShirt || nameLower === "interior")
-          ? fabricTexture
-          : useMap && role === "fabric"
+        useUvCompositor && isExteriorShirt
+          ? undefined
+          : useMap && (isExteriorShirt || nameLower === "interior")
             ? fabricTexture
-            : null;
+            : useMap && role === "fabric"
+              ? fabricTexture
+              : null;
 
       const meshFabricTint =
         colorMode === "solid" &&
@@ -550,10 +606,11 @@ function GarmentModel({
 
       // Combined `shirt` mesh: colour baked in UV map. Split piece meshes: tint material only.
       const tintWhite =
-        !!mapForMesh &&
-        colorMode === "solid" &&
-        !dedicatedPieceMeshes &&
-        role === "fabric";
+        (useUvCompositor && isExteriorShirt) ||
+        (!!mapForMesh &&
+          colorMode === "solid" &&
+          !dedicatedPieceMeshes &&
+          role === "fabric");
 
       applyMeshMaterial(
         object,
@@ -564,7 +621,7 @@ function GarmentModel({
         bumpScale,
         vertexColors: useGradient && !!gradientBounds && !mapForMesh,
         envMapIntensity: washEffect.envMapIntensity,
-        map: mapForMesh,
+        map: mapForMesh === undefined ? undefined : mapForMesh,
         // Do not strip existing maps — only assign our composed fabric map.
         roughnessMap: washRoughRef.current,
         sheen: washEffect.sheen,
@@ -587,6 +644,7 @@ function GarmentModel({
     showLabel,
     previewScene,
     fabricTexture,
+    useUvCompositor,
   ]);
 
   return <primitive object={root} />;

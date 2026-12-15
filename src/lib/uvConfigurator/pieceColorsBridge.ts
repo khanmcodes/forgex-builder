@@ -1,0 +1,51 @@
+import type { FabricGradient } from "@/lib/fabricGradient";
+import { sortGradientStops } from "@/lib/fabricGradient";
+import type { PieceColors } from "@/lib/pieceColors";
+import { ELEMENT_TO_PIECE } from "./constants";
+import type { CustomizePanel } from "./types";
+
+const PANEL_ID_BY_ELEMENT: Record<string, string> = {
+  FRONT: "c1",
+  BACK: "c2",
+  "LEFT SLEEVE": "c3",
+  "RIGHT SLEEVE": "c4",
+  NECK: "c5",
+};
+
+export function pieceColorsToCustomizePanels(
+  base: CustomizePanel[],
+  pieceColors: PieceColors,
+  colorMode: "solid" | "gradient",
+  fabricGradient: FabricGradient,
+): CustomizePanel[] {
+  const stops = sortGradientStops(fabricGradient.stops);
+  const g0 = stops[0]?.color ?? "#ffffff";
+  const g1 = stops[stops.length - 1]?.color ?? "#ffffff";
+  const angle = 90;
+
+  return base.map((panel) => {
+    const pieceId = ELEMENT_TO_PIECE[panel.label];
+    const color = pieceId ? pieceColors[pieceId] : panel.color1;
+    if (colorMode === "gradient") {
+      return {
+        ...panel,
+        color1: g0,
+        color2: g1,
+        isGradient: true,
+        gradientAngle: angle,
+        isPattern: false,
+      };
+    }
+    return {
+      ...panel,
+      color1: color,
+      color2: color,
+      isGradient: false,
+      isPattern: false,
+    };
+  });
+}
+
+export function panelIdForElement(elementName: string): string | null {
+  return PANEL_ID_BY_ELEMENT[elementName] ?? null;
+}

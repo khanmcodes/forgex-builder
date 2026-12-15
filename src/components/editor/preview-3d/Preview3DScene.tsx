@@ -10,6 +10,7 @@ import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PrintLayer } from "@/lib/designDocument";
 import type { PieceColors } from "@/lib/pieceColors";
+import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 
 export type Preview3DSceneProps = {
   glbUrl?: string;
@@ -29,6 +30,7 @@ export type Preview3DSceneProps = {
   layers: PrintLayer[];
   patternSide: "outside" | "inside";
   modelId: string;
+  uvCustomizePanels?: CustomizePanel[] | null;
 };
 
 export function Preview3DScene({
@@ -49,6 +51,7 @@ export function Preview3DScene({
   layers,
   patternSide,
   modelId,
+  uvCustomizePanels = null,
 }: Preview3DSceneProps) {
   return (
     <div className="relative h-full w-full overflow-hidden bg-transparent">
@@ -76,6 +79,7 @@ export function Preview3DScene({
         layers={layers}
         patternSide={patternSide}
         modelId={modelId}
+        uvCustomizePanels={uvCustomizePanels}
       />
     </div>
   );

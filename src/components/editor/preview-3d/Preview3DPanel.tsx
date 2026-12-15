@@ -9,7 +9,9 @@ import { RotateThreeDIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/cn";
 import { getGlbUrlForModel } from "../modelCatalog";
 import { ModelSelector } from "../ModelSelector";
+import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
+
 type Preview3DPanelProps = {
   className?: string;
   previewView: "front" | "back" | "side";
@@ -28,6 +30,7 @@ type Preview3DPanelProps = {
   previewScene: PreviewSceneState;
   view360: boolean;
   onView360Change: (value: boolean) => void;
+  uvCustomizePanels?: CustomizePanel[] | null;
 };
 
 const views = [
@@ -54,6 +57,7 @@ export function Preview3DPanel({
   previewScene,
   view360,
   onView360Change,
+  uvCustomizePanels = null,
 }: Preview3DPanelProps) {
   const [resetToken, setResetToken] = useState(0);
 
@@ -66,14 +70,6 @@ export function Preview3DPanel({
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
         <h2 className="text-[14px] font-semibold text-bb-text">3D Preview</h2>
         <div className="flex items-center gap-2">
-          {/* <button
-            type="button"
-            className="flex items-center gap-1 rounded-md border border-bb-border bg-bb-surface px-2 py-0.5 text-[12px] text-bb-muted hover:text-bb-text"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Adaptive
-            <ChevronDown className="h-4 w-4 opacity-60" />
-          </button> */}
           <ViewToggles
             previewView={previewView}
             onPreviewViewChange={onPreviewViewChange}
@@ -101,6 +97,7 @@ export function Preview3DPanel({
           view360={view360}
           resetToken={resetToken}
           previewScene={previewScene}
+          uvCustomizePanels={uvCustomizePanels}
         />
 
         <ModelSelector
@@ -174,30 +171,23 @@ function PreviewControls({
   onView360Change: () => void;
   onResetView: () => void;
 }) {
-  const toggleSurface = (active: boolean) =>
-    cn(
-      "rounded-lg p-2 transition-colors",
-      active
-        ? "bg-bb-accent text-white"
-        : "text-bb-muted hover:bg-black/5 hover:text-bb-text dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white/80",
-    );
-
   return (
-    <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-bb-border bg-white/90 px-1.5 py-1.5 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-black/55 dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
+    <div className="absolute bottom-4 right-3 z-20 flex items-center gap-2">
       <button
         type="button"
-        aria-pressed={view360}
-        aria-label={view360 ? "Turn off 360 view" : "Turn on 360 view"}
         onClick={onView360Change}
-        className={toggleSurface(view360)}
+        className={cn(
+          "flex items-center gap-1.5 rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] font-medium shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:shadow-none",
+          view360 ? "text-bb-accent" : "text-bb-text",
+        )}
       >
-        <HugeiconsIcon icon={RotateThreeDIcon} size={18} strokeWidth={1.75} />
+        <HugeiconsIcon icon={RotateThreeDIcon} className="h-4 w-4" />
+        360°
       </button>
-
       <button
         type="button"
         onClick={onResetView}
-        className="rounded-lg px-5 py-2 text-[13px] font-medium text-bb-text transition-colors hover:bg-black/5 dark:text-white dark:hover:bg-white/10"
+        className="rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] font-medium text-bb-text shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:shadow-none"
       >
         Reset view
       </button>

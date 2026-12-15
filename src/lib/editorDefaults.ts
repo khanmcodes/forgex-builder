@@ -7,6 +7,7 @@ import {
   type FabricGradient,
 } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
+import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 
 const STORAGE_KEY = "forgex-default-settings";
 
@@ -23,6 +24,7 @@ export type SavedEditorDefaults = {
   showHanger: boolean;
   labelColor: string;
   previewScene: PreviewSceneState;
+  uvCustomizePanels?: CustomizePanel[];
 };
 
 export function loadSavedDefaults(): SavedEditorDefaults | null {

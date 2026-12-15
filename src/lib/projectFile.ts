@@ -1,4 +1,5 @@
 import type { PrintLayer } from "@/lib/designDocument";
+import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
@@ -20,6 +21,8 @@ export type ForgexProjectFile = {
   previewScene: PreviewSceneState;
   patternSide: "outside" | "inside";
   layers: PrintLayer[];
+  /** Per-panel UV SVG customise (gradients, patterns, colours). */
+  uvCustomizePanels?: CustomizePanel[];
 };
 
 export function serializeProject(data: Omit<ForgexProjectFile, "version" | "savedAt">): string {
