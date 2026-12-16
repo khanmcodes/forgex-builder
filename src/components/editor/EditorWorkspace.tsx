@@ -63,7 +63,28 @@ function EditorWorkspaceInner() {
     redo,
     canUndo,
     canRedo,
+    selectLayer,
+    selectedLayerId,
   } = useEditorDesign();
+
+  /** Clicking chrome outside a selected print layer clears focus. */
+  const onWorkspacePointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (!selectedLayerId) return;
+      const el = e.target as HTMLElement | null;
+      if (!el?.closest) return;
+      // Keep selection when interacting with layer chrome / editors / file inputs.
+      if (
+        el.closest(
+          "[data-print-layer], [data-keep-layer-selection], textarea, input, select, button, [role='slider'], [contenteditable='true']",
+        )
+      ) {
+        return;
+      }
+      selectLayer(null);
+    },
+    [selectLayer, selectedLayerId],
+  );
 
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [designTab, setDesignTab] = useState<"design" | "scene">("design");
@@ -281,7 +302,10 @@ function EditorWorkspaceInner() {
   const show3d = viewMode === "3d" || viewMode === "split";
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text">
+    <div
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text"
+      onPointerDown={onWorkspacePointerDown}
+    >
       <TurntableExportOverlay state={turntableOverlay} />
       <TopHeader
         viewMode={viewMode}

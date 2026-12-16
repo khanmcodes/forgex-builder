@@ -31,6 +31,8 @@ export type UvDecal = {
   boxHeightMm?: number;
   fontSize?: number;
   lineHeight?: number;
+  /** Pattern-space letter spacing (mm), same as SVG `letter-spacing`. */
+  letterSpacing?: number;
   align?: "left" | "center" | "right";
   uppercase?: boolean;
   italic?: boolean;

@@ -29,7 +29,7 @@ export function LayersSection() {
   };
 
   return (
-    <section>
+    <section data-keep-layer-selection>
       <div className="mb-2.5 flex items-center justify-between">
         <h3 className="text-[14px] font-semibold text-bb-text">Layers</h3>
         <button

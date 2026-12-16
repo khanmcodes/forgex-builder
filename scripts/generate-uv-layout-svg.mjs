@@ -193,9 +193,59 @@ function panelBoundsFromUvClusters(mesh, bin = 128, minVerts = 30) {
         v1 = Math.max(v1, c.v1);
         n += c.n;
       }
+      // Keep neck on the collar strip only — yoke/shoulder UVs belong to FRONT.
+      if (v1 > 0.06) {
+        v1 = Math.min(v1, 0.035);
+      }
     }
 
     out[name] = { n, u0, u1, v0, v1 };
+  }
+
+  // Merge front yoke / shoulder UV strips into FRONT. Those islands sit just
+  // above the torso panel and often majority-label as NECK or BACK.
+  if (out.FRONT) {
+    const front = out.FRONT;
+    const frontV1 = front.v1;
+    for (const c of components) {
+      if (c.n < 40 || c.label === "FRONT") continue;
+      const touchesFrontU = c.u1 > front.u0 && c.u0 < front.u1;
+      const yokeBand =
+        touchesFrontU &&
+        c.v0 >= 0.2 &&
+        c.v0 <= front.v0 + 0.02 &&
+        c.v1 <= 0.28;
+      if (!yokeBand) continue;
+      front.u0 = Math.min(front.u0, c.u0);
+      front.u1 = Math.max(front.u1, c.u1);
+      front.v0 = Math.min(front.v0, c.v0);
+      // Keep torso v1 — only extend upward (lower V) into the yoke.
+      front.v1 = frontV1;
+      front.n += c.n;
+    }
+  }
+
+  // Same for BACK: thin shoulder strips sit just below the back torso island
+  // (often majority-labeled NECK).
+  if (out.BACK) {
+    const back = out.BACK;
+    const backV1 = back.v1;
+    for (const c of components) {
+      if (c.n < 40 || c.label === "BACK") continue;
+      const touchesBackU = c.u1 > back.u0 && c.u0 < back.u1;
+      const yokeBand =
+        touchesBackU &&
+        c.v1 >= back.v0 - 0.02 &&
+        c.v1 <= back.v0 + 0.02 &&
+        c.v0 < back.v0 &&
+        c.v0 >= 0.45;
+      if (!yokeBand) continue;
+      back.u0 = Math.min(back.u0, c.u0);
+      back.u1 = Math.max(back.u1, c.u1);
+      back.v0 = Math.min(back.v0, c.v0);
+      back.v1 = backV1;
+      back.n += c.n;
+    }
   }
 
   return out;

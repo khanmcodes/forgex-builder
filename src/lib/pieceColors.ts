@@ -22,6 +22,54 @@ export const PIECE_COLOR_IDS: PatternPieceId[] = [
   "neck-rib",
 ];
 
+/** Body panels that receive the fabric gradient in gradient mode. */
+export const GRADIENT_PIECE_IDS: PatternPieceId[] = ["front", "back"];
+
+/** Accents that stay solid (and independently editable) in gradient mode. */
+export const SOLID_ACCENT_PIECE_IDS: PatternPieceId[] = [
+  "sleeve-left",
+  "sleeve-right",
+  "neck-rib",
+];
+
+export const SOLID_ACCENT_TARGETS = [
+  { id: "accents" as const, label: "All accents" },
+  { id: "sleeve-left" as const, label: "Left sleeve" },
+  { id: "sleeve-right" as const, label: "Right sleeve" },
+  { id: "neck-rib" as const, label: "Neck rib" },
+];
+
+export type SolidAccentTarget = (typeof SOLID_ACCENT_TARGETS)[number]["id"];
+
+export function setSolidAccentTarget(
+  colors: PieceColors,
+  target: SolidAccentTarget,
+  hex: string,
+): PieceColors {
+  const color = normalizeHex(hex);
+  if (target === "accents") {
+    return {
+      ...colors,
+      "sleeve-left": color,
+      "sleeve-right": color,
+      "neck-rib": color,
+    };
+  }
+  return { ...colors, [target]: color };
+}
+
+export function colorForSolidAccentTarget(
+  colors: PieceColors,
+  target: SolidAccentTarget,
+): string {
+  if (target === "accents") return colors["sleeve-left"];
+  return colors[target];
+}
+
+export function pieceUsesFabricGradient(pieceId: PatternPieceId): boolean {
+  return GRADIENT_PIECE_IDS.includes(pieceId);
+}
+
 export function createUniformPieceColors(hex: string): PieceColors {
   const color = normalizeHex(hex);
   return {

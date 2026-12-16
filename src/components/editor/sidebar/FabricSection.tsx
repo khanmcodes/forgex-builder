@@ -7,10 +7,14 @@ import { hexEquals, normalizeHex, pickScreenColor } from "@/lib/color";
 import { SidebarRow, SidebarSegmented } from "./ui/SidebarControls";
 import {
   PIECE_COLOR_TARGETS,
+  SOLID_ACCENT_TARGETS,
   colorForPieceTarget,
+  colorForSolidAccentTarget,
   setPieceColorTarget as applyColorToPieceTarget,
+  setSolidAccentTarget,
   type PieceColorTarget,
   type PieceColors,
+  type SolidAccentTarget,
 } from "@/lib/pieceColors";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { FabricGradientEditor } from "./FabricGradientEditor";
@@ -58,6 +62,12 @@ export function FabricSection({
   const [selectedGradientStopId, setSelectedGradientStopId] = useState("");
   const [pieceColorTarget, setPieceColorTargetSelection] =
     useState<PieceColorTarget>("all");
+  const [accentTarget, setAccentTarget] =
+    useState<SolidAccentTarget>("accents");
+  /** In gradient mode: edit body gradient stops vs sleeve/collar solids. */
+  const [gradientEditFocus, setGradientEditFocus] = useState<
+    "body" | "accents"
+  >("body");
 
   useEffect(() => {
     if (colorMode !== "gradient") return;
@@ -70,6 +80,9 @@ export function FabricSection({
     if (colorMode === "solid") {
       return normalizeHex(colorForPieceTarget(pieceColors, pieceColorTarget));
     }
+    if (gradientEditFocus === "accents") {
+      return normalizeHex(colorForSolidAccentTarget(pieceColors, accentTarget));
+    }
     const stop = fabricGradient.stops.find(
       (entry) => entry.id === selectedGradientStopId,
     );
@@ -77,9 +90,11 @@ export function FabricSection({
       stop?.color ?? sortGradientStops(fabricGradient.stops)[0]?.color ?? fabricColor,
     );
   }, [
+    accentTarget,
     colorMode,
     fabricColor,
     fabricGradient,
+    gradientEditFocus,
     pieceColorTarget,
     pieceColors,
     selectedGradientStopId,
@@ -98,6 +113,12 @@ export function FabricSection({
         }
         return;
       }
+      if (gradientEditFocus === "accents") {
+        onPieceColorsChange(
+          setSolidAccentTarget(pieceColors, accentTarget, normalized),
+        );
+        return;
+      }
       const stopId = resolveGradientStopId(
         fabricGradient,
         selectedGradientStopId,
@@ -108,8 +129,10 @@ export function FabricSection({
       );
     },
     [
+      accentTarget,
       colorMode,
       fabricGradient,
+      gradientEditFocus,
       onFabricColorChange,
       onFabricGradientChange,
       onPieceColorsChange,
@@ -144,7 +167,9 @@ export function FabricSection({
           className="h-7 w-7"
           title={
             colorMode === "gradient"
-              ? "Gradient stop colour"
+              ? gradientEditFocus === "accents"
+                ? "Accent colour"
+                : "Gradient stop colour"
               : "Fabric colour"
           }
           value={activeColor}
@@ -195,15 +220,54 @@ export function FabricSection({
       )}
 
       {colorMode === "gradient" && (
-        <FabricGradientEditor
-          gradient={fabricGradient}
-          onChange={onFabricGradientChange}
-          selectedStopId={resolveGradientStopId(
-            fabricGradient,
-            selectedGradientStopId,
+        <div className="space-y-2 pt-1">
+          <p className="text-[11px] text-bb-muted">
+            Gradient applies to front &amp; back. Sleeves and collar stay solid.
+          </p>
+
+          <SidebarRow label="Editing" className="py-1">
+            <SidebarSegmented
+              value={gradientEditFocus}
+              onChange={(v) =>
+                setGradientEditFocus(v as "body" | "accents")
+              }
+              options={[
+                { value: "body", label: "Body" },
+                { value: "accents", label: "Accents" },
+              ]}
+            />
+          </SidebarRow>
+
+          {gradientEditFocus === "body" ? (
+            <FabricGradientEditor
+              gradient={fabricGradient}
+              onChange={onFabricGradientChange}
+              selectedStopId={resolveGradientStopId(
+                fabricGradient,
+                selectedGradientStopId,
+              )}
+              onSelectedStopIdChange={setSelectedGradientStopId}
+            />
+          ) : (
+            <SidebarRow label="Apply to" className="py-1">
+              <div className="relative w-full max-w-[172px]">
+                <select
+                  value={accentTarget}
+                  onChange={(e) =>
+                    setAccentTarget(e.target.value as SolidAccentTarget)
+                  }
+                  className="w-full cursor-pointer appearance-none rounded-lg border border-bb-border bg-bb-surface py-2 pl-3 pr-9 text-[13px] text-bb-text outline-none hover:bg-bb-surface-raised focus:border-ring focus:ring-2 focus:ring-ring/30"
+                >
+                  {SOLID_ACCENT_TARGETS.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </SidebarRow>
           )}
-          onSelectedStopIdChange={setSelectedGradientStopId}
-        />
+        </div>
       )}
     </section>
   );

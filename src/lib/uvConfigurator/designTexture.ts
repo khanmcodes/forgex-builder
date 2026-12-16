@@ -1,5 +1,15 @@
 import * as THREE from "three";
 import type { PatternPieceId } from "@/lib/designDocument";
+import { adjustFabricColor } from "@/lib/fabricColor";
+import type { FabricGradient } from "@/lib/fabricGradient";
+import { sortGradientStops } from "@/lib/fabricGradient";
+import {
+  GRADIENT_PIECE_IDS,
+  PIECE_COLOR_IDS,
+  SOLID_ACCENT_PIECE_IDS,
+  type PieceColors,
+} from "@/lib/pieceColors";
+import { textFontSizeMm } from "@/lib/textLayerMeasure";
 import { pieceUvWindowForGarment } from "./pieceUvWindowsFromSvg";
 import type { UvDecal } from "./types";
 import { rasterizeSvgBlobToCanvas } from "./svgCustomize";
@@ -53,6 +63,88 @@ function paintDebugUvPanels(ctx: CanvasRenderingContext2D, texSize: number) {
     );
   }
   ctx.globalAlpha = 1;
+}
+
+/**
+ * Paint each UV panel with its piece colour (same UV→canvas mapping as the
+ * debug overlay). Avoids the SVG Y-flip path which mis-placed panel fills.
+ */
+export function paintPieceSolidColors(
+  ctx: CanvasRenderingContext2D,
+  texSize: number,
+  pieceColors: PieceColors,
+  brightness = 1,
+  contrast = 1,
+) {
+  for (const pieceId of PIECE_COLOR_IDS) {
+    const win = pieceUvWindowForGarment(pieceId);
+    if (!win) continue;
+    ctx.fillStyle = adjustFabricColor(
+      pieceColors[pieceId],
+      brightness,
+      contrast,
+    );
+    ctx.fillRect(
+      win.u0 * texSize,
+      win.v0 * texSize,
+      (win.u1 - win.u0) * texSize,
+      (win.v1 - win.v0) * texSize,
+    );
+  }
+}
+
+/**
+ * Gradient on front/back only; sleeves + neck stay solid from `pieceColors`.
+ */
+export function paintPieceGradientColors(
+  ctx: CanvasRenderingContext2D,
+  texSize: number,
+  fabricGradient: FabricGradient,
+  pieceColors: PieceColors,
+  brightness = 1,
+  contrast = 1,
+) {
+  const stops = sortGradientStops(fabricGradient.stops);
+  const c0 = adjustFabricColor(
+    stops[0]?.color ?? "#ffffff",
+    brightness,
+    contrast,
+  );
+  const c1 = adjustFabricColor(
+    stops[stops.length - 1]?.color ?? "#ffffff",
+    brightness,
+    contrast,
+  );
+
+  for (const pieceId of GRADIENT_PIECE_IDS) {
+    const win = pieceUvWindowForGarment(pieceId);
+    if (!win) continue;
+    const x = win.u0 * texSize;
+    const y = win.v0 * texSize;
+    const w = (win.u1 - win.u0) * texSize;
+    const h = (win.v1 - win.v0) * texSize;
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, c0);
+    grad.addColorStop(1, c1);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  for (const pieceId of SOLID_ACCENT_PIECE_IDS) {
+    const win = pieceUvWindowForGarment(pieceId);
+    if (!win) continue;
+    ctx.fillStyle = adjustFabricColor(
+      pieceColors[pieceId],
+      brightness,
+      contrast,
+    );
+    ctx.fillRect(
+      win.u0 * texSize,
+      win.v0 * texSize,
+      (win.u1 - win.u0) * texSize,
+      (win.v1 - win.v0) * texSize,
+    );
+  }
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -148,7 +240,19 @@ async function drawDecal(
     const lh = Math.max(1.2, decal.lineHeight ?? 1.2);
     const lines = layerTextLines(decal);
 
+    const letterMm = decal.letterSpacing ?? 0;
+    const fontMm = Math.max(0.5, textFontSizeMm(decal.fontSize ?? 12));
+    const applyLetterSpacing = (px: number) => {
+      const letterPx = letterMm * (px / fontMm);
+      if ("letterSpacing" in ctx) {
+        (
+          ctx as CanvasRenderingContext2D & { letterSpacing: string }
+        ).letterSpacing = `${letterPx}px`;
+      }
+    };
+
     ctx.font = `${style}${weight} ${fontPx}px ${family}`;
+    applyLetterSpacing(fontPx);
     const widest = Math.max(
       1,
       ...lines.map((line) => ctx.measureText(line).width),
@@ -160,9 +264,12 @@ async function drawDecal(
     );
     fontPx = Math.max(4, fontPx * scale);
     ctx.font = `${style}${weight} ${fontPx}px ${family}`;
+    applyLetterSpacing(fontPx);
 
-    const blockW =
-      Math.max(...lines.map((line) => ctx.measureText(line).width)) * scale;
+    const blockW = Math.max(
+      1,
+      ...lines.map((line) => ctx.measureText(line).width),
+    );
     const lineHeight = fontPx * lh;
     const blockH = lineHeight * lines.length;
 
@@ -217,12 +324,21 @@ async function drawDecal(
   ctx.restore();
 }
 
+export type CompositeFabricOpts = {
+  pieceColors?: PieceColors | null;
+  colorMode?: "solid" | "gradient";
+  fabricGradient?: FabricGradient | null;
+  fabricBrightness?: number;
+  fabricContrast?: number;
+};
+
 export async function compositeDesignTexture(
   texSize: number,
   svgBlobUrl: string | null,
   decals: UvDecal[],
   baseCanvas?: HTMLCanvasElement | null,
   baseFabricColor?: string | null,
+  fabricOpts?: CompositeFabricOpts | null,
 ): Promise<HTMLCanvasElement | null> {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -241,12 +357,49 @@ export async function compositeDesignTexture(
     return canvas;
   }
 
+  const brightness = fabricOpts?.fabricBrightness ?? 1;
+  const contrast = fabricOpts?.fabricContrast ?? 1;
+  const pieceColors = fabricOpts?.pieceColors;
+  const colorMode = fabricOpts?.colorMode ?? "solid";
+
+  // Unmapped atlas fill (side seams etc.).
   if (baseFabricColor) {
     ctx.fillStyle = baseFabricColor;
     ctx.fillRect(0, 0, texSize, texSize);
+  } else if (!baseCanvas && !svgBlobUrl && !pieceColors) {
+    ctx.fillStyle = "#f0f0f0";
+    ctx.fillRect(0, 0, texSize, texSize);
   }
 
-  if (baseCanvas) {
+  // Direct UV-window paints — reliable per-part colours (SVG path was Y-flipped).
+  if (pieceColors && colorMode === "solid") {
+    if (!baseFabricColor) {
+      ctx.fillStyle = adjustFabricColor(
+        pieceColors.front,
+        brightness,
+        contrast,
+      );
+      ctx.fillRect(0, 0, texSize, texSize);
+    }
+    paintPieceSolidColors(ctx, texSize, pieceColors, brightness, contrast);
+  } else if (pieceColors && colorMode === "gradient" && fabricOpts?.fabricGradient) {
+    if (!baseFabricColor) {
+      ctx.fillStyle = adjustFabricColor(
+        pieceColors.front,
+        brightness,
+        contrast,
+      );
+      ctx.fillRect(0, 0, texSize, texSize);
+    }
+    paintPieceGradientColors(
+      ctx,
+      texSize,
+      fabricOpts.fabricGradient,
+      pieceColors,
+      brightness,
+      contrast,
+    );
+  } else if (baseCanvas) {
     ctx.drawImage(baseCanvas, 0, 0, texSize, texSize);
   } else if (svgBlobUrl) {
     const base = await rasterizeSvgBlobToCanvas(svgBlobUrl, texSize);
@@ -255,9 +408,6 @@ export async function compositeDesignTexture(
       ctx.fillStyle = "#f0f0f0";
       ctx.fillRect(0, 0, texSize, texSize);
     }
-  } else if (!baseFabricColor) {
-    ctx.fillStyle = "#f0f0f0";
-    ctx.fillRect(0, 0, texSize, texSize);
   }
 
   const visible = decals.filter((d) => d);

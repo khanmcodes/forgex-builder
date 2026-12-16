@@ -31,7 +31,10 @@ import {
   detachMeshMaterials,
   garmentHasDedicatedPieceMeshes,
 } from "@/lib/garmentMeshRegistry";
-import { resolveMeshFabricTint } from "@/lib/garmentPieceMaterials";
+import {
+  fabricTintColor,
+  resolveMeshFabricTint,
+} from "@/lib/garmentPieceMaterials";
 import {
   clearMeshVertexColors,
   computeFabricHeightBounds,
@@ -582,10 +585,39 @@ function GarmentModel({
       }
 
       const isExteriorShirt = nameLower === "shirt";
+      const isInterior = nameLower === "interior";
+
+      // Interior lining follows the exterior body colour (front), not a stale map.
+      if (useUvCompositor && isInterior) {
+        const interiorTint =
+          colorMode === "solid"
+            ? fabricTintColor(
+                pieceColors.front,
+                fabricBrightness,
+                fabricContrast,
+              )
+            : fabricMain;
+        applyMeshMaterial(object, interiorTint, {
+          roughness,
+          metalness,
+          bumpScale,
+          vertexColors: false,
+          envMapIntensity: washEffect.envMapIntensity,
+          map: null,
+          roughnessMap: washRoughRef.current,
+          sheen: washEffect.sheen,
+          sheenRoughness: washEffect.sheenRoughness,
+          sheenColor: interiorTint.clone().multiplyScalar(washEffect.sheenColorMul),
+          normalScale:
+            washEffect.normalScale * (0.4 + previewScene.texture * 0.8),
+        });
+        return;
+      }
+
       const mapForMesh =
         useUvCompositor && isExteriorShirt
           ? undefined
-          : useMap && (isExteriorShirt || nameLower === "interior")
+          : useMap && (isExteriorShirt || isInterior)
             ? fabricTexture
             : useMap && role === "fabric"
               ? fabricTexture

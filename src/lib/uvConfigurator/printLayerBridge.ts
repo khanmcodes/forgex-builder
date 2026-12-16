@@ -84,6 +84,7 @@ export function printLayerToUvDecal(
       boxHeightMm: boxH,
       fontSize: layer.fontSize,
       lineHeight: layer.lineHeight,
+      letterSpacing: layer.letterSpacing,
       align: layer.align,
       uppercase: layer.uppercase,
       italic: layer.italic,

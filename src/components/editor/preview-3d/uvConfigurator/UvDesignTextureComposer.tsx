@@ -56,6 +56,7 @@ export function UvDesignTextureComposer({
     [layers, modelId, patternSide],
   );
 
+  /** Unmapped atlas fill only — panel colours are painted per UV window. */
   const baseFabricColor = useMemo(() => {
     if (colorMode !== "solid") return null;
     const hex = pieceColorsAreUniform(pieceColors)
@@ -69,6 +70,17 @@ export function UvDesignTextureComposer({
     fabricBrightness,
     fabricContrast,
   ]);
+
+  const fabricOpts = useMemo(
+    () => ({
+      pieceColors,
+      colorMode,
+      fabricGradient,
+      fabricBrightness,
+      fabricContrast,
+    }),
+    [pieceColors, colorMode, fabricGradient, fabricBrightness, fabricContrast],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +114,12 @@ export function UvDesignTextureComposer({
     };
   }, [uvLayoutSvg, pieceColors, colorMode, fabricGradient, customizePanels]);
 
-  const { texture } = useDesignTexture({ svgBlobUrl, decals, baseFabricColor });
+  const { texture } = useDesignTexture({
+    svgBlobUrl,
+    decals,
+    baseFabricColor,
+    fabricOpts,
+  });
 
   useEffect(() => {
     if (!printMesh || !texture) return;

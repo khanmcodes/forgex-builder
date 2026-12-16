@@ -5,8 +5,8 @@ import type { PieceUvWindow } from "@/lib/printUvCalibration";
  * Panel UV bounds — must stay in sync with `public/uv/model_R_neck_shirt_uv.svg`
  * (regenerate via `node scripts/generate-uv-layout-svg.mjs`).
  *
- * Derived from largest UV connected-component per 3D region (non-overlapping
- * AABBs). Sleeves are symmetric; neck is the low-V collar band only.
+ * FRONT includes the yoke/shoulder strips above the torso island so those
+ * regions colour with the front piece.
  */
 export const R_NECK_SHIRT_SVG_PANELS: Record<
   string,
@@ -15,14 +15,14 @@ export const R_NECK_SHIRT_SVG_PANELS: Record<
   c1: {
     elementName: "FRONT",
     u0: 0.02761,
-    v0: 0.242782,
+    v0: 0.226409,
     u1: 0.184073,
     v1: 0.45314,
   },
   c2: {
     elementName: "BACK",
     u0: 0.027191,
-    v0: 0.483112,
+    v0: 0.480177,
     u1: 0.186375,
     v1: 0.716444,
   },

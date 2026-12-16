@@ -21,6 +21,10 @@ import type {
   ShapePrintLayer,
   TextPrintLayer,
 } from "@/lib/designDocument";
+import {
+  MM_PER_CM,
+  PATTERN_PIECES,
+} from "@/components/editor/sewing-pattern/patternData";
 import { PLACE_AT_PRESETS, transformForPlaceAt } from "@/lib/placeAtPresets";
 import { fitTextTransformToContent } from "@/lib/textLayerMeasure";
 
@@ -179,7 +183,10 @@ function TransformSectionBody({
   };
 
   return (
-    <section className="space-y-3 border-t border-bb-border pt-3">
+    <section
+      data-keep-layer-selection
+      className="space-y-3 border-t border-bb-border pt-3"
+    >
       <h3 className="text-[14px] font-semibold text-bb-text">Transform</h3>
 
       <div className="grid grid-cols-2 gap-2">
@@ -237,19 +244,127 @@ function TransformSectionBody({
       </div>
       <p className="text-[11px] text-bb-muted">Or drag the rotate knob.</p>
 
+      <PlaceAtPanel
+        layer={layer}
+        updateLayer={updateLayer}
+        setActivePieceId={setActivePieceId}
+      />
+
       {layer.type === "text" && (
         <TextStylePanel
           layer={layer}
           updateLayer={updateLayer}
           duplicateLayer={duplicateLayer}
           removeLayer={removeLayer}
-          setActivePieceId={setActivePieceId}
         />
       )}
       {layer.type === "shape" && (
         <ShapeFields layer={layer} updateLayer={updateLayer} />
       )}
+      {layer.type === "image" && (
+        <div className="grid grid-cols-2 gap-1.5 border-t border-bb-border pt-3">
+          <ActionBtn onClick={() => duplicateLayer(layer.id)}>Copy</ActionBtn>
+          <ActionBtn danger onClick={() => removeLayer(layer.id)}>
+            Delete
+          </ActionBtn>
+        </div>
+      )}
     </section>
+  );
+}
+
+const PLACE_AT_GROUPS: { title: string; ids: string[] }[] = [
+  { title: "Front", ids: ["chest", "left-chest", "front-bottom"] },
+  { title: "Back", ids: ["back", "back-neck"] },
+  { title: "Sleeves", ids: ["sleeve-left", "sleeve-right"] },
+  { title: "Neck", ids: ["label"] },
+];
+
+function PlaceAtPanel({
+  layer,
+  updateLayer,
+  setActivePieceId,
+}: {
+  layer: PrintLayer;
+  updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
+  setActivePieceId: ReturnType<typeof useEditorDesign>["setActivePieceId"];
+}) {
+  const placeAt = useCallback(
+    (presetId: string) => {
+      const preset = PLACE_AT_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      const next = transformForPlaceAt(layer.transform, preset);
+      updateLayer(layer.id, {
+        pieceId: next.pieceId,
+        transform: next.transform,
+      });
+      setActivePieceId(next.pieceId);
+    },
+    [layer.id, layer.transform, setActivePieceId, updateLayer],
+  );
+
+  const highlightedId = useMemo(() => {
+    const onPiece = PLACE_AT_PRESETS.filter((p) => p.pieceId === layer.pieceId);
+    if (!onPiece.length) return null;
+    const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
+    const ph = (piece?.heightCm ?? 73) * MM_PER_CM;
+    const pw = (piece?.widthCm ?? 53) * MM_PER_CM;
+    const cx =
+      (layer.transform.xMm + layer.transform.widthMm / 2) / Math.max(1, pw);
+    const cy =
+      (layer.transform.yMm + layer.transform.heightMm / 2) / Math.max(1, ph);
+    let best = onPiece[0];
+    let bestD = Infinity;
+    for (const p of onPiece) {
+      const d = Math.hypot(p.cx - cx, p.cy - cy);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best.id;
+  }, [layer.pieceId, layer.transform]);
+
+  return (
+    <div className="space-y-2.5 border-t border-bb-border pt-3">
+      <div>
+        <h4 className="text-[13px] font-semibold text-bb-text">Place on</h4>
+        <p className="mt-0.5 text-[11px] text-bb-muted">
+          Jump this artwork to a garment area
+        </p>
+      </div>
+      <div className="space-y-2.5">
+        {PLACE_AT_GROUPS.map((group) => (
+          <div key={group.title}>
+            <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-bb-muted">
+              {group.title}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {group.ids.map((id) => {
+                const preset = PLACE_AT_PRESETS.find((p) => p.id === id);
+                if (!preset) return null;
+                const active = highlightedId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => placeAt(preset.id)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                      active
+                        ? "border-bb-accent bg-bb-accent/15 text-bb-text"
+                        : "border-bb-border bg-bb-surface text-bb-muted hover:border-bb-accent/40 hover:text-bb-text",
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -290,13 +405,11 @@ function TextStylePanel({
   updateLayer,
   duplicateLayer,
   removeLayer,
-  setActivePieceId,
 }: {
   layer: TextPrintLayer;
   updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
   duplicateLayer: ReturnType<typeof useEditorDesign>["duplicateLayer"];
   removeLayer: ReturnType<typeof useEditorDesign>["removeLayer"];
-  setActivePieceId: ReturnType<typeof useEditorDesign>["setActivePieceId"];
 }) {
   const patch = useCallback(
     (p: Partial<TextPrintLayer>) => updateLayer(layer.id, p),
@@ -315,20 +428,6 @@ function TextStylePanel({
   const lineHeight = layer.lineHeight ?? 1.2;
   const letterSpacing = layer.letterSpacing ?? 0;
   const isBold = layer.fontWeight >= 700;
-
-  const placeAt = useCallback(
-    (presetId: string) => {
-      const preset = PLACE_AT_PRESETS.find((p) => p.id === presetId);
-      if (!preset) return;
-      const next = transformForPlaceAt(layer.transform, preset);
-      updateLayer(layer.id, {
-        pieceId: next.pieceId,
-        transform: next.transform,
-      });
-      setActivePieceId(next.pieceId);
-    },
-    [layer.id, layer.transform, setActivePieceId, updateLayer],
-  );
 
   return (
     <div className="space-y-3 border-t border-bb-border pt-3">
@@ -442,24 +541,27 @@ function TextStylePanel({
         </div>
       </div>
 
-      <SliderRow
-        label="Line height"
-        value={lineHeight}
-        min={1.2}
-        max={2.4}
-        step={0.01}
-        display={lineHeight.toFixed(2)}
-        onChange={(v) => patchAndFit({ lineHeight: v })}
-      />
-      <SliderRow
-        label="Letter spacing"
-        value={letterSpacing}
-        min={-2}
-        max={20}
-        step={0.1}
-        display={letterSpacing.toFixed(2)}
-        onChange={(v) => patchAndFit({ letterSpacing: v })}
-      />
+      <div className="grid grid-cols-2 gap-2">
+        <CounterField
+          label="Line height"
+          value={lineHeight}
+          min={1.2}
+          max={2.4}
+          step={0.05}
+          decimals={2}
+          onChange={(v) => patchAndFit({ lineHeight: v })}
+        />
+        <CounterField
+          label="Letter spacing"
+          value={letterSpacing}
+          min={-2}
+          max={20}
+          step={0.1}
+          decimals={1}
+          unit="mm"
+          onChange={(v) => patchAndFit({ letterSpacing: v })}
+        />
+      </div>
 
       <div className="grid grid-cols-3 gap-1.5">
         <ActionBtn onClick={() => patch({ mirrored: !layer.mirrored })}>
@@ -469,26 +571,6 @@ function TextStylePanel({
         <ActionBtn danger onClick={() => removeLayer(layer.id)}>
           Delete
         </ActionBtn>
-      </div>
-
-      <div>
-        <div className="mb-1.5 text-[11px] text-bb-muted">Place at</div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {PLACE_AT_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => placeAt(p.id)}
-              className={cn(
-                "rounded-md border border-bb-border bg-bb-surface px-1.5 py-1.5 text-[11px] text-bb-muted hover:border-bb-accent/50 hover:text-bb-text",
-                layer.pieceId === p.pieceId &&
-                  "border-bb-accent/50 text-bb-text",
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
       </div>
     </div>
   );
@@ -579,13 +661,14 @@ function IconToggle({
   );
 }
 
-function SliderRow({
+function CounterField({
   label,
   value,
   min,
   max,
   step,
-  display,
+  decimals,
+  unit,
   onChange,
 }: {
   label: string;
@@ -593,25 +676,57 @@ function SliderRow({
   min: number;
   max: number;
   step: number;
-  display: string;
+  decimals: number;
+  unit?: string;
   onChange: (v: number) => void;
 }) {
+  const clamp = (n: number) =>
+    Math.min(max, Math.max(min, Math.round(n * 10 ** decimals) / 10 ** decimals));
+
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-[84px] shrink-0 text-[11px] text-bb-muted">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 flex-1 cursor-pointer accent-bb-accent"
-      />
-      <span className="w-10 text-right text-[11px] tabular-nums text-bb-muted">
-        {display}
-      </span>
-    </div>
+    <label className="flex flex-col gap-1">
+      <span className="text-[11px] text-bb-muted">{label}</span>
+      <div className="flex h-[38px] overflow-hidden rounded-lg border border-bb-border bg-bb-surface">
+        <button
+          type="button"
+          aria-label={`Decrease ${label}`}
+          onClick={() => onChange(clamp(value - step))}
+          className="flex w-8 shrink-0 items-center justify-center text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
+        >
+          −
+        </button>
+        <div className="relative min-w-0 flex-1 border-x border-bb-border">
+          <input
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={Number(value.toFixed(decimals))}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (Number.isFinite(n)) onChange(clamp(n));
+            }}
+            className={cn(
+              "h-full w-full bg-transparent text-center text-[13px] tabular-nums text-bb-text outline-none",
+              unit && "pr-7",
+            )}
+          />
+          {unit ? (
+            <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-bb-muted">
+              {unit}
+            </span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          aria-label={`Increase ${label}`}
+          onClick={() => onChange(clamp(value + step))}
+          className="flex w-8 shrink-0 items-center justify-center text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
+        >
+          +
+        </button>
+      </div>
+    </label>
   );
 }
 

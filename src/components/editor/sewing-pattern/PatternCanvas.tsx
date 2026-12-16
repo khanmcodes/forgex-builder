@@ -53,7 +53,10 @@ import {
   textLayerFromEditedContent,
 } from "./TextLayerInlineEditor";
 
-import type { PieceColors } from "@/lib/pieceColors";
+import {
+  pieceUsesFabricGradient,
+  type PieceColors,
+} from "@/lib/pieceColors";
 
 type PatternCanvasProps = {
   fabricColor: string;
@@ -206,6 +209,9 @@ export function PatternCanvas({
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
+      // Pattern sheet owns selection; don't let workspace chrome clear it.
+      e.stopPropagation();
+
       if (activeTool === "hand") {
         dragRef.current = { kind: "pan", x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
         setIsPanning(true);
@@ -745,10 +751,24 @@ export function PatternCanvas({
     reader.readAsDataURL(file);
   };
 
+  const onViewportPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      // Click on the dotted chrome (outside the pattern sheet) clears selection.
+      if (e.target !== e.currentTarget) return;
+      if (activeTool !== "select" && activeTool !== "hand") return;
+      if (activeTool === "hand") return;
+      lastTextTapRef.current = null;
+      moveOriginRef.current = null;
+      selectLayer(null);
+    },
+    [activeTool, selectLayer],
+  );
+
   return (
     <div
       ref={viewportRef}
       className="bb-pattern-dots absolute inset-0 overflow-hidden overscroll-none outline-none"
+      onPointerDown={onViewportPointerDown}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -876,7 +896,8 @@ export function PatternCanvas({
               key={piece.id}
               piece={piece}
               fabricFill={
-                colorMode === "gradient"
+                colorMode === "gradient" &&
+                pieceUsesFabricGradient(piece.id as PatternPieceId)
                   ? "url(#fabric-gradient-fill)"
                   : (pieceColors[piece.id as PatternPieceId] ?? fabricColor)
               }
