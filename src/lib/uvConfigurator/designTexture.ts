@@ -1,6 +1,59 @@
 import * as THREE from "three";
+import type { PatternPieceId } from "@/lib/designDocument";
+import { pieceUvWindowForGarment } from "./pieceUvWindowsFromSvg";
 import type { UvDecal } from "./types";
 import { rasterizeSvgBlobToCanvas } from "./svgCustomize";
+
+/**
+ * TEMP diagnostic: paint each piece UV window a solid color on the 3D
+ * texture so we can verify panel bounds. Set false before shipping.
+ */
+export const DEBUG_UV_PANEL_COLORS = false;
+
+const DEBUG_PANEL_COLORS: Record<PatternPieceId, string> = {
+  front: "#00e5ff",
+  back: "#ff2bd6",
+  "sleeve-left": "#39ff14",
+  "sleeve-right": "#ff8c00",
+  "neck-rib": "#ffe600",
+};
+
+const DEBUG_PANEL_ORDER: PatternPieceId[] = [
+  "front",
+  "back",
+  "sleeve-left",
+  "sleeve-right",
+  "neck-rib",
+];
+
+function paintDebugUvPanels(ctx: CanvasRenderingContext2D, texSize: number) {
+  // Dark base so unmapped atlas stays obvious.
+  ctx.fillStyle = "#1a1a1a";
+  ctx.fillRect(0, 0, texSize, texSize);
+
+  for (const pieceId of DEBUG_PANEL_ORDER) {
+    const win = pieceUvWindowForGarment(pieceId);
+    if (!win) continue;
+    ctx.fillStyle = DEBUG_PANEL_COLORS[pieceId];
+    ctx.globalAlpha = 0.92;
+    ctx.fillRect(
+      win.u0 * texSize,
+      win.v0 * texSize,
+      (win.u1 - win.u0) * texSize,
+      (win.v1 - win.v0) * texSize,
+    );
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(2, texSize * 0.0015);
+    ctx.strokeRect(
+      win.u0 * texSize,
+      win.v0 * texSize,
+      (win.u1 - win.u0) * texSize,
+      (win.v1 - win.v0) * texSize,
+    );
+  }
+  ctx.globalAlpha = 1;
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -177,6 +230,16 @@ export async function compositeDesignTexture(
   canvas.height = texSize;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+
+  if (DEBUG_UV_PANEL_COLORS) {
+    paintDebugUvPanels(ctx, texSize);
+    // Still draw decals on top so placement vs coloured islands is visible.
+    const visible = decals.filter((d) => d);
+    for (const decal of visible) {
+      await drawDecal(ctx, decal, texSize);
+    }
+    return canvas;
+  }
 
   if (baseFabricColor) {
     ctx.fillStyle = baseFabricColor;

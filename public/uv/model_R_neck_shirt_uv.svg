@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Auto-generated from model_R_neck_shirt.glb — OpenGL UV (v=0 bottom). Regenerate: node scripts/generate-uv-layout-svg.mjs -->
+<!-- Auto-generated from model_R_neck_shirt2.glb — OpenGL UV (v=0 bottom). Regenerate: node scripts/generate-uv-layout-svg.mjs -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" width="1024" height="1024">
   <defs />
   <g id="panels">
-    <rect id="c1" ElementName="FRONT" x="0.057335" y="0.260856" width="0.095162" height="0.192284" fill="#c8c8c8" />
-    <rect id="c2" ElementName="BACK" x="0.058549" y="0.480177" width="0.094182" height="0.236266" fill="#c8c8c8" />
-    <rect id="c3" ElementName="LEFT SLEEVE" x="0.016209" y="0.100000" width="0.074475" height="0.100000" fill="#c8c8c8" />
-    <rect id="c4" ElementName="RIGHT SLEEVE" x="0.124983" y="0.064870" width="0.083185" height="0.179871" fill="#c8c8c8" />
-    <rect id="c5" ElementName="NECK" x="0.019786" y="0.022519" width="0.165203" height="0.097481" fill="#c8c8c8" />
+    <rect id="c1" ElementName="FRONT" x="0.027610" y="0.242782" width="0.156462" height="0.210358" fill="#c8c8c8" />
+    <rect id="c2" ElementName="BACK" x="0.027191" y="0.483112" width="0.159184" height="0.233332" fill="#c8c8c8" />
+    <rect id="c3" ElementName="LEFT SLEEVE" x="0.016209" y="0.066340" width="0.084709" height="0.124669" fill="#c8c8c8" />
+    <rect id="c4" ElementName="RIGHT SLEEVE" x="0.123894" y="0.066285" width="0.084274" height="0.124669" fill="#c8c8c8" />
+    <rect id="c5" ElementName="NECK" x="0.019786" y="0.022519" width="0.165203" height="0.012426" fill="#c8c8c8" />
   </g>
 </svg>

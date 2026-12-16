@@ -20,20 +20,13 @@ export function sleeveUvFlipV(pieceId: PatternPieceId): boolean {
 }
 
 /**
- * Left sleeve: prefer the outer/front arm island (V≈0.10–0.20). The older
- * V≈0.065–0.26 window was dominated by back-of-arm samples, so pattern
- * “top centre” painted behind the sleeve when viewed from the front.
+ * Optional per-piece UV window overrides. Prefer regenerating
+ * `uvPanelBounds` / the layout SVG instead of hard-coding crops here —
+ * cropped windows caused incomplete sleeve coverage and scale mismatch.
  */
 export const SLEEVE_UV_WINDOW_OVERRIDE: Partial<
   Record<PatternPieceId, PieceUvWindow>
-> = {
-  "sleeve-left": {
-    u0: 0.016208790242671967,
-    u1: 0.09068343043327332,
-    v0: 0.1,
-    v1: 0.2,
-  },
-};
+> = {};
 
 export function sleeveUvWindowOverride(
   pieceId: PatternPieceId,

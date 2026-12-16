@@ -4,6 +4,9 @@ import type { PieceUvWindow } from "@/lib/printUvCalibration";
 /**
  * Panel UV bounds — must stay in sync with `public/uv/model_R_neck_shirt_uv.svg`
  * (regenerate via `node scripts/generate-uv-layout-svg.mjs`).
+ *
+ * Derived from largest UV connected-component per 3D region (non-overlapping
+ * AABBs). Sleeves are symmetric; neck is the low-V collar band only.
  */
 export const R_NECK_SHIRT_SVG_PANELS: Record<
   string,
@@ -11,39 +14,38 @@ export const R_NECK_SHIRT_SVG_PANELS: Record<
 > = {
   c1: {
     elementName: "FRONT",
-    u0: 0.05733499675989151,
-    v0: 0.2608559727668762,
-    u1: 0.15249700844287872,
-    v1: 0.4531397819519043,
+    u0: 0.02761,
+    v0: 0.242782,
+    u1: 0.184073,
+    v1: 0.45314,
   },
   c2: {
     elementName: "BACK",
-    u0: 0.05854851007461548,
-    v0: 0.4801771640777588,
-    u1: 0.1527305543422699,
-    v1: 0.7164435386657715,
+    u0: 0.027191,
+    v0: 0.483112,
+    u1: 0.186375,
+    v1: 0.716444,
   },
   c3: {
     elementName: "LEFT SLEEVE",
-    /** Front/outer arm island — not the back-heavy V≈0.065–0.26 AABB. */
-    u0: 0.016208790242671967,
-    v0: 0.1,
-    u1: 0.09068343043327332,
-    v1: 0.2,
+    u0: 0.016209,
+    v0: 0.06634,
+    u1: 0.100918,
+    v1: 0.191009,
   },
   c4: {
     elementName: "RIGHT SLEEVE",
-    u0: 0.124983,
-    v0: 0.0648697018623352,
-    u1: 0.2081683725118637,
-    v1: 0.244741,
+    u0: 0.123894,
+    v0: 0.066285,
+    u1: 0.208168,
+    v1: 0.190954,
   },
   c5: {
     elementName: "NECK",
-    u0: 0.019785985350608826,
-    v0: 0.02251875400543213,
-    u1: 0.18498913943767548,
-    v1: 0.12,
+    u0: 0.019786,
+    v0: 0.022519,
+    u1: 0.184989,
+    v1: 0.034944,
   },
 };
 
