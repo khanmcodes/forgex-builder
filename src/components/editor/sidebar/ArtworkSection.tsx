@@ -1,13 +1,9 @@
 "use client";
 
 import { useRef } from "react";
-import { Circle, ImageIcon, Minus, Square, Type } from "lucide-react";
+import { ImageIcon, Type } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
-import {
-  requestPatternShape,
-  requestPatternTool,
-} from "../sewing-pattern/patternToolBridge";
-import type { ShapeKind } from "@/lib/designDocument";
+import { requestPatternTool } from "../sewing-pattern/patternToolBridge";
 
 export function ArtworkSection() {
   const { addImageLayer, addTextLayer, activePieceId, selectedLayer } =
@@ -44,17 +40,11 @@ export function ArtworkSection() {
     reader.readAsDataURL(file);
   };
 
-  /** Arms the shapes tool with the chosen kind — then click-drag on a piece. */
-  const armShape = (shapeKind: ShapeKind) => {
-    requestPatternShape(shapeKind);
-  };
-
   return (
     <section>
       <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Artwork</h3>
       <p className="mb-2.5 text-[12px] leading-snug text-bb-muted">
-        {selectionLabel ??
-          "Add text/image, or pick a shape then click-and-drag on a pattern piece."}
+        {selectionLabel ?? "Add text or an image on the active pattern piece."}
       </p>
       <input
         ref={fileRef}
@@ -84,36 +74,6 @@ export function ArtworkSection() {
           Text
         </button>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
-        <ShapeQuick label="Rect" icon={Square} onClick={() => armShape("rect")} />
-        <ShapeQuick
-          label="Ellipse"
-          icon={Circle}
-          onClick={() => armShape("circle")}
-        />
-        <ShapeQuick label="Line" icon={Minus} onClick={() => armShape("line")} />
-      </div>
     </section>
-  );
-}
-
-function ShapeQuick({
-  label,
-  icon: Icon,
-  onClick,
-}: {
-  label: string;
-  icon: typeof Square;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex flex-col items-center gap-1 rounded-md border border-bb-border bg-bb-surface py-2 text-[11px] text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text"
-    >
-      <Icon className="h-4 w-4" strokeWidth={1.75} />
-      {label}
-    </button>
   );
 }

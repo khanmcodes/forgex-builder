@@ -67,12 +67,19 @@ export function buildPatternPieceSvg(
   const prints = `<g>${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}mm" height="${totalH}mm" viewBox="0 0 ${totalW} ${totalH}">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${totalW}mm" height="${totalH}mm" viewBox="0 0 ${totalW} ${totalH}">
   ${gradientDef}
-  <path d="${path}" fill="${fabricFill}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>
+  <path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>
   ${centerLine}
   ${prints}
 </svg>`;
+}
+
+function escAttr(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;");
 }
 
 export function patternPieceIds(): PatternPieceId[] {
@@ -123,9 +130,9 @@ export function buildFullPatternSheetSvg(opts: Omit<PieceExportOptions, "bleedMm
       (piece.kind === "sleeve" || piece.kind === "body")
         ? `<line x1="${cx}" y1="${y + (piece.kind === "body" ? h * 0.06 : h * 0.12)}" x2="${cx}" y2="${y + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 4" opacity="0.9"/>`
         : "";
-    const label = `<text x="${cx}" y="${y - 22}" text-anchor="middle" fill="#1a1a1a" font-size="24" font-weight="600">${piece.label}</text>`;
+    const label = `<text x="${cx}" y="${y - 22}" text-anchor="middle" fill="#1a1a1a" font-size="24" font-weight="600">${escAttr(piece.label)}</text>`;
     const prints = `<g transform="translate(${x}, ${y})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
-  return `<g id="piece-${piece.id}"><path d="${path}" fill="${fabricFill}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>${centerLine}${label}${prints}</g>`;
+  return `<g id="piece-${piece.id}"><path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>${centerLine}${label}${prints}</g>`;
   }).join("");
 
   return `<?xml version="1.0" encoding="UTF-8"?>

@@ -145,9 +145,16 @@ async function drawDecal(
       ctx.restore();
       return;
     }
+    // Fit inside the UV layer box (same mm→UV rect as text), not height×aspect.
+    const boxW = Math.max(1, (decal.w ?? decal.h) * texSize);
+    const boxH = Math.max(1, decal.h * texSize);
     const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-    const drawH = decal.h * texSize;
-    const drawW = drawH * aspect;
+    let drawW = boxW;
+    let drawH = boxW / aspect;
+    if (drawH > boxH) {
+      drawH = boxH;
+      drawW = boxH * aspect;
+    }
     const logo = await rasterizeLogoHighRes(decal.src, drawW, drawH);
     ctx.translate(-drawW / 2, -drawH / 2);
     if (logo) ctx.drawImage(logo, 0, 0, drawW, drawH);

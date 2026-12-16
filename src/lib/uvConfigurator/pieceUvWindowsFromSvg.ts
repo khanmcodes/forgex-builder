@@ -1,6 +1,7 @@
 import type { PatternPieceId } from "@/lib/designDocument";
 import type { PieceUvWindow } from "@/lib/printUvCalibration";
 import { ELEMENT_TO_PIECE } from "./constants";
+import { sleeveUvWindowOverride } from "./pieceSleeveUvAxes";
 import { parseSvgDocument } from "./svgCustomize";
 import { pieceUvWindowFromSvgLayout } from "./uvPanelBounds";
 
@@ -52,5 +53,5 @@ export async function loadPieceUvWindowsFromSvgUrl(
 export function pieceUvWindowForGarment(
   pieceId: PatternPieceId,
 ): PieceUvWindow | null {
-  return pieceUvWindowFromSvgLayout(pieceId);
+  return sleeveUvWindowOverride(pieceId) ?? pieceUvWindowFromSvgLayout(pieceId);
 }

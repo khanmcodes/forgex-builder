@@ -62,7 +62,13 @@ export function svgLetterSpacingValue(layer: TextPrintLayer): number | undefined
   return layer.letterSpacing;
 }
 
+/**
+ * Safe `font-family` attribute value for exported SVG markup.
+ * Never emits raw `"` — that terminates a double-quoted XML attribute early
+ * and makes viewers refuse to open the file.
+ */
 export function quoteFontFamily(fontFamily: string) {
-  const escaped = fontFamily.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  return `"${escaped}", sans-serif`;
+  const cleaned = fontFamily.replace(/["']/g, "").trim() || "sans-serif";
+  if (/sans-serif/i.test(cleaned)) return cleaned;
+  return `${cleaned}, sans-serif`;
 }

@@ -3,7 +3,11 @@ import {
   PATTERN_PIECES,
 } from "@/components/editor/sewing-pattern/patternData";
 import type { PatternPieceId } from "@/lib/designDocument";
-import { sleeveUsesSwappedUvAxes } from "@/lib/uvConfigurator/pieceSleeveUvAxes";
+import {
+  sleeveUvFlipU,
+  sleeveUvFlipV,
+  sleeveUsesSwappedUvAxes,
+} from "@/lib/uvConfigurator/pieceSleeveUvAxes";
 import { pieceLocalUToNormalized } from "@/lib/uvConfigurator/pieceUvMapping";
 import { pieceUvWindowForGarment } from "@/lib/uvConfigurator/pieceUvWindowsFromSvg";
 
@@ -86,12 +90,17 @@ export function uvRectForLayer(
     let lu1 = (transform.yMm + transform.heightMm) / pieceH;
     let lv0 = transform.xMm / pieceW;
     let lv1 = (transform.xMm + transform.widthMm) / pieceW;
-    // Left sleeve atlas runs opposite along U vs pattern Y.
-    if (pieceId === "sleeve-left") {
+    if (sleeveUvFlipU(pieceId)) {
       const a = 1 - lu1;
       const b = 1 - lu0;
       lu0 = a;
       lu1 = b;
+    }
+    if (sleeveUvFlipV(pieceId)) {
+      const a = 1 - lv1;
+      const b = 1 - lv0;
+      lv0 = a;
+      lv1 = b;
     }
     lu0 = clamp01(lu0);
     lu1 = clamp01(lu1);

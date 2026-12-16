@@ -14,6 +14,7 @@ function esc(value: string) {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
 
@@ -47,7 +48,9 @@ function singleLayerMarkup(layer: PrintLayer): string {
 
   let inner = "";
   if (layer.type === "image") {
-    inner = `<image href="${esc(layer.src)}" x="0" y="0" width="${widthMm}" height="${heightMm}" preserveAspectRatio="xMidYMid meet"/>`;
+    const src = esc(layer.src);
+    // Both href + xlink:href for Illustrator / older SVG viewers.
+    inner = `<image href="${src}" xlink:href="${src}" x="0" y="0" width="${widthMm}" height="${heightMm}" preserveAspectRatio="xMidYMid meet"/>`;
   } else if (layer.type === "text") {
     inner = textLayerMarkup(layer, widthMm, heightMm);
   } else if (layer.type === "shape" && layer.shapeKind === "rect") {

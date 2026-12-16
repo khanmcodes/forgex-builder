@@ -6,7 +6,11 @@ import { patternSheetRotationDegFor3d } from "./piecePreviewSheetRotation";
 import type { PrintLayer, PatternPieceId } from "@/lib/designDocument";
 import { visibleLayersFor3d } from "@/lib/designDocument";
 import { getPieceUvWindow, uvRectForLayer } from "@/lib/printUvCalibration";
-import { sleeveUsesSwappedUvAxes } from "./pieceSleeveUvAxes";
+import {
+  sleeveUvFlipU,
+  sleeveUvFlipV,
+  sleeveUsesSwappedUvAxes,
+} from "./pieceSleeveUvAxes";
 import { normalizedUToPieceX } from "./pieceUvMapping";
 import { PIECE_TO_ELEMENT } from "./constants";
 import type { UvDecal } from "./types";
@@ -89,9 +93,7 @@ export function printLayerToUvDecal(
       font: layer.fontFamily,
       fontWeight: layer.fontWeight,
       color: layer.fill,
-      // Left sleeve UV is mirrored vs the sewing pattern.
-      mirrored:
-        pieceId === "sleeve-left" ? !layer.mirrored : Boolean(layer.mirrored),
+      mirrored: Boolean(layer.mirrored),
     };
   }
 
@@ -105,7 +107,6 @@ export function printLayerToUvDecal(
       h,
       rot,
       region,
-      mirrored: pieceId === "sleeve-left",
       src: layer.src,
     };
   }
@@ -133,9 +134,9 @@ export function uvCenterToPieceTopLeftMm(
   const lv = (v - win.v0) / dv;
 
   if (sleeveUsesSwappedUvAxes(pieceId)) {
-    // Inverse of X→V / Y→U (and left-sleeve U flip) in uvRectForLayer.
-    const luPiece = pieceId === "sleeve-left" ? 1 - lu : lu;
-    const xMm = lv * pw - widthMm / 2;
+    const luPiece = sleeveUvFlipU(pieceId) ? 1 - lu : lu;
+    const lvPiece = sleeveUvFlipV(pieceId) ? 1 - lv : lv;
+    const xMm = lvPiece * pw - widthMm / 2;
     const yMm = luPiece * ph - heightMm / 2;
     return {
       xMm: Math.max(0, Math.min(pw - widthMm, xMm)),

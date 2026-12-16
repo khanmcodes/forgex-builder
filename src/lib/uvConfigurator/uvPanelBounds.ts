@@ -25,10 +25,11 @@ export const R_NECK_SHIRT_SVG_PANELS: Record<
   },
   c3: {
     elementName: "LEFT SLEEVE",
+    /** Front/outer arm island — not the back-heavy V≈0.065–0.26 AABB. */
     u0: 0.016208790242671967,
-    v0: 0.06481540203094482,
-    u1: 0.094603,
-    v1: 0.259223,
+    v0: 0.1,
+    u1: 0.09068343043327332,
+    v1: 0.2,
   },
   c4: {
     elementName: "RIGHT SLEEVE",

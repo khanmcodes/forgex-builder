@@ -16,13 +16,9 @@ import {
   PX_PER_CM,
   type PatternUnit,
 } from "./patternData";
-import type { ShapeKind } from "@/lib/designDocument";
-import {
-  registerPatternShapeController,
-  registerPatternToolController,
-} from "./patternToolBridge";
+import { registerPatternToolController } from "./patternToolBridge";
 
-export type PatternTool = "select" | "hand" | "image" | "text" | "shapes";
+export type PatternTool = "select" | "hand" | "image" | "text";
 
 /** User-facing zoom UI (100 = default framed view of the pattern). */
 export const PATTERN_ZOOM_MIN = 0;
@@ -100,8 +96,6 @@ type PatternViewportContextValue = {
   setShowAnnotations: (v: boolean) => void;
   activeTool: PatternTool;
   setActiveTool: (t: PatternTool) => void;
-  shapeKind: ShapeKind;
-  setShapeKind: (k: ShapeKind) => void;
   fitToView: () => void;
   syncLayoutAtDisplayZoom: (displayZoom: number) => void;
   viewportRef: React.RefObject<HTMLDivElement | null>;
@@ -142,7 +136,6 @@ export function PatternViewportProvider({
     [onShowAnnotationsChange, showAnnotationsControlled],
   );
   const [activeTool, setActiveTool] = useState<PatternTool>("select");
-  const [shapeKind, setShapeKind] = useState<ShapeKind>("rect");
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
@@ -207,10 +200,8 @@ export function PatternViewportProvider({
 
   useEffect(() => {
     registerPatternToolController(setActiveTool);
-    registerPatternShapeController(setShapeKind);
     return () => {
       registerPatternToolController(null);
-      registerPatternShapeController(null);
     };
   }, []);
 
@@ -227,8 +218,6 @@ export function PatternViewportProvider({
       setShowAnnotations,
       activeTool,
       setActiveTool,
-      shapeKind,
-      setShapeKind,
       fitToView,
       syncLayoutAtDisplayZoom,
       viewportRef,
@@ -242,7 +231,6 @@ export function PatternViewportProvider({
       showAnnotations,
       setShowAnnotations,
       activeTool,
-      shapeKind,
       fitToView,
       syncLayoutAtDisplayZoom,
       setZoomAnchored,

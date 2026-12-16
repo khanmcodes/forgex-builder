@@ -34,7 +34,6 @@ import type {
   ImagePrintLayer,
   PatternPieceId,
   PrintLayer,
-  ShapeKind,
   TextPrintLayer,
 } from "@/lib/designDocument";
 import { fitImageToMm } from "@/lib/designDocument";
@@ -83,7 +82,6 @@ export function PatternCanvas({
     setActivePieceId,
     addImageLayer,
     addTextLayer,
-    addShapeLayer,
     pasteLayerClone,
     pasteImageFromClipboard,
     commitHistory,
@@ -109,7 +107,6 @@ export function PatternCanvas({
     setZoomAnchored,
     renderZoomPercent,
     syncLayoutAtDisplayZoom,
-    shapeKind,
   } = usePatternViewport();
 
   const dragRef = useRef<
@@ -138,26 +135,9 @@ export function PatternCanvas({
         startAngleDeg: number;
         startRotationDeg: number;
       }
-    | {
-        kind: "createShape";
-        pieceId: PatternPieceId;
-        shapeKind: ShapeKind;
-        startX: number;
-        startY: number;
-        ox: number;
-        oy: number;
-      }
     | null
   >(null);
   const [isPanning, setIsPanning] = useState(false);
-  const [shapeDraft, setShapeDraft] = useState<{
-    pieceId: PatternPieceId;
-    shapeKind: ShapeKind;
-    xMm: number;
-    yMm: number;
-    widthMm: number;
-    heightMm: number;
-  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingPlaceRef = useRef<{ xMm: number; yMm: number; pieceId: PatternPieceId } | null>(
     null,
@@ -355,31 +335,6 @@ export function PatternCanvas({
         return;
       }
 
-      if (activeTool === "shapes" && pieceId) {
-        const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
-        if (local) {
-          dragRef.current = {
-            kind: "createShape",
-            pieceId,
-            shapeKind,
-            startX: pt.xMm,
-            startY: pt.yMm,
-            ox: local.xMm,
-            oy: local.yMm,
-          };
-          setShapeDraft({
-            pieceId,
-            shapeKind,
-            xMm: local.xMm,
-            yMm: local.yMm,
-            widthMm: 0,
-            heightMm: 0,
-          });
-          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-        }
-        return;
-      }
-
       if (activeTool === "image" && pieceId) {
         const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
         if (local) {
@@ -394,7 +349,6 @@ export function PatternCanvas({
     },
     [
       activeTool,
-      addShapeLayer,
       addTextLayer,
       hitTestLayer,
       pan.x,
@@ -419,31 +373,6 @@ export function PatternCanvas({
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
         setPan({ x: drag.px + dx, y: drag.py + dy });
-        return;
-      }
-
-      if (drag.kind === "createShape") {
-        const pt = patternPointFromEvent(e.clientX, e.clientY);
-        if (!pt) return;
-        const startLocal = globalMmToPieceLocal(
-          drag.pieceId,
-          drag.startX,
-          drag.startY,
-        );
-        const nowLocal = globalMmToPieceLocal(drag.pieceId, pt.xMm, pt.yMm);
-        if (!startLocal || !nowLocal) return;
-        const x0 = Math.min(startLocal.xMm, nowLocal.xMm);
-        const y0 = Math.min(startLocal.yMm, nowLocal.yMm);
-        const w = Math.abs(nowLocal.xMm - startLocal.xMm);
-        const h = Math.abs(nowLocal.yMm - startLocal.yMm);
-        setShapeDraft({
-          pieceId: drag.pieceId,
-          shapeKind: drag.shapeKind,
-          xMm: x0,
-          yMm: y0,
-          widthMm: w,
-          heightMm: h,
-        });
         return;
       }
 
@@ -608,42 +537,6 @@ export function PatternCanvas({
   const onPointerUp = useCallback(
     (e?: React.PointerEvent) => {
       const drag = dragRef.current;
-      if (drag?.kind === "createShape" && e) {
-        const pt = patternPointFromEvent(e.clientX, e.clientY);
-        const startLocal = globalMmToPieceLocal(
-          drag.pieceId,
-          drag.startX,
-          drag.startY,
-        );
-        const endLocal = pt
-          ? globalMmToPieceLocal(drag.pieceId, pt.xMm, pt.yMm)
-          : null;
-        if (startLocal && endLocal) {
-          const x0 = Math.min(startLocal.xMm, endLocal.xMm);
-          const y0 = Math.min(startLocal.yMm, endLocal.yMm);
-          const w = Math.abs(endLocal.xMm - startLocal.xMm);
-          const h = Math.abs(endLocal.yMm - startLocal.yMm);
-          // Ignore tiny clicks — require a real drag to commit a shape.
-          if (w >= 6 || h >= 6) {
-            addShapeLayer({
-              shapeKind: drag.shapeKind,
-              pieceId: drag.pieceId,
-              side: patternSide,
-              atMm: {
-                xMm: x0,
-                yMm: y0,
-                widthMm: Math.max(8, w),
-                heightMm: Math.max(
-                  drag.shapeKind === "line" ? 4 : 8,
-                  h,
-                ),
-              },
-            });
-            requestPatternTool("select");
-          }
-        }
-        setShapeDraft(null);
-      }
       if (drag?.kind === "move" && e) {
         const layer = layers.find((l) => l.id === drag.layerId);
         const origin = moveOriginRef.current;
@@ -678,12 +571,10 @@ export function PatternCanvas({
       setIsPanning(false);
     },
     [
-      addShapeLayer,
       beginTextEdit,
       commitHistory,
       layers,
       patternPointFromEvent,
-      patternSide,
     ],
   );
 
@@ -917,7 +808,7 @@ export function PatternCanvas({
           "absolute origin-top-left touch-none will-change-transform",
           activeTool === "hand" && (isPanning ? "cursor-grabbing" : "cursor-grab"),
           activeTool === "select" && "cursor-default",
-          (activeTool === "image" || activeTool === "text" || activeTool === "shapes") &&
+          (activeTool === "image" || activeTool === "text") &&
             "cursor-crosshair",
         )}
         style={{
@@ -1013,9 +904,6 @@ export function PatternCanvas({
               />
             );
           })}
-          {shapeDraft && (
-            <ShapeDraftOverlay draft={shapeDraft} />
-          )}
         </svg>
       </div>
       {editingTextLayer && (
@@ -1056,75 +944,11 @@ export function PatternCanvas({
   );
 }
 
-function ShapeDraftOverlay({
-  draft,
-}: {
-  draft: {
-    pieceId: PatternPieceId;
-    shapeKind: ShapeKind;
-    xMm: number;
-    yMm: number;
-    widthMm: number;
-    heightMm: number;
-  };
-}) {
-  const piece = PATTERN_PIECES.find((p) => p.id === draft.pieceId);
-  if (!piece || draft.widthMm < 1 && draft.heightMm < 1) return null;
-  const ox = piece.xCm * MM_PER_CM;
-  const oy = piece.yCm * MM_PER_CM;
-  const { xMm, yMm, widthMm, heightMm, shapeKind } = draft;
-  return (
-    <g
-      transform={`translate(${ox + xMm}, ${oy + yMm})`}
-      pointerEvents="none"
-      opacity={0.85}
-    >
-      {shapeKind === "rect" && (
-        <rect
-          x={0}
-          y={0}
-          width={widthMm}
-          height={heightMm}
-          fill="rgba(255,255,255,0.25)"
-          stroke="#5a7255"
-          strokeWidth={1.5}
-          strokeDasharray="4 3"
-        />
-      )}
-      {shapeKind === "circle" && (
-        <ellipse
-          cx={widthMm / 2}
-          cy={heightMm / 2}
-          rx={Math.max(0, widthMm / 2)}
-          ry={Math.max(0, heightMm / 2)}
-          fill="rgba(255,255,255,0.25)"
-          stroke="#5a7255"
-          strokeWidth={1.5}
-          strokeDasharray="4 3"
-        />
-      )}
-      {shapeKind === "line" && (
-        <line
-          x1={0}
-          y1={heightMm / 2}
-          x2={widthMm}
-          y2={heightMm / 2}
-          stroke="#5a7255"
-          strokeWidth={2}
-          strokeDasharray="4 3"
-        />
-      )}
-    </g>
-  );
-}
-
 function PlacementHint({ activeTool }: { activeTool: PatternTool }) {
   const message =
     activeTool === "text"
       ? "Click a piece to place text · drag to move after"
-      : activeTool === "image"
-        ? "Click a piece to place an image · or drop a file onto the pattern"
-        : "Click and drag on a piece to draw the selected shape";
+      : "Click a piece to place an image · or drop a file onto the pattern";
   return (
     <div
       className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-lg border border-bb-accent/40 bg-white px-3 py-1.5 text-[12px] text-bb-text shadow-md dark:bg-bb-surface/95"

@@ -32,7 +32,7 @@ export const PIECE_TO_ELEMENT: Record<PatternPieceId, string> = {
 };
 
 /** Bump when `public/uv/model_R_neck_shirt_uv.svg` changes (cache-bust). */
-export const R_NECK_SHIRT_UV_LAYOUT_REV = 3;
+export const R_NECK_SHIRT_UV_LAYOUT_REV = 4;
 
 export const R_NECK_SHIRT_UV_CONFIG = {
   printMesh: "shirt",

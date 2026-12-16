@@ -107,8 +107,11 @@ loader.parse(ab, "", (gltf) => {
     const b = boundsForPanel(mesh, p.filter);
     if (b.n < 10) console.warn(`Low vert count for ${p.name}:`, b.n);
     if (p.name === "LEFT SLEEVE") {
-      b.u1 = Math.min(b.u1, 0.094603);
-      b.v1 = Math.min(b.v1, 0.259223);
+      // Front/outer arm island (avoids back-of-arm + chest overlap).
+      b.u0 = Math.max(b.u0, 0.016209);
+      b.u1 = Math.min(b.u1, 0.090683);
+      b.v0 = Math.max(b.v0, 0.1);
+      b.v1 = Math.min(b.v1, 0.2);
     }
     if (p.name === "RIGHT SLEEVE") {
       b.u0 = Math.max(b.u0, 0.124983);

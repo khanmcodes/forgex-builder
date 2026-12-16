@@ -6,7 +6,8 @@ import type { PatternPieceId } from "@/lib/designDocument";
  * Does not change pattern data or SVG — preview compositor only.
  */
 const PATTERN_SHEET_ROTATION_DEG: Partial<Record<PatternPieceId, number>> = {
-  "sleeve-left": 90,
+  /** Opposite sign: left sleeve UV winds opposite the right. */
+  "sleeve-left": -90,
   "sleeve-right": 90,
 };
 
