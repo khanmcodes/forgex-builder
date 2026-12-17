@@ -29,11 +29,13 @@ import { getModelById } from "./modelCatalog";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { normalizeHex } from "@/lib/color";
 import {
+  createDefaultPieceColors,
   createUniformPieceColors,
   normalizePieceColors,
   pieceColorsAreUniform,
   type PieceColors,
 } from "@/lib/pieceColors";
+import { DEFAULT_FABRIC_COLOR } from "@/lib/kitFabricColors";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import {
   loadDefaultCustomizePanels,
@@ -42,10 +44,29 @@ import {
 
 export type ViewMode = "sewing" | "split" | "3d";
 
-const DARK_BACKDROP = "#34373C";
-const LIGHT_BACKDROP = "#E8E8EC";
+const DARK_BACKDROP = "#191a1c";
+const LIGHT_BACKDROP = "#f6f6f6";
 const DARK_BACKDROP_FALLBACK = "#121214";
-const LIGHT_BACKDROP_FALLBACK = "#F3F3F5";
+const LIGHT_BACKDROP_FALLBACK = "#f6f6f6";
+
+/** Colours the theme toggle is allowed to swap (defaults + prior defaults). */
+const THEME_LINKED_BACKDROPS = new Set(
+  [
+    DARK_BACKDROP,
+    LIGHT_BACKDROP,
+    DARK_BACKDROP_FALLBACK,
+    LIGHT_BACKDROP_FALLBACK,
+    "#34373C",
+  ].map((hex) => normalizeHex(hex).toUpperCase()),
+);
+
+function backdropForTheme(theme: "light" | "dark") {
+  return theme === "light" ? LIGHT_BACKDROP : DARK_BACKDROP;
+}
+
+function isThemeLinkedBackdrop(hex: string) {
+  return THEME_LINKED_BACKDROPS.has(normalizeHex(hex).toUpperCase());
+}
 
 export function EditorWorkspace() {
   return (
@@ -91,9 +112,9 @@ function EditorWorkspaceInner() {
   const [previewView, setPreviewView] = useState<"front" | "back" | "side">(
     "front",
   );
-  const [fabricColor, setFabricColorRaw] = useState("#8B3A3B");
+  const [fabricColor, setFabricColorRaw] = useState(DEFAULT_FABRIC_COLOR);
   const [pieceColors, setPieceColorsRaw] = useState<PieceColors>(() =>
-    createUniformPieceColors("#8B3A3B"),
+    createDefaultPieceColors(DEFAULT_FABRIC_COLOR),
   );
   const [colorMode, setColorMode] = useState<"solid" | "gradient">("solid");
 
@@ -110,7 +131,7 @@ function EditorWorkspaceInner() {
     }
   }, []);
   const [fabricGradient, setFabricGradient] = useState<FabricGradient>(() =>
-    createDefaultFabricGradient("#8B3A3B"),
+    createDefaultFabricGradient(DEFAULT_FABRIC_COLOR),
   );
   const [uvPanelSeed, setUvPanelSeed] = useState<CustomizePanel[] | null>(null);
   const [uvCustomizeSaved, setUvCustomizeSaved] = useState<
@@ -148,7 +169,9 @@ function EditorWorkspaceInner() {
     [fabricColor],
   );
 
-  const [backdropColor, setBackdropColor] = useState("#34373C");
+  const [backdropColor, setBackdropColor] = useState(DARK_BACKDROP);
+  /** When true, theme toggles drive the studio backdrop colour. */
+  const [backdropFollowsTheme, setBackdropFollowsTheme] = useState(true);
   const [backdropBrightness, setBackdropBrightness] = useState(1);
   const [backdropContrast, setBackdropContrast] = useState(1);
   const [studioBackdrop, setStudioBackdrop] = useState(true);
@@ -161,26 +184,14 @@ function EditorWorkspaceInner() {
   const { theme } = useTheme();
 
   useEffect(() => {
-    setBackdropColor((current) => {
-      const normalized = current.toUpperCase();
-      if (theme === "light") {
-        if (
-          normalized === DARK_BACKDROP.toUpperCase() ||
-          normalized === DARK_BACKDROP_FALLBACK.toUpperCase()
-        ) {
-          return LIGHT_BACKDROP;
-        }
-        return current;
-      }
-      if (
-        normalized === LIGHT_BACKDROP.toUpperCase() ||
-        normalized === LIGHT_BACKDROP_FALLBACK.toUpperCase()
-      ) {
-        return DARK_BACKDROP;
-      }
-      return current;
-    });
-  }, [theme]);
+    if (!backdropFollowsTheme) return;
+    setBackdropColor(backdropForTheme(theme));
+  }, [theme, backdropFollowsTheme]);
+
+  const onBackdropColorChange = useCallback((color: string) => {
+    setBackdropFollowsTheme(false);
+    setBackdropColor(normalizeHex(color));
+  }, []);
 
   const patchPreviewScene = useCallback((partial: Partial<PreviewSceneState>) => {
     setPreviewScene((scene) => ({ ...scene, ...partial }));
@@ -201,22 +212,29 @@ function EditorWorkspaceInner() {
     [patchPreviewScene],
   );
 
-  const applyDefaults = useCallback((d: SavedEditorDefaults) => {
-    setFabricColorRaw(d.fabricColor);
-    setPieceColorsRaw(normalizePieceColors(d.pieceColors, d.fabricColor));
-    setColorMode(d.colorMode);
-    setFabricGradient(d.fabricGradient);
-    setBackdropColor(d.backdropColor);
-    setBackdropBrightness(d.backdropBrightness);
-    setBackdropContrast(d.backdropContrast);
-    setStudioBackdrop(d.studioBackdrop);
-    setLabelColor(d.labelColor);
-    setPreviewScene(normalizePreviewScene(d.previewScene));
-    setView360Synced(d.previewScene.autoRotate3d);
-    if (d.uvCustomizePanels?.length) {
-      setUvCustomizeSaved(d.uvCustomizePanels);
-    }
-  }, [setView360Synced]);
+  const applyDefaults = useCallback(
+    (d: SavedEditorDefaults) => {
+      setFabricColorRaw(d.fabricColor);
+      setPieceColorsRaw(normalizePieceColors(d.pieceColors, d.fabricColor));
+      setColorMode(d.colorMode);
+      setFabricGradient(d.fabricGradient);
+      const linked = isThemeLinkedBackdrop(d.backdropColor);
+      setBackdropFollowsTheme(linked);
+      setBackdropColor(
+        linked ? backdropForTheme(theme) : normalizeHex(d.backdropColor),
+      );
+      setBackdropBrightness(d.backdropBrightness);
+      setBackdropContrast(d.backdropContrast);
+      setStudioBackdrop(d.studioBackdrop);
+      setLabelColor(d.labelColor);
+      setPreviewScene(normalizePreviewScene(d.previewScene));
+      setView360Synced(d.previewScene.autoRotate3d);
+      if (d.uvCustomizePanels?.length) {
+        setUvCustomizeSaved(d.uvCustomizePanels);
+      }
+    },
+    [setView360Synced, theme],
+  );
 
   const onSaveDefaults = useCallback(() => {
     saveDefaults({
@@ -380,7 +398,7 @@ function EditorWorkspaceInner() {
             fabricGradient={fabricGradient}
             onFabricGradientChange={setFabricGradient}
             backdropColor={backdropColor}
-            onBackdropColorChange={setBackdropColor}
+            onBackdropColorChange={onBackdropColorChange}
             studioBackdrop={studioBackdrop}
             onStudioBackdropChange={setStudioBackdrop}
             previewScene={previewScene}

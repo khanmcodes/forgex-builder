@@ -6,7 +6,11 @@ import {
   createDefaultFabricGradient,
   type FabricGradient,
 } from "@/lib/fabricGradient";
-import type { PieceColors } from "@/lib/pieceColors";
+import {
+  createDefaultPieceColors,
+  type PieceColors,
+} from "@/lib/pieceColors";
+import { DEFAULT_FABRIC_COLOR } from "@/lib/kitFabricColors";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 
 const STORAGE_KEY = "forgex-default-settings";
@@ -50,10 +54,11 @@ export function clearSavedDefaults() {
 
 export function factoryDefaults(): SavedEditorDefaults {
   return {
-    fabricColor: "#8B3A3B",
+    fabricColor: DEFAULT_FABRIC_COLOR,
+    pieceColors: createDefaultPieceColors(DEFAULT_FABRIC_COLOR),
     colorMode: "solid",
-    fabricGradient: createDefaultFabricGradient("#8B3A3B"),
-    backdropColor: "#34373C",
+    fabricGradient: createDefaultFabricGradient(DEFAULT_FABRIC_COLOR),
+    backdropColor: "#25282C",
     backdropBrightness: 1,
     backdropContrast: 1,
     studioBackdrop: true,

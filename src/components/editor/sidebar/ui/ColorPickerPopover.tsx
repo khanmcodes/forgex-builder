@@ -77,10 +77,7 @@ export function ColorWheelTrigger({
             title={title}
             initialHex={normalizeHex(value)}
             onCancel={() => setOpen(false)}
-            onApply={(hex) => {
-              onApply(hex);
-              setOpen(false);
-            }}
+            onChange={onApply}
           />
         </PopoverContent>
       ) : null}
@@ -92,12 +89,12 @@ function ColorPickerPanel({
   title,
   initialHex,
   onCancel,
-  onApply,
+  onChange,
 }: {
   title: string;
   initialHex: string;
   onCancel: () => void;
-  onApply: (hex: string) => void;
+  onChange: (hex: string) => void;
 }) {
   const [hex, setHex] = useState(initialHex);
   const [hexInput, setHexInput] = useState(initialHex);
@@ -109,6 +106,9 @@ function ColorPickerPanel({
     setHex(next);
     setHexInput(next);
     setRgb(hexToRgb(next));
+    if (next.toUpperCase() !== hex.toUpperCase()) {
+      onChange(next);
+    }
   };
 
   const applyRgb = (channel: "r" | "g" | "b", n: number) => {
@@ -232,24 +232,6 @@ function ColorPickerPanel({
             ))}
           </div>
         </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 border-t border-bb-border p-3.5">
-        <Button
-          type="button"
-          variant="outline"
-          className="h-9 border-bb-border bg-bb-surface text-bb-text hover:bg-bb-surface-raised"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          className="h-9 font-semibold"
-          onClick={() => onApply(hex)}
-        >
-          Apply colour
-        </Button>
       </div>
     </div>
   );

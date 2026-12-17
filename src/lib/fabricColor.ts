@@ -1,7 +1,12 @@
+import { DEFAULT_FABRIC_COLOR } from "@/lib/kitFabricColors";
+
 const HEX6 = /^[0-9a-fA-F]{6}$/;
 
 /** Parses a #RRGGBB string for THREE.Color; falls back when invalid. */
-export function hexForThreeColor(hex: string, fallback = "#8B3A3B"): string {
+export function hexForThreeColor(
+  hex: string,
+  fallback = DEFAULT_FABRIC_COLOR,
+): string {
   const normalized = hex.replace("#", "").trim();
   if (HEX6.test(normalized)) return `#${normalized}`;
   return fallback;

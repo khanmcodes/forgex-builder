@@ -24,19 +24,7 @@ import {
   sortGradientStops,
   type FabricGradient,
 } from "@/lib/fabricGradient";
-
-const swatches = [
-  "#f5f5f5",
-  "#1a1a1a",
-  "#5a6b52",
-  "#3d5a45",
-  "#2f4538",
-  "#8B3A3B",
-  "#c45c4a",
-  "#d4a574",
-  "#4a6fa5",
-  "#6b4c9a",
-];
+import { KIT_FABRIC_SWATCHES } from "@/lib/kitFabricColors";
 
 type FabricSectionProps = {
   fabricColor: string;
@@ -144,27 +132,28 @@ export function FabricSection({
 
   return (
     <section>
-      <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Fabric</h3>
-      <p className="mb-2.5 text-[11px] uppercase tracking-wide text-bb-muted">
-        T-SHIRT FLAT / MEN&apos;S CREW NECK
-      </p>
+      <h3 className="mb-2 text-[14px] font-semibold text-bb-text">Fabric</h3>
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        {swatches.map((color) => (
+      <div className="mb-3 grid grid-cols-6 gap-2">
+        {KIT_FABRIC_SWATCHES.map((color) => (
           <button
             key={color}
             type="button"
             aria-label={`Color ${color}`}
             onClick={() => applyActiveColor(color)}
             className={cn(
-              "h-7 w-7 rounded-full border-2 transition-transform hover:scale-105",
-              hexEquals(activeColor, color) ? "border-white" : "border-transparent",
+              "aspect-square w-full rounded-full border-2 transition-transform hover:scale-105",
+              hexEquals(activeColor, color)
+                ? "border-white shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
+                : "border-black/10",
             )}
             style={{ backgroundColor: color }}
           />
         ))}
+      </div>
+      <div className="mb-3 flex items-center gap-2">
         <ColorWheelTrigger
-          className="h-7 w-7"
+          className="h-9 w-9"
           title={
             colorMode === "gradient"
               ? gradientEditFocus === "accents"
@@ -182,9 +171,9 @@ export function FabricSection({
             const picked = await pickScreenColor();
             if (picked) applyActiveColor(picked);
           }}
-          className="flex h-7 w-7 items-center justify-center rounded-full border border-bb-border bg-bb-surface text-bb-muted hover:text-bb-text"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-bb-border bg-bb-surface text-bb-muted hover:text-bb-text"
         >
-          <Pipette className="h-[15px] w-[15px]" />
+          <Pipette className="h-4 w-4" />
         </button>
       </div>
 

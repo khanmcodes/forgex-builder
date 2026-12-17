@@ -27,7 +27,7 @@ const backdropSwatches = [
   "#7a5c9e",
   "#d4c4a8",
   "#6b2838",
-  "#34373c",
+  "#25282c",
   "#ffffff",
   "#c9a227",
 ];

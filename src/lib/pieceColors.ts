@@ -70,6 +70,22 @@ export function pieceUsesFabricGradient(pieceId: PatternPieceId): boolean {
   return GRADIENT_PIECE_IDS.includes(pieceId);
 }
 
+/** Neck rib starts white on new / factory defaults. */
+export const DEFAULT_NECK_RIB_COLOR = "#FFFFFF";
+
+/** Body + sleeves share `hex`; neck rib stays white. */
+export function createDefaultPieceColors(hex: string): PieceColors {
+  const color = normalizeHex(hex);
+  return {
+    front: color,
+    back: color,
+    "sleeve-left": color,
+    "sleeve-right": color,
+    "neck-rib": DEFAULT_NECK_RIB_COLOR,
+  };
+}
+
+/** Every piece the same colour (explicit “All parts”). */
 export function createUniformPieceColors(hex: string): PieceColors {
   const color = normalizeHex(hex);
   return {
@@ -85,7 +101,7 @@ export function normalizePieceColors(
   partial: Partial<PieceColors> | null | undefined,
   fallbackHex: string,
 ): PieceColors {
-  const base = createUniformPieceColors(fallbackHex);
+  const base = createDefaultPieceColors(fallbackHex);
   if (!partial) return base;
   for (const id of PIECE_COLOR_IDS) {
     const value = partial[id];
