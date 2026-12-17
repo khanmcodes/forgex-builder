@@ -2,7 +2,6 @@
 
 import {
   Suspense,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -66,10 +65,8 @@ import { StudioLighting } from "./StudioLighting";
 import type { PrintLayer } from "@/lib/designDocument";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import { buildPieceUvMaskCanvas } from "@/lib/garmentPieceUvMask";
-import { useRegionMap } from "@/hooks/useRegionMap";
 import { composeGarmentTexture } from "@/lib/composeGarmentTexture";
 import { getUvModelConfigForGlb } from "@/lib/uvConfigurator/modelConfig";
-import { UvConfiguratorInteraction } from "./uvConfigurator/UvConfiguratorInteraction";
 import { UvDesignTextureComposer } from "./uvConfigurator/UvDesignTextureComposer";
 import type { SleeveUvMasks } from "@/lib/sleeveUvPrint";
 import {
@@ -104,8 +101,6 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
     () => getUvModelConfigForGlb(props.glbUrl),
     [props.glbUrl],
   );
-  const { regionMap } = useRegionMap(uvModelConfig?.uvLayoutSvg ?? null);
-
   return (
     <div className={cn("pointer-events-auto bg-transparent", props.className)}>
       <Canvas
@@ -144,11 +139,7 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
         />
         <Suspense fallback={null}>
           <PreviewExportRegistrar />
-          <GarmentScene
-            {...props}
-            uvModelConfig={uvModelConfig}
-            regionMap={regionMap}
-          />
+          <GarmentScene {...props} uvModelConfig={uvModelConfig} />
         </Suspense>
       </Canvas>
     </div>
@@ -172,23 +163,16 @@ function GarmentScene({
   modelId,
   uvCustomizePanels,
   uvModelConfig,
-  regionMap,
 }: GarmentGLBViewerProps & {
   uvModelConfig: ReturnType<typeof getUvModelConfigForGlb>;
-  regionMap: ReturnType<typeof useRegionMap>["regionMap"];
 }) {
   const controlsRef = useRef<OrbitControlsHandle>(null);
   const useUvCompositor = uvModelConfig != null;
-  const [controlsEnabled, setControlsEnabled] = useState(true);
   const [shirtMesh, setShirtMesh] = useState<THREE.Mesh | null>(null);
 
   useEffect(() => {
     useGLTF.preload(glbUrl);
   }, [glbUrl]);
-
-  const onDraggingChange = useCallback((dragging: boolean) => {
-    setControlsEnabled(!dragging);
-  }, []);
 
   return (
     <>
@@ -231,14 +215,7 @@ function GarmentScene({
             fabricBrightness={previewScene.fabricBrightness}
             fabricContrast={previewScene.fabricContrast}
           />
-          <UvConfiguratorInteraction
-            printMesh={shirtMesh}
-            regionMap={regionMap}
-            patternSide={patternSide}
-            modelId={modelId}
-            controlsRef={controlsRef}
-            onControlsDragging={onDraggingChange}
-          />
+          {/* Prints are view-only in 3D — edit on the sewing pattern. */}
         </>
       )}
       {shirtMesh && !useUvCompositor && (
@@ -247,7 +224,6 @@ function GarmentScene({
           layers={layers}
           patternSide={patternSide}
           modelId={modelId}
-          onDraggingChange={onDraggingChange}
         />
       )}
       {studioBackdrop && previewScene.backdropShadow && (
@@ -263,13 +239,12 @@ function GarmentScene({
       )}
       <OrbitControls
         ref={controlsRef}
-        enabled={controlsEnabled}
         enablePan={false}
         minDistance={PREVIEW_ORBIT.minDistance}
         maxDistance={PREVIEW_ORBIT.maxDistance}
         minPolarAngle={Math.PI / 4}
         maxPolarAngle={Math.PI / 1.55}
-        autoRotate={view360 && controlsEnabled}
+        autoRotate={view360}
         autoRotateSpeed={1.1}
         makeDefault
       />

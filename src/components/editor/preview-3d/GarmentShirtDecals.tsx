@@ -1,7 +1,7 @@
 "use client";
 
 import { Decal } from "@react-three/drei";
-import { createPortal, useThree } from "@react-three/fiber";
+import { createPortal } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { visibleLayersFor3d, type PrintLayer } from "@/lib/designDocument";
@@ -24,20 +24,19 @@ type GarmentShirtDecalsProps = {
   layers: PrintLayer[];
   patternSide?: "outside" | "inside";
   modelId: string;
-  onDraggingChange?: (dragging: boolean) => void;
 };
 
 /**
  * Surface-conformed print decals (Approach B / DecalGeometry).
  * Portaled onto the real shirt mesh so projection + transforms stay in sync.
  * Decal meshes stay within the shirt bounds, so Bounds framing remains stable.
+ * View-only — dragging is done on the sewing pattern.
  */
 export function GarmentShirtDecals({
   shirtMesh,
   layers,
   patternSide,
   modelId,
-  onDraggingChange,
 }: GarmentShirtDecalsProps) {
   const printable = useMemo(
     () =>
@@ -58,7 +57,6 @@ export function GarmentShirtDecals({
           shirtMesh={shirtMesh}
           modelId={modelId}
           patternSide={patternSide}
-          onDraggingChange={onDraggingChange}
         />
       ))}
     </>,
@@ -71,19 +69,15 @@ function LayerDecal({
   shirtMesh,
   modelId,
   patternSide = "outside",
-  onDraggingChange,
 }: {
   layer: PrintLayer;
   shirtMesh: THREE.Mesh;
   modelId: string;
   patternSide?: "outside" | "inside";
-  onDraggingChange?: (dragging: boolean) => void;
 }) {
   const [map, setMap] = useState<THREE.CanvasTexture | null>(null);
   const placement = useMemo(() => decalPlacementForLayer(layer), [layer]);
   const decalRef = useRef<THREE.Mesh>(null);
-  const { gl } = useThree();
-  const dragRef = useRef(false);
 
   /** Content only — dragging must not rebuild the texture / remount the Decal. */
   const contentKey = useMemo(
@@ -225,22 +219,6 @@ function LayerDecal({
     };
   }, []);
 
-  useEffect(() => {
-    const el = gl.domElement;
-    const endDrag = () => {
-      if (!dragRef.current) return;
-      dragRef.current = false;
-      onDraggingChange?.(false);
-    };
-    el.addEventListener("pointerup", endDrag);
-    el.addEventListener("pointercancel", endDrag);
-    return () => {
-      el.removeEventListener("pointerup", endDrag);
-      el.removeEventListener("pointercancel", endDrag);
-      if (dragRef.current) onDraggingChange?.(false);
-    };
-  }, [gl, onDraggingChange]);
-
   // Tag + lock material so fabric recolor passes never restyle print decals.
   useEffect(() => {
     const mesh = decalRef.current;
@@ -279,11 +257,7 @@ function LayerDecal({
       polygonOffsetFactor={-12 - layer.zIndex}
       depthTest={false}
       renderOrder={30 + layer.zIndex}
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        dragRef.current = true;
-        onDraggingChange?.(true);
-      }}
+      raycast={() => null}
     >
       <meshBasicMaterial
         map={map}

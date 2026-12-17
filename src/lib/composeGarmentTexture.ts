@@ -149,6 +149,14 @@ async function drawLayer(
   const { rotationDeg, opacity } = layer.transform;
 
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(
+    rect.clip.u0 * size,
+    rect.clip.v0 * size,
+    (rect.clip.u1 - rect.clip.u0) * size,
+    (rect.clip.v1 - rect.clip.v0) * size,
+  );
+  ctx.clip();
   ctx.globalAlpha = opacity;
   ctx.translate(x + w / 2, y + h / 2);
   ctx.rotate((rotationDeg * Math.PI) / 180);

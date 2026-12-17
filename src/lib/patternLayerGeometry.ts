@@ -1,6 +1,7 @@
 import type { PrintTransform } from "@/lib/designDocument";
 
-const HANDLE_HIT_MM = 27.3;
+/** Corner / knob hit radius — keep modest so nearby layers stay easy to grab. */
+const HANDLE_HIT_MM = 18;
 /** Distance above the top edge (in layer space) for rotate / delete knobs. */
 export const ROTATE_HANDLE_OFFSET_MM = 46.8;
 /** Horizontal gap from box centre to the delete knob (right of rotate). */
@@ -169,3 +170,4 @@ export function angleDegAroundLayerCenter(
   const cy = transform.yMm + transform.heightMm / 2;
   return (Math.atan2(localY - cy, localX - cx) * 180) / Math.PI;
 }
+

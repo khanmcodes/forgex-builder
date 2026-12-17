@@ -50,7 +50,10 @@ export function pieceLocalToSheetMm(
   return { xMm: ox + localX, yMm: oy + localY };
 }
 
-/** Global pattern mm → piece-local print coordinates. */
+/**
+ * Global pattern mm → piece-local print coordinates.
+ * Allows points outside the piece AABB so prints can overhang (masked by clip).
+ */
 export function sheetMmToPieceLocal(
   piece: PatternPieceData,
   xMm: number,
@@ -60,7 +63,6 @@ export function sheetMmToPieceLocal(
   const sx = xMm - ox;
   const sy = yMm - oy;
   const { widthMm: layoutW, heightMm: layoutH } = pieceLayoutSizeMm(piece);
-  if (sx < 0 || sy < 0 || sx > layoutW || sy > layoutH) return null;
 
   const rot = pieceSheetRotationDeg(piece);
   const { widthMm: lw, heightMm: lh } = pieceLogicalSizeMm(piece);
@@ -74,6 +76,19 @@ export function sheetMmToPieceLocal(
     return { xMm: layoutW - sx, yMm: layoutH - sy };
   }
   return { xMm: sx, yMm: sy };
+}
+
+/** True when a sheet point lies inside the piece’s axis-aligned layout box. */
+export function sheetPointInPieceLayout(
+  piece: PatternPieceData,
+  xMm: number,
+  yMm: number,
+): boolean {
+  const { xMm: ox, yMm: oy } = pieceOriginMm(piece);
+  const sx = xMm - ox;
+  const sy = yMm - oy;
+  const { widthMm: layoutW, heightMm: layoutH } = pieceLayoutSizeMm(piece);
+  return sx >= 0 && sy >= 0 && sx <= layoutW && sy <= layoutH;
 }
 
 /** SVG `transform` for print layers in piece-local space. */

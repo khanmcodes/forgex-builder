@@ -27,7 +27,6 @@ import {
   PATTERN_RULER_INSET_LEFT,
   PATTERN_RULER_INSET_TOP,
   pieceLocalToGlobalMm,
-  resolvePieceAtGlobalMm,
   screenToPatternMm,
 } from "@/lib/patternCoordinates";
 import type {
@@ -226,6 +225,31 @@ export function PatternCanvas({
       if (pieceId) setActivePieceId(pieceId);
 
       if (activeTool === "select") {
+        const layer = hitTestLayer(pt.xMm, pt.yMm);
+
+        // Another print layer under the pointer always wins over the selected
+        // layer’s handles (labels/stitching are non-interactive).
+        if (layer && layer.id !== selectedLayerId) {
+          selectLayer(layer.id);
+          setActivePieceId(layer.pieceId);
+          moveOriginRef.current = { x: pt.xMm, y: pt.yMm };
+          const globalTopLeft = pieceLocalToGlobalMm(
+            layer.pieceId,
+            layer.transform.xMm,
+            layer.transform.yMm,
+          );
+          dragRef.current = {
+            kind: "move",
+            layerId: layer.id,
+            grabDx: globalTopLeft ? pt.xMm - globalTopLeft.xMm : 0,
+            grabDy: globalTopLeft ? pt.yMm - globalTopLeft.yMm : 0,
+            widthMm: layer.transform.widthMm,
+            heightMm: layer.transform.heightMm,
+          };
+          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+          return;
+        }
+
         if (selectedLayerId) {
           const selected = layers.find((l) => l.id === selectedLayerId);
           const selectedLocal = selected
@@ -296,7 +320,6 @@ export function PatternCanvas({
           }
         }
 
-        const layer = hitTestLayer(pt.xMm, pt.yMm);
         if (layer) {
           selectLayer(layer.id);
           setActivePieceId(layer.pieceId);
@@ -309,12 +332,8 @@ export function PatternCanvas({
           dragRef.current = {
             kind: "move",
             layerId: layer.id,
-            grabDx: globalTopLeft
-              ? pt.xMm - globalTopLeft.xMm
-              : 0,
-            grabDy: globalTopLeft
-              ? pt.yMm - globalTopLeft.yMm
-              : 0,
+            grabDx: globalTopLeft ? pt.xMm - globalTopLeft.xMm : 0,
+            grabDy: globalTopLeft ? pt.yMm - globalTopLeft.yMm : 0,
             widthMm: layer.transform.widthMm,
             heightMm: layer.transform.heightMm,
           };
@@ -394,12 +413,11 @@ export function PatternCanvas({
         const centerGlobalX = topLeftGlobalX + drag.widthMm / 2;
         const centerGlobalY = topLeftGlobalY + drag.heightMm / 2;
 
-        // Re-home onto whichever piece the centre is over (front → back, sleeve, etc.).
-        const targetPiece = resolvePieceAtGlobalMm(
-          centerGlobalX,
-          centerGlobalY,
-          layer.pieceId,
-        );
+        // Only switch pieces when the centre actually enters another piece —
+        // never “snap” to nearest while overhanging empty sheet (that was
+        // remapping coords and looking like a resize).
+        const hitPiece = hitTestPiece(centerGlobalX, centerGlobalY);
+        const targetPiece = hitPiece ?? layer.pieceId;
         const local = globalMmToPieceLocal(
           targetPiece,
           topLeftGlobalX,
@@ -407,24 +425,31 @@ export function PatternCanvas({
         );
         if (!local) return;
 
+        // Freeze box size from drag start so piece changes / overhang never resize.
+        const transform = {
+          ...layer.transform,
+          xMm: local.xMm,
+          yMm: local.yMm,
+          widthMm: drag.widthMm,
+          heightMm: drag.heightMm,
+        };
+
         if (targetPiece !== layer.pieceId) {
           setActivePieceId(targetPiece);
           updateLayer(
             drag.layerId,
-            {
-              pieceId: targetPiece,
-              transform: {
-                ...layer.transform,
-                xMm: local.xMm,
-                yMm: local.yMm,
-              },
-            },
+            { pieceId: targetPiece, transform },
             false,
           );
         } else {
           updateLayerTransform(
             drag.layerId,
-            { xMm: local.xMm, yMm: local.yMm },
+            {
+              xMm: transform.xMm,
+              yMm: transform.yMm,
+              widthMm: transform.widthMm,
+              heightMm: transform.heightMm,
+            },
             false,
           );
         }
@@ -1012,7 +1037,7 @@ function PatternPiece({
     showAnnotations && (piece.kind === "sleeve" || piece.kind === "body");
 
   return (
-    <g filter="url(#pieceShadow)">
+    <g filter="url(#pieceShadow)" pointerEvents="none">
       <path
         d={path}
         fill={fabricFill}

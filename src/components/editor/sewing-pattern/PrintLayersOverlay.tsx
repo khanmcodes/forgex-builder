@@ -18,6 +18,8 @@ import {
   getTextLayerSvgLayout,
   svgLetterSpacingValue,
 } from "@/lib/textLayerSvgShared";
+import { MM_PER_CM, PATTERN_PIECES } from "./patternData";
+import { buildPiecePath } from "./patternShapes";
 
 /**
  * Native SVG text in pattern-mm user units — stays locked to the layer box
@@ -109,18 +111,46 @@ export function PrintLayersOverlay({
   editingTextId = null,
 }: PrintLayersOverlayProps) {
   const pieceLayers = layersForPiece(layers, pieceId, patternSide, true);
+  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const widthMm = (piece?.widthCm ?? 10) * MM_PER_CM;
+  const heightMm = (piece?.heightCm ?? 10) * MM_PER_CM;
+  const clipId = `piece-print-clip-${pieceId}`;
+  const outline =
+    piece != null ? buildPiecePath(piece, 0, 0, widthMm, heightMm) : null;
 
   return (
     <g transform={`translate(${pieceXMm}, ${pieceYMm})`} pointerEvents="none">
-      {pieceLayers.map((layer) => (
-        <PrintLayerGraphic
-          key={layer.id}
-          layer={layer}
-          selected={layer.id === selectedLayerId && layer.id !== editingTextId}
-          dimmed={!layer.visible}
-          hideText={layer.id === editingTextId}
-        />
-      ))}
+      {outline && (
+        <defs>
+          <clipPath id={clipId}>
+            <path d={outline} />
+          </clipPath>
+        </defs>
+      )}
+      <g clipPath={outline ? `url(#${clipId})` : undefined}>
+        {pieceLayers.map((layer) => (
+          <PrintLayerGraphic
+            key={layer.id}
+            layer={layer}
+            selected={false}
+            dimmed={!layer.visible}
+            hideText={layer.id === editingTextId}
+          />
+        ))}
+      </g>
+      {/* Selection chrome stays outside the piece clip so handles remain visible. */}
+      {pieceLayers.map((layer) =>
+        layer.id === selectedLayerId && layer.id !== editingTextId ? (
+          <PrintLayerGraphic
+            key={`sel-${layer.id}`}
+            layer={layer}
+            selected
+            dimmed={false}
+            hideText
+            handlesOnly
+          />
+        ) : null,
+      )}
     </g>
   );
 }
@@ -130,11 +160,13 @@ function PrintLayerGraphic({
   selected,
   dimmed,
   hideText,
+  handlesOnly = false,
 }: {
   layer: PrintLayer;
   selected: boolean;
   dimmed: boolean;
   hideText?: boolean;
+  handlesOnly?: boolean;
 }) {
   const { xMm, yMm, widthMm, heightMm, rotationDeg, opacity } = layer.transform;
   const cx = xMm + widthMm / 2;
@@ -144,9 +176,9 @@ function PrintLayerGraphic({
   return (
     <g
       transform={`translate(${cx}, ${cy}) rotate(${rotationDeg}) translate(${-widthMm / 2}, ${-heightMm / 2})`}
-      opacity={op}
+      opacity={handlesOnly ? 1 : op}
     >
-      {layer.type === "image" && (
+      {!handlesOnly && layer.type === "image" && (
         <image
           href={layer.src}
           x={0}
@@ -156,10 +188,10 @@ function PrintLayerGraphic({
           preserveAspectRatio="xMidYMid meet"
         />
       )}
-      {layer.type === "text" && !hideText && (
+      {!handlesOnly && layer.type === "text" && !hideText && (
         <TextLayerSvg layer={layer} widthMm={widthMm} heightMm={heightMm} />
       )}
-      {layer.type === "shape" && layer.shapeKind === "rect" && (
+      {!handlesOnly && layer.type === "shape" && layer.shapeKind === "rect" && (
         <rect
           x={0}
           y={0}
@@ -170,18 +202,20 @@ function PrintLayerGraphic({
           strokeWidth={layer.strokeWidth * 0.35}
         />
       )}
-      {layer.type === "shape" && layer.shapeKind === "circle" && (
-        <ellipse
-          cx={widthMm / 2}
-          cy={heightMm / 2}
-          rx={widthMm / 2}
-          ry={heightMm / 2}
-          fill={layer.fill}
-          stroke={layer.stroke}
-          strokeWidth={layer.strokeWidth * 0.35}
-        />
-      )}
-      {layer.type === "shape" && layer.shapeKind === "line" && (
+      {!handlesOnly &&
+        layer.type === "shape" &&
+        layer.shapeKind === "circle" && (
+          <ellipse
+            cx={widthMm / 2}
+            cy={heightMm / 2}
+            rx={widthMm / 2}
+            ry={heightMm / 2}
+            fill={layer.fill}
+            stroke={layer.stroke}
+            strokeWidth={layer.strokeWidth * 0.35}
+          />
+        )}
+      {!handlesOnly && layer.type === "shape" && layer.shapeKind === "line" && (
         <line
           x1={0}
           y1={heightMm / 2}

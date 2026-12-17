@@ -8,6 +8,7 @@ import {
   pieceLayoutSizeMm,
   pieceLocalToSheetMm,
   sheetMmToPieceLocal,
+  sheetPointInPieceLayout,
 } from "@/components/editor/sewing-pattern/patternSheetLayout";
 import type { PatternPieceId } from "@/lib/designDocument";
 
@@ -48,12 +49,8 @@ export function screenToPatternMm(
 
 export function hitTestPiece(xMm: number, yMm: number): PatternPieceId | null {
   for (const piece of PATTERN_PIECES) {
-    const x = piece.xCm * MM_PER_CM;
-    const y = piece.yCm * MM_PER_CM;
-    const { widthMm: w, heightMm: h } = pieceLayoutSizeMm(piece);
-    if (xMm >= x && xMm <= x + w && yMm >= y && yMm <= y + h) {
-      const local = sheetMmToPieceLocal(piece, xMm, yMm);
-      if (local) return piece.id as PatternPieceId;
+    if (sheetPointInPieceLayout(piece, xMm, yMm)) {
+      return piece.id as PatternPieceId;
     }
   }
   return null;
@@ -91,10 +88,8 @@ export function pieceLocalToGlobalMm(
 export function piecePrintableBoundsMm(pieceId: PatternPieceId) {
   const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
   if (!piece) return { widthMm: 100, heightMm: 100 };
-  return {
-    widthMm: piece.widthCm * MM_PER_CM,
-    heightMm: piece.heightCm * MM_PER_CM,
-  };
+  const { widthMm, heightMm } = pieceLayoutSizeMm(piece);
+  return { widthMm, heightMm };
 }
 
 /**

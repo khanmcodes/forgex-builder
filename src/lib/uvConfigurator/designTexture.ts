@@ -218,6 +218,18 @@ async function drawDecal(
   const cx = decal.u * texSize;
   const cy = decal.v * texSize;
   ctx.save();
+  // Mask to the piece UV island — overhang keeps full size, just clipped.
+  if (decal.clip) {
+    const { u0, v0, u1, v1 } = decal.clip;
+    ctx.beginPath();
+    ctx.rect(
+      u0 * texSize,
+      v0 * texSize,
+      (u1 - u0) * texSize,
+      (v1 - v0) * texSize,
+    );
+    ctx.clip();
+  }
   ctx.translate(cx, cy);
   ctx.rotate(decal.rot);
   if (decal.mirrored) {

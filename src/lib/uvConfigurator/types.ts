@@ -26,6 +26,8 @@ export type UvDecal = {
   h: number;
   /** Layer box width in UV space (0–1). */
   w?: number;
+  /** Piece UV island — mask overhang without shrinking the decal. */
+  clip?: { u0: number; v0: number; u1: number; v1: number };
   /** Text cap height in UV (mm-accurate); defaults to `h` when omitted. */
   textHeightUv?: number;
   boxHeightMm?: number;

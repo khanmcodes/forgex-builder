@@ -70,6 +70,14 @@ export async function stampLayerOnUvFabricMap(
 
   const drawStamp = (target: CanvasRenderingContext2D) => {
     target.save();
+    target.beginPath();
+    target.rect(
+      rect.clip.u0 * textureSize,
+      rect.clip.v0 * textureSize,
+      (rect.clip.u1 - rect.clip.u0) * textureSize,
+      (rect.clip.v1 - rect.clip.v0) * textureSize,
+    );
+    target.clip();
     target.globalAlpha = opacity;
     target.globalCompositeOperation = "source-over";
     target.translate(destX + destW / 2, destY + destH / 2);

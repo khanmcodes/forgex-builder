@@ -48,14 +48,14 @@ export function buildPatternPieceSvg(
   const path = buildPiecePath(piece, bleed, bleed, w, h);
   const fabricFill = pieceFabricFill(pieceId, opts);
 
-  const gradientDef =
+  const gradientStops =
     opts.colorMode === "gradient"
-      ? `<defs><linearGradient id="fabric-gradient" x1="0" y1="0" x2="0" y2="${totalH}" gradientUnits="userSpaceOnUse">${fabricGradientSvgStops(opts.fabricGradient)
+      ? `<linearGradient id="fabric-gradient" x1="0" y1="0" x2="0" y2="${totalH}" gradientUnits="userSpaceOnUse">${fabricGradientSvgStops(opts.fabricGradient)
           .map(
             (stop) =>
               `<stop offset="${stop.offset}" stop-color="${stop.color}" stop-opacity="${stop.opacity}"/>`,
           )
-          .join("")}</linearGradient></defs>`
+          .join("")}</linearGradient>`
       : "";
 
   const centerLine =
@@ -64,11 +64,16 @@ export function buildPatternPieceSvg(
       ? `<line x1="${bleed + w / 2}" y1="${bleed + (piece.kind === "body" ? h * 0.06 : h * 0.12)}" x2="${bleed + w / 2}" y2="${bleed + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 4" opacity="0.9"/>`
       : "";
 
-  const prints = `<g>${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
+  const clipId = `piece-print-clip-${pieceId}`;
+  const localPrintPath = buildPiecePath(piece, 0, 0, w, h);
+  const prints = `<g transform="translate(${bleed}, ${bleed})" clip-path="url(#${clipId})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${totalW}mm" height="${totalH}mm" viewBox="0 0 ${totalW} ${totalH}">
-  ${gradientDef}
+  <defs>
+    ${gradientStops}
+    <clipPath id="${clipId}"><path d="${localPrintPath}"/></clipPath>
+  </defs>
   <path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>
   ${centerLine}
   ${prints}
@@ -131,7 +136,9 @@ export function buildFullPatternSheetSvg(opts: Omit<PieceExportOptions, "bleedMm
         ? `<line x1="${cx}" y1="${y + (piece.kind === "body" ? h * 0.06 : h * 0.12)}" x2="${cx}" y2="${y + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 4" opacity="0.9"/>`
         : "";
     const label = `<text x="${cx}" y="${y - 22}" text-anchor="middle" fill="#1a1a1a" font-size="24" font-weight="600">${escAttr(piece.label)}</text>`;
-    const prints = `<g transform="translate(${x}, ${y})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
+    const clipId = `piece-print-clip-${pieceId}`;
+    const localPath = buildPiecePath(piece, 0, 0, w, h);
+    const prints = `<defs><clipPath id="${clipId}"><path d="${localPath}"/></clipPath></defs><g transform="translate(${x}, ${y})" clip-path="url(#${clipId})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
   return `<g id="piece-${piece.id}"><path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>${centerLine}${label}${prints}</g>`;
   }).join("");
 
