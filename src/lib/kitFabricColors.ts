@@ -24,4 +24,4 @@ export const KIT_FABRIC_SWATCHES = [
 ] as const;
 
 /** 7th swatch — default kit colour on first load. */
-export const DEFAULT_FABRIC_COLOR = KIT_FABRIC_SWATCHES[6];
+export const DEFAULT_FABRIC_COLOR: string = KIT_FABRIC_SWATCHES[6];

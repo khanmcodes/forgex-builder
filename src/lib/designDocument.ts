@@ -26,6 +26,8 @@ export type PrintLayerBase = {
   visible: boolean;
   zIndex: number;
   transform: PrintTransform;
+  /** Horizontal mirror on the print (L↔R). */
+  mirrored?: boolean;
 };
 
 export type ImagePrintLayer = PrintLayerBase & {
@@ -46,8 +48,6 @@ export type TextPrintLayer = PrintLayerBase & {
   letterSpacing?: number;
   italic?: boolean;
   uppercase?: boolean;
-  /** Horizontal mirror on the print (L↔R). */
-  mirrored?: boolean;
 };
 
 export type ShapeKind = "rect" | "circle" | "line";
