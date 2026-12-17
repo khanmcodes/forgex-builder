@@ -26,6 +26,8 @@ export const R_NECK_SHIRT_SVG_PANELS: Record<
     u1: 0.186375,
     v1: 0.716444,
   },
+  // Mesh −X / +X islands (wearer’s right / left). SVG ElementNames historically
+  // swapped viewer vs wearer — piece mapping below corrects sewing ↔ 3D.
   c3: {
     elementName: "LEFT SLEEVE",
     u0: 0.016209,
@@ -49,12 +51,17 @@ export const R_NECK_SHIRT_SVG_PANELS: Record<
   },
 };
 
+/**
+ * Mesh +X is the wearer’s left arm, +X cluster was tagged “RIGHT SLEEVE” in
+ * the layout SVG — map pattern pieces to the opposite SVG panel so sewing
+ * “Right sleeve” paints the wearer’s right arm (−X / c3).
+ */
 const PIECE_TO_SVG_ID: Record<PatternPieceId, keyof typeof R_NECK_SHIRT_SVG_PANELS> =
   {
     front: "c1",
     back: "c2",
-    "sleeve-left": "c3",
-    "sleeve-right": "c4",
+    "sleeve-left": "c4",
+    "sleeve-right": "c3",
     "neck-rib": "c5",
   };
 

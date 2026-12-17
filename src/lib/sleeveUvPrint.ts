@@ -5,8 +5,8 @@
  * GLB `shirt` mesh (model_R_neck_shirt2.glb):
  * - Single combined mesh; no separate sleeve objects.
  * - Exterior UV footprint ≈ U 0.016–0.208, V 0.023–0.716 (tiny atlas corner).
- * - sleeve-left primary island: U 0.016–0.095, V 0.065–0.259 (avoid front V band)
- * - sleeve-right island: U 0.125–0.208, V 0.071–0.245 (~686 verts)
+ * - Wearer’s right arm (−X) UV ~ c3: U 0.016–0.101, V 0.066–0.191
+ * - Wearer’s left arm (+X) UV ~ c4: U 0.124–0.208, V 0.066–0.191
  * - Left sleeve UV shows gaps along U (split/wrapped island — possible seam);
  *   right sleeve is more continuous in U.
  * - Front/back overlap in UV; only sleeves are UV-baked (decals for other pieces).

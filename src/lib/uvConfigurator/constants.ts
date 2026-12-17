@@ -15,24 +15,28 @@ export const REGION_ANGLE: Record<string, number> = {
   NECK: 0,
 };
 
+/**
+ * Layout SVG ElementNames follow mesh +X = “RIGHT SLEEVE”, but pattern
+ * sleeve-left/right are wearer’s left/right — cross-map so they stay aligned.
+ */
 export const ELEMENT_TO_PIECE: Record<string, PatternPieceId> = {
   FRONT: "front",
   BACK: "back",
-  "LEFT SLEEVE": "sleeve-left",
-  "RIGHT SLEEVE": "sleeve-right",
+  "LEFT SLEEVE": "sleeve-right",
+  "RIGHT SLEEVE": "sleeve-left",
   NECK: "neck-rib",
 };
 
 export const PIECE_TO_ELEMENT: Record<PatternPieceId, string> = {
   front: "FRONT",
   back: "BACK",
-  "sleeve-left": "LEFT SLEEVE",
-  "sleeve-right": "RIGHT SLEEVE",
+  "sleeve-left": "RIGHT SLEEVE",
+  "sleeve-right": "LEFT SLEEVE",
   "neck-rib": "NECK",
 };
 
 /** Bump when `public/uv/model_R_neck_shirt_uv.svg` changes (cache-bust). */
-export const R_NECK_SHIRT_UV_LAYOUT_REV = 7;
+export const R_NECK_SHIRT_UV_LAYOUT_REV = 8;
 
 export const R_NECK_SHIRT_UV_CONFIG = {
   printMesh: "shirt",

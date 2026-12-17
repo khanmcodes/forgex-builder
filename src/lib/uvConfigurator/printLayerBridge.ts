@@ -57,7 +57,6 @@ export function printLayerToUvDecal(
     u1: rect.clip.u1,
     v1: rect.clip.v1,
   };
-
   if (layer.type === "text") {
     const boxH = Math.max(1, layer.transform.heightMm);
     const fontMm = textFontSizeMm(layer.fontSize);
@@ -100,6 +99,7 @@ export function printLayerToUvDecal(
       rot,
       region,
       src: layer.src,
+      mirrored: Boolean(layer.mirrored),
     };
   }
 

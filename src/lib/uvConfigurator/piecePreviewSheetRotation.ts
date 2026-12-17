@@ -6,9 +6,12 @@ import type { PatternPieceId } from "@/lib/designDocument";
  * Does not change pattern data or SVG — preview compositor only.
  */
 const PATTERN_SHEET_ROTATION_DEG: Partial<Record<PatternPieceId, number>> = {
-  /** Opposite sign: left sleeve UV winds opposite the right. */
-  "sleeve-left": -90,
-  "sleeve-right": 90,
+  /**
+   * Signs follow wearer L/R after UV panel cross-map (sewing right → mesh −X
+   * island). Flipping these vs the pre-swap values keeps text upright on-arm.
+   */
+  "sleeve-left": 90,
+  "sleeve-right": -90,
 };
 
 export function patternSheetRotationDegFor3d(

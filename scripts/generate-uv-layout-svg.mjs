@@ -37,8 +37,9 @@ const PANEL_META = [
 /** Mutually exclusive 3D labels (priority order). */
 function labelVert(x, y, z) {
   if (y > 0.85 && Math.abs(x) < 0.35 && Math.abs(z) < 0.28) return "NECK";
-  if (x < -0.55 && y > -0.4 && y < 1.0) return "LEFT SLEEVE";
-  if (x > 0.55 && y > -0.4 && y < 1.0) return "RIGHT SLEEVE";
+  // Wearer facing −Z: −X = right arm, +X = left arm.
+  if (x < -0.55 && y > -0.4 && y < 1.0) return "RIGHT SLEEVE";
+  if (x > 0.55 && y > -0.4 && y < 1.0) return "LEFT SLEEVE";
   if (z > 0.12) return "FRONT";
   if (z < -0.12) return "BACK";
   return z >= 0 ? "FRONT" : "BACK";

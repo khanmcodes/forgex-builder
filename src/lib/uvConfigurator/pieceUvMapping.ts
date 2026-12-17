@@ -1,13 +1,10 @@
 import type { PatternPieceId } from "@/lib/designDocument";
 
 /**
- * Piece-local normalised coords (0–1) → atlas UV. Derived from mesh analysis
- * (`model_R_neck_shirt.glb`): back body shares the island at V≈0.48–0.72 but
- * U runs opposite to the sewing-pattern X axis vs the front.
+ * Piece-local normalised coords (0–1) → atlas UV.
+ * Remap only when a piece’s mesh U runs opposite pattern X.
  */
-export const PIECE_UV_FLIP_U: Partial<Record<PatternPieceId, boolean>> = {
-  back: true,
-};
+export const PIECE_UV_FLIP_U: Partial<Record<PatternPieceId, boolean>> = {};
 
 export function pieceLocalUToNormalized(
   pieceId: PatternPieceId,
