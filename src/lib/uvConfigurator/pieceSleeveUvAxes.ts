@@ -8,15 +8,15 @@ export function sleeveUsesSwappedUvAxes(pieceId: PatternPieceId): boolean {
 
 /**
  * Per-sleeve UV axis flips after the X↔V / Y↔U swap.
- * Avoid V flips — they mirror left/right on the sleeve vs the pattern.
- * U flip follows the −X sleeve island (wearer’s right / sewing right sleeve).
+ * U: −X sleeve island (wearer’s right / sewing right) cuff↔shoulder.
+ * V: left sleeve winds opposite around the arm (pattern X ↔ front/back).
  */
 export function sleeveUvFlipU(pieceId: PatternPieceId): boolean {
   return pieceId === "sleeve-right";
 }
 
-export function sleeveUvFlipV(_pieceId: PatternPieceId): boolean {
-  return false;
+export function sleeveUvFlipV(pieceId: PatternPieceId): boolean {
+  return pieceId === "sleeve-left";
 }
 
 /**
