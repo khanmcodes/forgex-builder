@@ -1,13 +1,12 @@
 "use client";
 
 import type { ElementType } from "react";
-import { Hand, ImageIcon, MousePointer2, Type } from "lucide-react";
+import { ImageIcon, MousePointer2, Type } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { usePatternViewport, type PatternTool } from "./PatternViewportContext";
 
 const tools: { id: PatternTool; icon: ElementType; label: string }[] = [
   { id: "select", icon: MousePointer2, label: "Select" },
-  { id: "hand", icon: Hand, label: "Pan" },
   { id: "image", icon: ImageIcon, label: "Image" },
   { id: "text", icon: Type, label: "Text" },
 ];

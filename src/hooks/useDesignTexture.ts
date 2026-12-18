@@ -13,6 +13,9 @@ import {
 } from "@/lib/uvConfigurator/designTexture";
 import type { UvDecal } from "@/lib/uvConfigurator/types";
 
+/** Trailing debounce so drag/pinch don't queue full atlas rebuilds. */
+const COMPOSITE_DEBOUNCE_MS = 40;
+
 function chooseTextureSize() {
   if (typeof window === "undefined") return DESIGN_TEXTURE_SIZE_DESKTOP;
   const low =
@@ -30,9 +33,9 @@ export type UseDesignTextureOptions = {
 };
 
 /**
- * Rebuilds the UV design texture. Coalesces rapid transform updates to the
- * next animation frame (no multi-frame debounce) and reuses one CanvasTexture
- * so move/scale feels live without changing mapping logic.
+ * Rebuilds the UV design texture. Debounces + coalesces in-flight work so
+ * rapid layer moves stay smooth on the pattern while the 3D preview tracks
+ * without stacking expensive composites.
  */
 export function useDesignTexture({
   svgBlobUrl,
@@ -47,6 +50,21 @@ export function useDesignTexture({
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const genRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const rerunRef = useRef(false);
+  const latestArgsRef = useRef({
+    svgBlobUrl,
+    decals,
+    baseFabricColor,
+    fabricOpts,
+  });
+  latestArgsRef.current = {
+    svgBlobUrl,
+    decals,
+    baseFabricColor,
+    fabricOpts,
+  };
+
   const decalsKey = useMemo(() => JSON.stringify(decals), [decals]);
   const fabricKey = useMemo(
     () => JSON.stringify(fabricOpts ?? null),
@@ -55,50 +73,75 @@ export function useDesignTexture({
 
   useEffect(() => {
     let cancelled = false;
-    const gen = ++genRef.current;
-    const raf = window.requestAnimationFrame(() => {
+    let debounceTimer = 0;
+
+    const applyCanvas = (canvas: HTMLCanvasElement) => {
+      let target = canvasRef.current;
+      if (
+        !target ||
+        target.width !== canvas.width ||
+        target.height !== canvas.height
+      ) {
+        target = document.createElement("canvas");
+        target.width = canvas.width;
+        target.height = canvas.height;
+        canvasRef.current = target;
+      }
+      const sctx = target.getContext("2d");
+      if (!sctx) return;
+      sctx.clearRect(0, 0, target.width, target.height);
+      sctx.drawImage(canvas, 0, 0);
+
+      let tex = textureRef.current;
+      if (!tex || tex.image !== target) {
+        tex?.dispose();
+        tex = new THREE.CanvasTexture(target);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+        tex.anisotropy = gl.capabilities.getMaxAnisotropy();
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        textureRef.current = tex;
+        setTexture(tex);
+      }
+      tex.needsUpdate = true;
+    };
+
+    const runComposite = () => {
+      if (cancelled) return;
+      if (inFlightRef.current) {
+        rerunRef.current = true;
+        return;
+      }
+      inFlightRef.current = true;
+      const gen = ++genRef.current;
+      const args = latestArgsRef.current;
       void compositeDesignTexture(
         texSize,
-        svgBlobUrl,
-        decals,
+        args.svgBlobUrl,
+        args.decals,
         null,
-        baseFabricColor,
-        fabricOpts,
+        args.baseFabricColor,
+        args.fabricOpts,
       ).then((canvas) => {
-        if (cancelled || !canvas || gen !== genRef.current) return;
-
-        let target = canvasRef.current;
-        if (!target || target.width !== canvas.width || target.height !== canvas.height) {
-          target = document.createElement("canvas");
-          target.width = canvas.width;
-          target.height = canvas.height;
-          canvasRef.current = target;
+        inFlightRef.current = false;
+        if (cancelled) return;
+        if (canvas && gen === genRef.current) {
+          applyCanvas(canvas);
         }
-        const sctx = target.getContext("2d");
-        if (!sctx) return;
-        sctx.clearRect(0, 0, target.width, target.height);
-        sctx.drawImage(canvas, 0, 0);
-
-        let tex = textureRef.current;
-        if (!tex || tex.image !== target) {
-          tex?.dispose();
-          tex = new THREE.CanvasTexture(target);
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.flipY = false;
-          tex.anisotropy = gl.capabilities.getMaxAnisotropy();
-          tex.minFilter = THREE.LinearMipmapLinearFilter;
-          tex.magFilter = THREE.LinearFilter;
-          tex.generateMipmaps = true;
-          textureRef.current = tex;
-          setTexture(tex);
+        if (rerunRef.current) {
+          rerunRef.current = false;
+          runComposite();
         }
-        tex.needsUpdate = true;
       });
-    });
+    };
+
+    debounceTimer = window.setTimeout(runComposite, COMPOSITE_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(raf);
+      window.clearTimeout(debounceTimer);
     };
   }, [
     svgBlobUrl,
@@ -108,8 +151,6 @@ export function useDesignTexture({
     revision,
     texSize,
     gl,
-    decals,
-    fabricOpts,
   ]);
 
   useEffect(() => {

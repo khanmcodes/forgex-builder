@@ -4,8 +4,10 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
+  useRef,
   type ReactNode,
 } from "react";
 import {
@@ -442,20 +444,78 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  /** Coalesce live (non-history) transform drags to one dispatch per frame. */
+  const pendingTransformsRef = useRef<
+    Map<string, Partial<PrintLayer["transform"]>>
+  >(new Map());
+  const transformRafRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (transformRafRef.current) {
+        cancelAnimationFrame(transformRafRef.current);
+      }
+    };
+  }, []);
+
   const updateLayerTransform = useCallback(
     (
       id: string,
       patch: Partial<PrintLayer["transform"]>,
       recordHistory?: boolean,
     ) => {
-      dispatch({
-        type: "updateLayer",
-        id,
-        patch: (l) => ({
-          ...l,
-          transform: { ...l.transform, ...patch },
-        }),
-        recordHistory,
+      // Commit / sidebar edits: apply immediately.
+      if (recordHistory !== false) {
+        if (transformRafRef.current) {
+          cancelAnimationFrame(transformRafRef.current);
+          transformRafRef.current = 0;
+        }
+        // Flush any coalesced live patches first so history stays consistent.
+        const pending = pendingTransformsRef.current;
+        if (pending.size > 0) {
+          for (const [pendingId, pendingPatch] of pending) {
+            dispatch({
+              type: "updateLayer",
+              id: pendingId,
+              patch: (l) => ({
+                ...l,
+                transform: { ...l.transform, ...pendingPatch },
+              }),
+              recordHistory: false,
+            });
+          }
+          pending.clear();
+        }
+        dispatch({
+          type: "updateLayer",
+          id,
+          patch: (l) => ({
+            ...l,
+            transform: { ...l.transform, ...patch },
+          }),
+          recordHistory,
+        });
+        return;
+      }
+
+      const prev = pendingTransformsRef.current.get(id) ?? {};
+      pendingTransformsRef.current.set(id, { ...prev, ...patch });
+      if (transformRafRef.current) return;
+      transformRafRef.current = requestAnimationFrame(() => {
+        transformRafRef.current = 0;
+        const updates = pendingTransformsRef.current;
+        pendingTransformsRef.current = new Map();
+        for (const [layerId, layerPatch] of updates) {
+          dispatch({
+            type: "updateLayer",
+            id: layerId,
+            patch: (l) => ({
+              ...l,
+              transform: { ...l.transform, ...layerPatch },
+            }),
+            recordHistory: false,
+          });
+        }
       });
     },
     [],
@@ -510,7 +570,28 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       pasteImageFromClipboard,
       undo: () => dispatch({ type: "undo" }),
       redo: () => dispatch({ type: "redo" }),
-      commitHistory: () => dispatch({ type: "commitHistory" }),
+      commitHistory: () => {
+        if (transformRafRef.current) {
+          cancelAnimationFrame(transformRafRef.current);
+          transformRafRef.current = 0;
+        }
+        const pending = pendingTransformsRef.current;
+        if (pending.size > 0) {
+          for (const [pendingId, pendingPatch] of pending) {
+            dispatch({
+              type: "updateLayer",
+              id: pendingId,
+              patch: (l) => ({
+                ...l,
+                transform: { ...l.transform, ...pendingPatch },
+              }),
+              recordHistory: false,
+            });
+          }
+          pending.clear();
+        }
+        dispatch({ type: "commitHistory" });
+      },
       setLayers: (layers, selectedLayerId) =>
         dispatch({ type: "setLayers", layers, selectedLayerId }),
       layerMeta,
