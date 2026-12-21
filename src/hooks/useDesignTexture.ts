@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import {
@@ -8,13 +8,16 @@ import {
   DESIGN_TEXTURE_SIZE_MOBILE,
 } from "@/lib/uvConfigurator/constants";
 import {
-  compositeDesignTexture,
+  buildFabricBaseCanvas,
+  decalStampContentKey,
+  paintDesignTextureFast,
+  rasterizeDecalStamp,
   type CompositeFabricOpts,
+  type TextureDirtyRect,
 } from "@/lib/uvConfigurator/designTexture";
 import type { UvDecal } from "@/lib/uvConfigurator/types";
 
-/** Trailing debounce so drag/pinch don't queue full atlas rebuilds. */
-const COMPOSITE_DEBOUNCE_MS = 40;
+const MIPMAP_IDLE_MS = 140;
 
 function chooseTextureSize() {
   if (typeof window === "undefined") return DESIGN_TEXTURE_SIZE_DESKTOP;
@@ -22,6 +25,40 @@ function chooseTextureSize() {
     window.matchMedia("(max-width: 768px)").matches ||
     navigator.hardwareConcurrency <= 4;
   return low ? DESIGN_TEXTURE_SIZE_MOBILE : DESIGN_TEXTURE_SIZE_DESKTOP;
+}
+
+function uploadDirtyRects(
+  renderer: THREE.WebGLRenderer,
+  texture: THREE.CanvasTexture,
+  canvas: HTMLCanvasElement,
+  rects: TextureDirtyRect[],
+): boolean {
+  const props = renderer.properties.get(texture) as {
+    __webglTexture?: WebGLTexture;
+  };
+  const glTexture = props?.__webglTexture;
+  if (!glTexture) return false;
+  const ctx2d = canvas.getContext("2d");
+  if (!ctx2d) return false;
+  const gl = renderer.getContext();
+  gl.bindTexture(gl.TEXTURE_2D, glTexture);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY ? 1 : 0);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+  for (const r of rects) {
+    const data = ctx2d.getImageData(r.x, r.y, r.w, r.h);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      r.x,
+      r.y,
+      r.w,
+      r.h,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      data.data,
+    );
+  }
+  return true;
 }
 
 export type UseDesignTextureOptions = {
@@ -33,9 +70,10 @@ export type UseDesignTextureOptions = {
 };
 
 /**
- * Rebuilds the UV design texture. Debounces + coalesces in-flight work so
- * rapid layer moves stay smooth on the pattern while the 3D preview tracks
- * without stacking expensive composites.
+ * Live UV design texture for the 3D preview.
+ *
+ * 4k atlas + cached stamps for quality. Drag only restores/redraws dirty
+ * regions and uploads those texels so the preview stays smooth.
  */
 export function useDesignTexture({
   svgBlobUrl,
@@ -49,112 +87,170 @@ export function useDesignTexture({
   const [texture, setTexture] = useState<THREE.CanvasTexture | null>(null);
   const textureRef = useRef<THREE.CanvasTexture | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const genRef = useRef(0);
-  const inFlightRef = useRef(false);
-  const rerunRef = useRef(false);
-  const latestArgsRef = useRef({
-    svgBlobUrl,
-    decals,
-    baseFabricColor,
-    fabricOpts,
-  });
-  latestArgsRef.current = {
-    svgBlobUrl,
-    decals,
-    baseFabricColor,
-    fabricOpts,
+  const fabricBaseRef = useRef<HTMLCanvasElement | null>(null);
+  const fabricKeyRef = useRef("");
+  const stampCacheRef = useRef(new Map<string, HTMLCanvasElement>());
+  const stampPendingRef = useRef(new Map<string, Promise<void>>());
+  const footprintsRef = useRef(new Map<string, TextureDirtyRect>());
+  const rafRef = useRef(0);
+  const mipmapTimerRef = useRef(0);
+  const decalsRef = useRef(decals);
+  decalsRef.current = decals;
+  const forceFullPaintRef = useRef(true);
+
+  const fabricKey = useMemo(
+    () =>
+      JSON.stringify({
+        svgBlobUrl,
+        baseFabricColor,
+        fabricOpts,
+        revision,
+        texSize,
+      }),
+    [svgBlobUrl, baseFabricColor, fabricOpts, revision, texSize],
+  );
+
+  const poseKey = useMemo(
+    () =>
+      decals
+        .map(
+          (d) =>
+            `${d.id}:${d.u.toFixed(5)}:${d.v.toFixed(5)}:${d.rot.toFixed(4)}:${d.mirrored ? 1 : 0}`,
+        )
+        .join("|"),
+    [decals],
+  );
+
+  const contentKey = useMemo(
+    () => decals.map((d) => decalStampContentKey(d, texSize)).join("||"),
+    [decals, texSize],
+  );
+
+  const ensureTarget = () => {
+    let target = canvasRef.current;
+    if (!target || target.width !== texSize || target.height !== texSize) {
+      target = document.createElement("canvas");
+      target.width = texSize;
+      target.height = texSize;
+      canvasRef.current = target;
+      forceFullPaintRef.current = true;
+    }
+    return target;
   };
 
-  const decalsKey = useMemo(() => JSON.stringify(decals), [decals]);
-  const fabricKey = useMemo(
-    () => JSON.stringify(fabricOpts ?? null),
-    [fabricOpts],
-  );
+  const ensureTexture = (target: HTMLCanvasElement) => {
+    let tex = textureRef.current;
+    if (!tex || tex.image !== target) {
+      tex?.dispose();
+      tex = new THREE.CanvasTexture(target);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false;
+      tex.anisotropy = gl.capabilities.getMaxAnisotropy();
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      textureRef.current = tex;
+      setTexture(tex);
+    }
+    return tex;
+  };
+
+  const scheduleMipmaps = (tex: THREE.CanvasTexture) => {
+    if (mipmapTimerRef.current) window.clearTimeout(mipmapTimerRef.current);
+    mipmapTimerRef.current = window.setTimeout(() => {
+      mipmapTimerRef.current = 0;
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.needsUpdate = true;
+    }, MIPMAP_IDLE_MS);
+  };
+
+  const paintNow = () => {
+    const base = fabricBaseRef.current;
+    if (!base) return;
+    const target = ensureTarget();
+    const prev = forceFullPaintRef.current ? undefined : footprintsRef.current;
+    const { dirty, footprints } = paintDesignTextureFast(
+      target,
+      base,
+      decalsRef.current,
+      stampCacheRef.current,
+      texSize,
+      prev,
+    );
+    footprintsRef.current = footprints;
+    forceFullPaintRef.current = false;
+    const tex = ensureTexture(target);
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    if (dirty && dirty.length > 0 && uploadDirtyRects(gl, tex, target, dirty)) {
+      // Partial upload — skip full texImage2D this frame.
+    } else {
+      tex.needsUpdate = true;
+    }
+    scheduleMipmaps(tex);
+  };
+
+  const schedulePaint = () => {
+    if (rafRef.current) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      paintNow();
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
-    let debounceTimer = 0;
-
-    const applyCanvas = (canvas: HTMLCanvasElement) => {
-      let target = canvasRef.current;
-      if (
-        !target ||
-        target.width !== canvas.width ||
-        target.height !== canvas.height
-      ) {
-        target = document.createElement("canvas");
-        target.width = canvas.width;
-        target.height = canvas.height;
-        canvasRef.current = target;
-      }
-      const sctx = target.getContext("2d");
-      if (!sctx) return;
-      sctx.clearRect(0, 0, target.width, target.height);
-      sctx.drawImage(canvas, 0, 0);
-
-      let tex = textureRef.current;
-      if (!tex || tex.image !== target) {
-        tex?.dispose();
-        tex = new THREE.CanvasTexture(target);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.flipY = false;
-        tex.anisotropy = gl.capabilities.getMaxAnisotropy();
-        tex.minFilter = THREE.LinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
-        textureRef.current = tex;
-        setTexture(tex);
-      }
-      tex.needsUpdate = true;
-    };
-
-    const runComposite = () => {
-      if (cancelled) return;
-      if (inFlightRef.current) {
-        rerunRef.current = true;
-        return;
-      }
-      inFlightRef.current = true;
-      const gen = ++genRef.current;
-      const args = latestArgsRef.current;
-      void compositeDesignTexture(
-        texSize,
-        args.svgBlobUrl,
-        args.decals,
-        null,
-        args.baseFabricColor,
-        args.fabricOpts,
-      ).then((canvas) => {
-        inFlightRef.current = false;
-        if (cancelled) return;
-        if (canvas && gen === genRef.current) {
-          applyCanvas(canvas);
-        }
-        if (rerunRef.current) {
-          rerunRef.current = false;
-          runComposite();
-        }
-      });
-    };
-
-    debounceTimer = window.setTimeout(runComposite, COMPOSITE_DEBOUNCE_MS);
-
+    fabricKeyRef.current = fabricKey;
+    void buildFabricBaseCanvas(
+      texSize,
+      svgBlobUrl,
+      baseFabricColor,
+      fabricOpts,
+    ).then((base) => {
+      if (cancelled || !base || fabricKeyRef.current !== fabricKey) return;
+      fabricBaseRef.current = base;
+      forceFullPaintRef.current = true;
+      schedulePaint();
+    });
     return () => {
       cancelled = true;
-      window.clearTimeout(debounceTimer);
     };
-  }, [
-    svgBlobUrl,
-    decalsKey,
-    baseFabricColor,
-    fabricKey,
-    revision,
-    texSize,
-    gl,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- paint uses refs
+  }, [fabricKey, texSize, svgBlobUrl, baseFabricColor, fabricOpts]);
+
+  useEffect(() => {
+    const cache = stampCacheRef.current;
+    const pending = stampPendingRef.current;
+    const needed = new Set<string>();
+
+    for (const decal of decals) {
+      const key = decalStampContentKey(decal, texSize);
+      needed.add(key);
+      if (cache.has(key) || pending.has(key)) continue;
+      const work = rasterizeDecalStamp(decal, texSize).then((stamp) => {
+        pending.delete(key);
+        if (!stamp) return;
+        cache.set(key, stamp);
+        forceFullPaintRef.current = true;
+        schedulePaint();
+      });
+      pending.set(key, work.then(() => undefined));
+    }
+
+    for (const key of [...cache.keys()]) {
+      if (!needed.has(key)) cache.delete(key);
+    }
+  }, [contentKey, texSize, decals]);
+
+  useLayoutEffect(() => {
+    paintNow();
+  }, [contentKey, poseKey, texSize]);
 
   useEffect(() => {
     return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (mipmapTimerRef.current) window.clearTimeout(mipmapTimerRef.current);
       textureRef.current?.dispose();
     };
   }, []);
