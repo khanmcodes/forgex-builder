@@ -17,6 +17,7 @@ import {
 } from "./PatternViewportContext";
 import {
   fabricGradientSvgStops,
+  gradientForPiece,
   type FabricGradient,
 } from "@/lib/fabricGradient";
 import { useEditorDesign } from "../EditorDesignContext";
@@ -1073,25 +1074,13 @@ export function PatternCanvas({
                 floodOpacity="0.22"
               />
             </filter>
-            {colorMode === "gradient" && (
-              <linearGradient
-                id="fabric-gradient-fill"
-                x1="0"
-                y1="0"
-                x2="0"
-                y2={gradientY2}
-                gradientUnits="userSpaceOnUse"
-              >
-                {fabricGradientSvgStops(fabricGradient).map((stop, index) => (
-                  <stop
-                    key={`fabric-stop-${index}`}
-                    offset={stop.offset}
-                    stopColor={stop.color}
-                    stopOpacity={stop.opacity}
-                  />
-                ))}
-              </linearGradient>
-            )}
+            {colorMode === "gradient" && ["front", "back"].map(id => {
+              const gradient = gradientForPiece(fabricGradient, id);
+              if (!gradient) return null;
+              return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2={gradientY2} gradientUnits="userSpaceOnUse">
+                {fabricGradientSvgStops(gradient).map((stop, index) => <stop key={index} offset={stop.offset} stopColor={stop.color} stopOpacity={stop.opacity} />)}
+              </linearGradient>;
+            })}
           </defs>
           {PATTERN_PIECES.map((piece) => (
             <PatternPiece
@@ -1099,8 +1088,8 @@ export function PatternCanvas({
               piece={piece}
               fabricFill={
                 colorMode === "gradient" &&
-                pieceUsesFabricGradient(piece.id as PatternPieceId)
-                  ? "url(#fabric-gradient-fill)"
+                pieceUsesFabricGradient(piece.id as PatternPieceId) && gradientForPiece(fabricGradient, piece.id)
+                  ? `url(#fabric-gradient-fill-${piece.id})`
                   : (pieceColors[piece.id as PatternPieceId] ?? fabricColor)
               }
               unit={unit}

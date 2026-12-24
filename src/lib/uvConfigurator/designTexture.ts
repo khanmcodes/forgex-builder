@@ -2,11 +2,10 @@ import * as THREE from "three";
 import type { PatternPieceId } from "@/lib/designDocument";
 import { adjustFabricColor } from "@/lib/fabricColor";
 import type { FabricGradient } from "@/lib/fabricGradient";
-import { sortGradientStops } from "@/lib/fabricGradient";
+import { sortGradientStops, gradientForPiece, gradientStopRgba } from "@/lib/fabricGradient";
 import {
   GRADIENT_PIECE_IDS,
   PIECE_COLOR_IDS,
-  SOLID_ACCENT_PIECE_IDS,
   type PieceColors,
 } from "@/lib/pieceColors";
 import { textFontSizeMm } from "@/lib/textLayerMeasure";
@@ -104,46 +103,21 @@ export function paintPieceGradientColors(
   brightness = 1,
   contrast = 1,
 ) {
-  const stops = sortGradientStops(fabricGradient.stops);
-  const c0 = adjustFabricColor(
-    stops[0]?.color ?? "#ffffff",
-    brightness,
-    contrast,
-  );
-  const c1 = adjustFabricColor(
-    stops[stops.length - 1]?.color ?? "#ffffff",
-    brightness,
-    contrast,
-  );
-
+  paintPieceSolidColors(ctx, texSize, pieceColors, brightness, contrast);
   for (const pieceId of GRADIENT_PIECE_IDS) {
+    const gradient = gradientForPiece(fabricGradient, pieceId);
     const win = pieceUvWindowForGarment(pieceId);
-    if (!win) continue;
-    const x = win.u0 * texSize;
-    const y = win.v0 * texSize;
-    const w = (win.u1 - win.u0) * texSize;
-    const h = (win.v1 - win.v0) * texSize;
+    if (!win || !gradient) continue;
+    const x = win.u0 * texSize, y = win.v0 * texSize;
+    const w = (win.u1 - win.u0) * texSize, h = (win.v1 - win.v0) * texSize;
     const grad = ctx.createLinearGradient(x, y, x, y + h);
-    grad.addColorStop(0, c0);
-    grad.addColorStop(1, c1);
+    for (const stop of sortGradientStops(gradient.stops)) {
+      grad.addColorStop(Math.max(0, Math.min(1, stop.position)), gradientStopRgba(stop, brightness, contrast));
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, w, h);
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, w, h);
-  }
-
-  for (const pieceId of SOLID_ACCENT_PIECE_IDS) {
-    const win = pieceUvWindowForGarment(pieceId);
-    if (!win) continue;
-    ctx.fillStyle = adjustFabricColor(
-      pieceColors[pieceId],
-      brightness,
-      contrast,
-    );
-    ctx.fillRect(
-      win.u0 * texSize,
-      win.v0 * texSize,
-      (win.u1 - win.u0) * texSize,
-      (win.v1 - win.v0) * texSize,
-    );
   }
 }
 

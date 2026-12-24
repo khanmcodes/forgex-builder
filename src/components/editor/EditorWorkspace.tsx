@@ -159,15 +159,9 @@ function EditorWorkspaceInner() {
     fabricGradient,
   ]);
 
-  const handleColorModeChange = useCallback(
-    (mode: "solid" | "gradient") => {
-      setColorMode(mode);
-      if (mode === "gradient") {
-        setFabricGradient(createDefaultFabricGradient(fabricColor));
-      }
-    },
-    [fabricColor],
-  );
+  const handleColorModeChange = useCallback((mode: "solid" | "gradient") => {
+    setColorMode(mode);
+  }, []);
 
   const [backdropColor, setBackdropColor] = useState(DARK_BACKDROP);
   /** When true, theme toggles drive the studio backdrop colour. */

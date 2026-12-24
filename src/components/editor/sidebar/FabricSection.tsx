@@ -1,32 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pipette } from "lucide-react";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { hexEquals, normalizeHex, pickScreenColor } from "@/lib/color";
-import { SidebarRow, SidebarSegmented } from "./ui/SidebarControls";
-import {
-  PIECE_COLOR_TARGETS,
-  SOLID_ACCENT_TARGETS,
-  colorForPieceTarget,
-  colorForSolidAccentTarget,
-  setPieceColorTarget as applyColorToPieceTarget,
-  setSolidAccentTarget,
-  type PieceColorTarget,
-  type PieceColors,
-  type SolidAccentTarget,
-} from "@/lib/pieceColors";
+import { hexEquals } from "@/lib/color";
+import { SidebarSegmented } from "./ui/SidebarControls";
+import { PIECE_COLOR_TARGETS, colorForPieceTarget, setPieceColorTarget, type PieceColorTarget, type PieceColors } from "@/lib/pieceColors";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { FabricGradientEditor } from "./FabricGradientEditor";
-import {
-  resolveGradientStopId,
-  setGradientStopColor,
-  sortGradientStops,
-  type FabricGradient,
-} from "@/lib/fabricGradient";
+import { createDefaultFabricGradient, gradientForPiece, resolveGradientStopId, setPieceGradient, type FabricGradient } from "@/lib/fabricGradient";
 import { KIT_FABRIC_SWATCHES } from "@/lib/kitFabricColors";
 
-type FabricSectionProps = {
+type Props = {
   fabricColor: string;
   onFabricColorChange: (color: string) => void;
   pieceColors: PieceColors;
@@ -37,227 +21,45 @@ type FabricSectionProps = {
   onFabricGradientChange: (gradient: FabricGradient) => void;
 };
 
-export function FabricSection({
-  fabricColor,
-  onFabricColorChange,
-  pieceColors,
-  onPieceColorsChange,
-  colorMode,
-  onColorModeChange,
-  fabricGradient,
-  onFabricGradientChange,
-}: FabricSectionProps) {
-  const [selectedGradientStopId, setSelectedGradientStopId] = useState("");
-  const [pieceColorTarget, setPieceColorTargetSelection] =
-    useState<PieceColorTarget>("all");
-  const [accentTarget, setAccentTarget] =
-    useState<SolidAccentTarget>("accents");
-  /** In gradient mode: edit body gradient stops vs sleeve/collar solids. */
-  const [gradientEditFocus, setGradientEditFocus] = useState<
-    "body" | "accents"
-  >("body");
+export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onColorModeChange, fabricGradient, onFabricGradientChange }: Props) {
+  const [target, setTarget] = useState<PieceColorTarget>("all");
+  const [selectedStopId, setSelectedStopId] = useState("");
+  const canGradient = target === "all" || target === "front" || target === "back";
+  const gradient = colorMode === "gradient" && canGradient ? gradientForPiece(fabricGradient, target === "all" ? "front" : target) : null;
+  const color = colorForPieceTarget(pieceColors, target);
+  const label = PIECE_COLOR_TARGETS.find(p => p.id === target)!.label;
+  const mixed = target === "all" && (new Set(Object.values(pieceColors)).size > 1 || colorMode === "gradient");
+  const updateGradient = (value: FabricGradient | null) => {
+    if (!canGradient) return;
+    const next = setPieceGradient(fabricGradient, target as "all" | "front" | "back", value, colorMode === "gradient");
+    onFabricGradientChange(next);
+    onColorModeChange(Object.keys(next.panels ?? {}).length ? "gradient" : "solid");
+  };
+  const applyColor = (hex: string) => onPieceColorsChange(setPieceColorTarget(pieceColors, target, hex));
 
-  useEffect(() => {
-    if (colorMode !== "gradient") return;
-    setSelectedGradientStopId((current) =>
-      resolveGradientStopId(fabricGradient, current),
-    );
-  }, [colorMode, fabricGradient]);
-
-  const activeColor = useMemo(() => {
-    if (colorMode === "solid") {
-      return normalizeHex(colorForPieceTarget(pieceColors, pieceColorTarget));
-    }
-    if (gradientEditFocus === "accents") {
-      return normalizeHex(colorForSolidAccentTarget(pieceColors, accentTarget));
-    }
-    const stop = fabricGradient.stops.find(
-      (entry) => entry.id === selectedGradientStopId,
-    );
-    return normalizeHex(
-      stop?.color ?? sortGradientStops(fabricGradient.stops)[0]?.color ?? fabricColor,
-    );
-  }, [
-    accentTarget,
-    colorMode,
-    fabricColor,
-    fabricGradient,
-    gradientEditFocus,
-    pieceColorTarget,
-    pieceColors,
-    selectedGradientStopId,
-  ]);
-
-  const applyActiveColor = useCallback(
-    (hex: string) => {
-      const normalized = normalizeHex(hex);
-      if (colorMode === "solid") {
-        if (pieceColorTarget === "all") {
-          onFabricColorChange(normalized);
-        } else {
-          onPieceColorsChange(
-            applyColorToPieceTarget(pieceColors, pieceColorTarget, normalized),
-          );
-        }
-        return;
-      }
-      if (gradientEditFocus === "accents") {
-        onPieceColorsChange(
-          setSolidAccentTarget(pieceColors, accentTarget, normalized),
-        );
-        return;
-      }
-      const stopId = resolveGradientStopId(
-        fabricGradient,
-        selectedGradientStopId,
-      );
-      if (!stopId) return;
-      onFabricGradientChange(
-        setGradientStopColor(fabricGradient, stopId, normalized),
-      );
-    },
-    [
-      accentTarget,
-      colorMode,
-      fabricGradient,
-      gradientEditFocus,
-      onFabricColorChange,
-      onFabricGradientChange,
-      onPieceColorsChange,
-      pieceColorTarget,
-      pieceColors,
-      selectedGradientStopId,
-    ],
-  );
-
-  return (
-    <section>
-      <h3 className="mb-2 text-[14px] font-semibold text-bb-text">Fabric</h3>
-
-      <div className="mb-3 grid grid-cols-6 gap-2">
-        {KIT_FABRIC_SWATCHES.map((color) => (
-          <button
-            key={color}
-            type="button"
-            aria-label={`Color ${color}`}
-            onClick={() => applyActiveColor(color)}
-            className={cn(
-              "aspect-square w-full rounded-full border-2 transition-transform hover:scale-105",
-              hexEquals(activeColor, color)
-                ? "border-white shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
-                : "border-black/10",
-            )}
-            style={{ backgroundColor: color }}
-          />
-        ))}
+  return <section className="space-y-3 border-t border-bb-border pt-3" aria-label="Fabric colours">
+    <h3 className="text-[14px] font-semibold text-bb-text">Fabric colour</h3>
+    <label className="flex flex-col gap-1.5 text-[12px] text-bb-muted">
+      Apply to
+      <select aria-label="Fabric target" value={target} onChange={e => setTarget(e.target.value as PieceColorTarget)} className="h-10 w-full rounded-lg border border-bb-border bg-bb-surface px-3 text-[13px] text-bb-text">
+        {PIECE_COLOR_TARGETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+      </select>
+    </label>
+    {canGradient && <div className="flex items-center justify-between">
+      <span className="text-[12px] text-bb-muted">Fill</span>
+      <SidebarSegmented value={gradient ? "gradient" : "solid"} onChange={mode => updateGradient(mode === "gradient" ? gradient ?? createDefaultFabricGradient(color) : null)} options={[{value:"solid",label:"Solid"},{value:"gradient",label:"Gradient"}]} />
+    </div>}
+    {gradient ? <>
+      <p className="text-[11px] text-bb-muted">{target === "all" ? "Front and back share this gradient. Sleeves and collar stay solid." : `Editing ${label.toLowerCase()} only. Other parts keep their colours.`}</p>
+      <FabricGradientEditor key={target} gradient={gradient} onChange={updateGradient} selectedStopId={resolveGradientStopId(gradient, selectedStopId)} onSelectedStopIdChange={setSelectedStopId} />
+    </> : <>
+      <div className="flex items-center gap-3 rounded-lg border border-bb-border bg-bb-surface p-2.5">
+        <ColorWheelTrigger className="h-9 w-9 shrink-0" title={`${label} colour`} value={color} onApply={applyColor} />
+        <div className="min-w-0"><p className="text-[12px] font-medium text-bb-text">{mixed ? "Mixed colours" : color.toUpperCase()}</p><p className="text-[11px] text-bb-muted">{target === "all" ? "Changes every part" : `${label} only`}</p></div>
       </div>
-      <div className="mb-3 flex items-center gap-2">
-        <ColorWheelTrigger
-          className="h-9 w-9"
-          title={
-            colorMode === "gradient"
-              ? gradientEditFocus === "accents"
-                ? "Accent colour"
-                : "Gradient stop colour"
-              : "Fabric colour"
-          }
-          value={activeColor}
-          onApply={applyActiveColor}
-        />
-        <button
-          type="button"
-          aria-label="Eyedropper"
-          onClick={async () => {
-            const picked = await pickScreenColor();
-            if (picked) applyActiveColor(picked);
-          }}
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-bb-border bg-bb-surface text-bb-muted hover:text-bb-text"
-        >
-          <Pipette className="h-4 w-4" />
-        </button>
+      <div className="grid grid-cols-8 gap-2" aria-label="Fabric colour presets">
+        {KIT_FABRIC_SWATCHES.map(hex => <button key={hex} type="button" aria-label={`Color ${hex}`} aria-pressed={!mixed && hexEquals(color,hex)} onClick={() => applyColor(hex)} className={cn("aspect-square rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-bb-accent", !mixed && hexEquals(color,hex) ? "border-bb-accent ring-1 ring-bb-text/30" : "border-bb-border")} style={{backgroundColor:hex}} />)}
       </div>
-
-      <SidebarRow label="Colour" className="pb-1 pt-2">
-        <SidebarSegmented
-          value={colorMode}
-          onChange={(v) => onColorModeChange(v as "solid" | "gradient")}
-          options={[
-            { value: "solid", label: "Solid" },
-            { value: "gradient", label: "Gradient" },
-          ]}
-        />
-      </SidebarRow>
-
-      {colorMode === "solid" && (
-        <SidebarRow label="Apply to" className="py-1">
-          <div className="relative w-full max-w-[172px]">
-            <select
-              value={pieceColorTarget}
-              onChange={(e) =>
-                setPieceColorTargetSelection(e.target.value as PieceColorTarget)
-              }
-              className="w-full cursor-pointer appearance-none rounded-lg border border-bb-border bg-bb-surface py-2 pl-3 pr-9 text-[13px] text-bb-text outline-none hover:bg-bb-surface-raised focus:border-ring focus:ring-2 focus:ring-ring/30"
-            >
-              {PIECE_COLOR_TARGETS.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </SidebarRow>
-      )}
-
-      {colorMode === "gradient" && (
-        <div className="space-y-2 pt-1">
-          <p className="text-[11px] text-bb-muted">
-            Gradient applies to front &amp; back. Sleeves and collar stay solid.
-          </p>
-
-          <SidebarRow label="Editing" className="py-1">
-            <SidebarSegmented
-              value={gradientEditFocus}
-              onChange={(v) =>
-                setGradientEditFocus(v as "body" | "accents")
-              }
-              options={[
-                { value: "body", label: "Body" },
-                { value: "accents", label: "Accents" },
-              ]}
-            />
-          </SidebarRow>
-
-          {gradientEditFocus === "body" ? (
-            <FabricGradientEditor
-              gradient={fabricGradient}
-              onChange={onFabricGradientChange}
-              selectedStopId={resolveGradientStopId(
-                fabricGradient,
-                selectedGradientStopId,
-              )}
-              onSelectedStopIdChange={setSelectedGradientStopId}
-            />
-          ) : (
-            <SidebarRow label="Apply to" className="py-1">
-              <div className="relative w-full max-w-[172px]">
-                <select
-                  value={accentTarget}
-                  onChange={(e) =>
-                    setAccentTarget(e.target.value as SolidAccentTarget)
-                  }
-                  className="w-full cursor-pointer appearance-none rounded-lg border border-bb-border bg-bb-surface py-2 pl-3 pr-9 text-[13px] text-bb-text outline-none hover:bg-bb-surface-raised focus:border-ring focus:ring-2 focus:ring-ring/30"
-                >
-                  {SOLID_ACCENT_TARGETS.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </SidebarRow>
-          )}
-        </div>
-      )}
-    </section>
-  );
+    </>}
+  </section>;
 }

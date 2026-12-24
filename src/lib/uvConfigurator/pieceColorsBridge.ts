@@ -1,5 +1,5 @@
 import type { FabricGradient } from "@/lib/fabricGradient";
-import { sortGradientStops } from "@/lib/fabricGradient";
+import { sortGradientStops, gradientForPiece } from "@/lib/fabricGradient";
 import {
   pieceUsesFabricGradient,
   type PieceColors,
@@ -21,19 +21,20 @@ export function pieceColorsToCustomizePanels(
   colorMode: "solid" | "gradient",
   fabricGradient: FabricGradient,
 ): CustomizePanel[] {
-  const stops = sortGradientStops(fabricGradient.stops);
-  const g0 = stops[0]?.color ?? "#ffffff";
-  const g1 = stops[stops.length - 1]?.color ?? "#ffffff";
   const angle = 90;
 
   return base.map((panel) => {
     const pieceId = ELEMENT_TO_PIECE[panel.label];
+    const gradient = pieceId ? gradientForPiece(fabricGradient, pieceId) : null;
+    const stops = gradient ? sortGradientStops(gradient.stops) : [];
+    const g0 = stops[0]?.color ?? "#ffffff";
+    const g1 = stops[stops.length - 1]?.color ?? "#ffffff";
     const color = pieceId ? pieceColors[pieceId] : panel.color1;
     // Gradient only on front/back; sleeves + neck stay solid.
     if (
       colorMode === "gradient" &&
       pieceId &&
-      pieceUsesFabricGradient(pieceId)
+      pieceUsesFabricGradient(pieceId) && gradient
     ) {
       return {
         ...panel,

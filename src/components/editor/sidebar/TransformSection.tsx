@@ -185,9 +185,35 @@ function TransformSectionBody({
   return (
     <section
       data-keep-layer-selection
-      className="space-y-3 border-t border-bb-border pt-3"
+      className="space-y-3"
     >
-      <h3 className="text-[14px] font-semibold text-bb-text">Transform</h3>
+      {layer.type === "text" && (
+        <TextStylePanel
+          layer={layer}
+          updateLayer={updateLayer}
+          duplicateLayer={duplicateLayer}
+          removeLayer={removeLayer}
+        />
+      )}
+      {layer.type === "shape" && (
+        <ShapeFields layer={layer} updateLayer={updateLayer} />
+      )}
+      {layer.type === "image" && (
+        <div className="grid grid-cols-2 gap-1.5 border-t border-bb-border pt-3">
+          <ActionBtn onClick={() => duplicateLayer(layer.id)}>Copy</ActionBtn>
+          <ActionBtn danger onClick={() => removeLayer(layer.id)}>
+            Delete
+          </ActionBtn>
+        </div>
+      )}
+
+      <PlaceAtPanel
+        layer={layer}
+        updateLayer={updateLayer}
+        setActivePieceId={setActivePieceId}
+      />
+
+      <h3 className="text-[14px] font-semibold text-bb-text border-t border-bb-border pt-3">Transform</h3>
 
       <div className="grid grid-cols-2 gap-2">
         <UnitField
@@ -242,33 +268,7 @@ function TransformSectionBody({
           90°
         </button>
       </div>
-      <p className="text-[11px] text-bb-muted">Or drag the rotate knob.</p>
-
-      <PlaceAtPanel
-        layer={layer}
-        updateLayer={updateLayer}
-        setActivePieceId={setActivePieceId}
-      />
-
-      {layer.type === "text" && (
-        <TextStylePanel
-          layer={layer}
-          updateLayer={updateLayer}
-          duplicateLayer={duplicateLayer}
-          removeLayer={removeLayer}
-        />
-      )}
-      {layer.type === "shape" && (
-        <ShapeFields layer={layer} updateLayer={updateLayer} />
-      )}
-      {layer.type === "image" && (
-        <div className="grid grid-cols-2 gap-1.5 border-t border-bb-border pt-3">
-          <ActionBtn onClick={() => duplicateLayer(layer.id)}>Copy</ActionBtn>
-          <ActionBtn danger onClick={() => removeLayer(layer.id)}>
-            Delete
-          </ActionBtn>
-        </div>
-      )}
+      <p className="text-[11px] text-bb-muted border-b border-bb-border pb-3">Or drag the rotate knob.</p>
     </section>
   );
 }
@@ -329,9 +329,6 @@ function PlaceAtPanel({
     <div className="space-y-2.5 border-t border-bb-border pt-3">
       <div>
         <h4 className="text-[13px] font-semibold text-bb-text">Place on</h4>
-        <p className="mt-0.5 text-[11px] text-bb-muted">
-          Jump this artwork to a garment area
-        </p>
       </div>
       <div className="space-y-2.5">
         {PLACE_AT_GROUPS.map((group) => (
@@ -430,7 +427,7 @@ function TextStylePanel({
   const isBold = layer.fontWeight >= 700;
 
   return (
-    <div className="space-y-3 border-t border-bb-border pt-3">
+    <div className="space-y-3">
       <h4 className="text-[13px] font-semibold text-bb-text">Text</h4>
 
       <textarea

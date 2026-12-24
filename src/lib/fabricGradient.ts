@@ -13,7 +13,23 @@ export type FabricGradientStop = {
 
 export type FabricGradient = {
   stops: FabricGradientStop[];
+  /** When present, only these body panels use gradients. */
+  panels?: Partial<Record<"front" | "back", { stops: FabricGradientStop[] }>>;
 };
+
+export function gradientForPiece(gradient: FabricGradient, pieceId: string): FabricGradient | null {
+  if (pieceId !== "front" && pieceId !== "back") return null;
+  return gradient.panels ? gradient.panels[pieceId] ?? null : gradient;
+}
+
+export function setPieceGradient(gradient: FabricGradient, target: "all" | "front" | "back", value: FabricGradient | null, enabled: boolean): FabricGradient {
+  const panels = { ...(enabled ? gradient.panels ?? { front: { stops: gradient.stops }, back: { stops: gradient.stops } } : {}) };
+  for (const id of target === "all" ? ["front", "back"] as const : [target]) {
+    if (value) panels[id] = { stops: value.stops };
+    else delete panels[id];
+  }
+  return { ...gradient, panels };
+}
 
 export function createFabricGradientId() {
   return `g-${Math.random().toString(36).slice(2, 9)}`;
@@ -57,6 +73,7 @@ export function setGradientStopColor(
   color: string,
 ): FabricGradient {
   return {
+    ...gradient,
     stops: gradient.stops.map((stop) =>
       stop.id === stopId ? { ...stop, color: normalizeHex(color) } : stop,
     ),
@@ -92,18 +109,7 @@ export function fabricGradientSvgStops(
 export function swapGradientEnds(gradient: FabricGradient): FabricGradient {
   const sorted = sortGradientStops(gradient.stops);
   if (sorted.length < 2) return gradient;
-  const topId = sorted[0].id;
-  const bottomId = sorted[sorted.length - 1].id;
-  const topColor = sorted[0].color;
-  const bottomColor = sorted[sorted.length - 1].color;
-  return {
-    stops: gradient.stops.map((stop) => {
-      let next = { ...stop, position: clamp01(1 - stop.position) };
-      if (stop.id === topId) next = { ...next, color: bottomColor };
-      if (stop.id === bottomId) next = { ...next, color: topColor };
-      return next;
-    }),
-  };
+  return { ...gradient, stops: gradient.stops.map(stop => ({ ...stop, position: clamp01(1 - stop.position) })) };
 }
 
 export function gradientStopRgba(
@@ -111,8 +117,8 @@ export function gradientStopRgba(
   brightness = 1,
   contrast = 1,
 ) {
-  const { r, g, b, a } = stopRgbaChannels(stop, brightness, contrast);
-  return `rgba(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}, ${a})`;
+  const { r, g, b } = hexToRgb(adjustFabricColor(stop.color, brightness, contrast));
+  return `rgba(${r}, ${g}, ${b}, ${clamp01(stop.opacity)})`;
 }
 
 /** `t`: 0 = top of garment, 1 = bottom */
