@@ -17,7 +17,17 @@ export function printLayersToUvDecals(
 ): UvDecal[] {
   return visibleLayersFor3d(layers, side)
     .map((layer) => printLayerToUvDecal(layer, modelId, side))
-    .filter((d): d is UvDecal => d != null);
+    .filter((d): d is UvDecal => d != null)
+    .flatMap((decal) => {
+      if (decal.region !== "NECK" || side !== "outside" || !decal.clip) return [decal];
+      // Repeat across the physical seam, clipped to the outer collar island.
+      const period = decal.clip.u1 - decal.clip.u0;
+      return [-1, 0, 1].map((turn) => ({
+        ...decal,
+        id: `${decal.id}:collar:${turn}`,
+        u: decal.u + turn * period,
+      }));
+    });
 }
 
 export function printLayerToUvDecal(
@@ -40,8 +50,9 @@ export function printLayerToUvDecal(
    * out wide text in a wide box — using the swapped UV AABB as w/h was
    * squashing sleeve text into a tall narrow box and shrinking it.
    */
-  const wUv = Math.max(0.005, layer.transform.widthMm * s);
-  const h = Math.max(0.005, layer.transform.heightMm * s);
+  const minimum = pieceId === "neck-rib" ? 1e-6 : 0.005;
+  const wUv = Math.max(minimum, layer.transform.widthMm * s);
+  const h = Math.max(minimum, layer.transform.heightMm * s);
   let rot = (layer.transform.rotationDeg * Math.PI) / 180;
   const sheetDeg = patternSheetRotationDegFor3d(pieceId);
   if (sheetDeg) {
@@ -69,6 +80,8 @@ export function printLayerToUvDecal(
       w: wUv,
       h,
       clip,
+      scaleV: mapping.scaleV,
+      scaleU: mapping.scaleU,
       textHeightUv,
       boxHeightMm: boxH,
       fontSize: layer.fontSize,
@@ -96,6 +109,8 @@ export function printLayerToUvDecal(
       w: wUv,
       h,
       clip,
+      scaleV: mapping.scaleV,
+      scaleU: mapping.scaleU,
       rot,
       region,
       src: layer.src,

@@ -8,14 +8,15 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { RotateThreeDIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/cn";
 import { getGlbUrlForModel } from "../modelCatalog";
-import { ModelSelector } from "../ModelSelector";
+import type { GarmentPreviewView } from "@/lib/garmentPreview";
+import { PreviewPartIcon } from "./PreviewPartIcon";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
 
 type Preview3DPanelProps = {
   className?: string;
-  previewView: "front" | "back" | "side";
-  onPreviewViewChange: (v: "front" | "back" | "side") => void;
+  previewView: GarmentPreviewView;
+  onPreviewViewChange: (v: GarmentPreviewView) => void;
   fabricColor: string;
   pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
@@ -26,7 +27,6 @@ type Preview3DPanelProps = {
   studioBackdrop: boolean;
   labelColor: string;
   selectedModelId: string;
-  onModelChange: (id: string) => void;
   previewScene: PreviewSceneState;
   view360: boolean;
   onView360Change: (value: boolean) => void;
@@ -36,7 +36,9 @@ type Preview3DPanelProps = {
 const views = [
   { id: "front" as const, label: "Front" },
   { id: "back" as const, label: "Back" },
-  { id: "side" as const, label: "Side" },
+  { id: "right" as const, label: "Right" },
+  { id: "left" as const, label: "Left" },
+  { id: "collar" as const, label: "Collar" },
 ];
 
 export function Preview3DPanel({
@@ -53,7 +55,6 @@ export function Preview3DPanel({
   studioBackdrop,
   labelColor,
   selectedModelId,
-  onModelChange,
   previewScene,
   view360,
   onView360Change,
@@ -69,12 +70,6 @@ export function Preview3DPanel({
     <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
         <h2 className="text-[14px] font-semibold text-bb-text">3D Preview</h2>
-        <div className="flex items-center gap-2">
-          <ViewToggles
-            previewView={previewView}
-            onPreviewViewChange={onPreviewViewChange}
-          />
-        </div>
       </div>
 
       <div
@@ -100,11 +95,16 @@ export function Preview3DPanel({
           uvCustomizePanels={uvCustomizePanels}
         />
 
-        <ModelSelector
-          className="absolute right-3 top-3 z-20"
-          selectedId={selectedModelId}
-          onSelect={onModelChange}
-        />
+        <div className="absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]">
+          <ViewToggles
+            previewView={previewView}
+            onPreviewViewChange={(view) => {
+              onView360Change(false);
+              onPreviewViewChange(view);
+              setResetToken((token) => token + 1);
+            }}
+          />
+        </div>
 
         <LivePreviewBadge />
 
@@ -126,23 +126,25 @@ function ViewToggles({
   previewView,
   onPreviewViewChange,
 }: {
-  previewView: "front" | "back" | "side";
-  onPreviewViewChange: (v: "front" | "back" | "side") => void;
+  previewView: GarmentPreviewView;
+  onPreviewViewChange: (v: GarmentPreviewView) => void;
 }) {
   return (
-    <div className="flex rounded-md border border-bb-border bg-bb-surface p-0.5">
+    <div role="group" aria-label="Preview angle" className="flex flex-wrap rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
       {views.map((v) => (
         <button
           key={v.id}
           type="button"
           onClick={() => onPreviewViewChange(v.id)}
+          aria-pressed={previewView === v.id}
           className={cn(
-            "rounded-[4px] px-2 py-0.5 text-[12px] font-medium",
+            "preview-view-button flex min-w-12 flex-col items-center gap-1 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bb-accent",
             previewView === v.id
-              ? "bg-bb-accent text-white"
-              : "text-bb-muted hover:text-bb-text",
+              ? "bg-bb-surface-raised text-bb-text"
+              : "text-bb-muted hover:bg-bb-surface hover:text-bb-text",
           )}
         >
+          <PreviewPartIcon view={v.id} />
           {v.label}
         </button>
       ))}

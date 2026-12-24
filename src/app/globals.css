@@ -308,3 +308,16 @@ body {
     @apply font-sans;
   }
 }
+
+/* SVG garment parts inherit the active light/dark theme. */
+.preview-view-button .part-icon {
+  color: var(--bb-muted);
+  --highlight: var(--bb-muted-dim);
+  --base: var(--bb-panel);
+}
+
+.preview-view-button[aria-pressed="true"] .part-icon {
+  color: var(--bb-text);
+  --highlight: var(--bb-accent);
+  --base: var(--bb-panel);
+}

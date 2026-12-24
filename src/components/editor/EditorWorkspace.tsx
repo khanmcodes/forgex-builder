@@ -109,7 +109,7 @@ function EditorWorkspaceInner() {
 
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [designTab, setDesignTab] = useState<"design" | "scene">("design");
-  const [previewView, setPreviewView] = useState<"front" | "back" | "side">(
+  const [previewView, setPreviewView] = useState<"front" | "back" | "right" | "left" | "collar">(
     "front",
   );
   const [fabricColor, setFabricColorRaw] = useState(DEFAULT_FABRIC_COLOR);
@@ -176,7 +176,7 @@ function EditorWorkspaceInner() {
   const [backdropContrast, setBackdropContrast] = useState(1);
   const [studioBackdrop, setStudioBackdrop] = useState(true);
   const [labelColor, setLabelColor] = useState("#FFFFFF");
-  const [selectedModelId, setSelectedModelId] = useState(DEFAULT_MODEL_ID);
+  const selectedModelId = DEFAULT_MODEL_ID;
   const [previewScene, setPreviewScene] = useState<PreviewSceneState>(
     DEFAULT_PREVIEW_SCENE,
   );
@@ -378,7 +378,6 @@ function EditorWorkspaceInner() {
               studioBackdrop={studioBackdrop}
               labelColor={labelColor}
               selectedModelId={selectedModelId}
-              onModelChange={setSelectedModelId}
               previewScene={previewScene}
               view360={view360}
               onView360Change={setView360Synced}

@@ -29,6 +29,7 @@ import {
   auditGarmentMeshes,
   detachMeshMaterials,
   garmentHasDedicatedPieceMeshes,
+  resolveMeshPieceId,
 } from "@/lib/garmentMeshRegistry";
 import {
   fabricTintColor,
@@ -73,6 +74,7 @@ import {
   findShirtMesh,
   GarmentShirtDecals,
 } from "./GarmentShirtDecals";
+import { calibrateSleeveUvs } from "@/lib/uvConfigurator/calibrateSleeveUvs";
 import { registerPreviewExport } from "@/lib/previewExportBridge";
 
 type OrbitControlsHandle = ComponentRef<typeof OrbitControls>;
@@ -195,6 +197,8 @@ function GarmentScene({
         <FramingDirector
           glbUrl={glbUrl}
           resetToken={resetToken}
+          previewView={previewView}
+          view360={view360}
           controlsRef={controlsRef}
         />
       </Bounds>
@@ -248,11 +252,6 @@ function GarmentScene({
         autoRotateSpeed={1.1}
         makeDefault
       />
-      <CameraDirector
-        controlsRef={controlsRef}
-        previewView={previewView}
-        view360={view360}
-      />
     </>
   );
 }
@@ -297,8 +296,17 @@ function GarmentModel({
     const clone = scene.clone(true);
     centerAndScaleGarment(clone, PREVIEW_TARGET_HEIGHT);
     detachMeshMaterials(clone);
+    if (getUvModelConfigForGlb(url)) {
+      const shirt = findShirtMesh(clone);
+      if (shirt) shirt.geometry = calibrateSleeveUvs(shirt.geometry);
+    }
     return clone;
-  }, [scene]);
+  }, [scene, url]);
+
+  useEffect(() => () => {
+    const shirt = findShirtMesh(root);
+    if (shirt && getUvModelConfigForGlb(url)) shirt.geometry.dispose();
+  }, [root, url]);
 
   const garmentMeshAudit = useMemo(() => auditGarmentMeshes(root), [root]);
   const dedicatedPieceMeshes = garmentHasDedicatedPieceMeshes(garmentMeshAudit);
@@ -825,87 +833,153 @@ function PreviewExportRegistrar() {
   return null;
 }
 
+// Fractional regions also support GLBs exported as one combined shirt mesh.
+const PART_REGIONS: Record<GarmentPreviewView, [number, number, number, number]> = {
+  front: [0.2, 0.8, 0, 1],
+  back: [0.2, 0.8, 0, 1],
+  right: [0, 0.3, 0.5, 1],
+  left: [0.7, 1, 0.5, 1],
+  collar: [0.36, 0.64, 0.8, 1],
+};
+
+const VIEW_PIECES = {
+  front: "front",
+  back: "back",
+  right: "sleeve-right",
+  left: "sleeve-left",
+  collar: "neck-rib",
+} as const;
+
 function FramingDirector({
   glbUrl,
   resetToken,
   controlsRef,
+  previewView,
+  view360,
 }: {
   glbUrl: string;
   resetToken: number;
   controlsRef: React.RefObject<OrbitControlsHandle | null>;
-}) {
-  const bounds = useBounds();
-  const size = useThree((s) => s.size);
-  const camera = useThree((s) => s.camera);
-
-  useEffect(() => {
-    let cancelled = false;
-    let innerFrame = 0;
-    const outerFrame = requestAnimationFrame(() => {
-      if (cancelled) return;
-      try {
-        bounds.refresh().fit();
-      } catch {
-        // Bounds can throw if the target is empty during remounts.
-      }
-      innerFrame = requestAnimationFrame(() => {
-        if (cancelled) return;
-        try {
-          bounds.refresh().fit();
-        } catch {
-          /* ignore */
-        }
-        const controls = controlsRef.current;
-        if (controls) {
-          controls.target.set(0, 0, 0);
-          controls.setAzimuthalAngle(PREVIEW_VIEW_AZIMUTH.front);
-          controls.setPolarAngle(PREVIEW_CAMERA.polar);
-          // Fallback distance if Bounds.fit left the camera in a bad state.
-          let dist = controls.getDistance();
-          if (!Number.isFinite(dist) || dist < 1.5 || dist > 20) {
-            dist = 4.2;
-            camera.position.set(0, 0.15, dist);
-            camera.lookAt(controls.target);
-          }
-          controls.update();
-        }
-      });
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(outerFrame);
-      cancelAnimationFrame(innerFrame);
-    };
-  }, [
-    bounds,
-    camera,
-    controlsRef,
-    glbUrl,
-    resetToken,
-    size.width,
-    size.height,
-  ]);
-
-  return null;
-}
-
-function CameraDirector({
-  controlsRef,
-  previewView,
-  view360,
-}: {
-  controlsRef: React.RefObject<OrbitControlsHandle | null>;
   previewView: GarmentPreviewView;
   view360: boolean;
 }) {
-  useEffect(() => {
-    const controls = controlsRef.current;
-    if (!controls || view360) return;
+  const bounds = useBounds();
+  const { camera, scene, size } = useThree();
 
-    controls.setAzimuthalAngle(PREVIEW_VIEW_AZIMUTH[previewView]);
-    controls.setPolarAngle(PREVIEW_CAMERA.polar);
-    controls.update();
-  }, [controlsRef, previewView, view360]);
+  useEffect(() => {
+    let animationFrame = 0;
+    let stopAnimation: (() => void) | undefined;
+    // Wait for the model's world transforms and OrbitControls to mount.
+    const frame = requestAnimationFrame(() => {
+      const controls = controlsRef.current;
+      if (!controls || !(camera instanceof THREE.PerspectiveCamera)) return;
+      bounds.refresh();
+      const whole = bounds.getSize().box.clone();
+      if (whole.isEmpty()) return;
+      const region = whole.clone();
+      if (!view360) {
+        const piece = new THREE.Box3();
+        scene.updateMatrixWorld(true);
+        scene.traverse((object) => {
+          if (object instanceof THREE.Mesh && resolveMeshPieceId(object) === VIEW_PIECES[previewView]) {
+            piece.expandByObject(object);
+          }
+        });
+        if (!piece.isEmpty()) {
+          region.copy(piece);
+        } else {
+          const [xMin, xMax, yMin, yMax] = PART_REGIONS[previewView];
+          const extent = whole.getSize(new THREE.Vector3());
+          region.min.x = whole.min.x + extent.x * xMin;
+          region.max.x = whole.min.x + extent.x * xMax;
+          region.min.y = whole.min.y + extent.y * yMin;
+          region.max.y = whole.min.y + extent.y * yMax;
+        }
+      }
+
+      const target = region.getCenter(new THREE.Vector3());
+      const polar = !view360 && previewView === "collar" ? Math.PI / 3 : PREVIEW_CAMERA.polar;
+      const azimuth = view360 ? controls.getAzimuthalAngle() : PREVIEW_VIEW_AZIMUTH[previewView];
+      const direction = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth);
+      const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+      const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+      const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const tanHorizontal = tanVertical * (size.width / Math.max(1, size.height));
+      // Fit all eight corners in camera space, with room for the floating controls.
+      let distance = 0;
+      for (const x of [region.min.x, region.max.x]) {
+        for (const y of [region.min.y, region.max.y]) {
+          for (const z of [region.min.z, region.max.z]) {
+            const offset = new THREE.Vector3(x, y, z).sub(target);
+            const depth = offset.dot(direction);
+            distance = Math.max(distance,
+              depth + Math.abs(offset.dot(right)) / (tanHorizontal * 0.78),
+              depth + Math.abs(offset.dot(up)) / (tanVertical * 0.7));
+          }
+        }
+      }
+      // Rotation needs room for the full width even when the shirt turns sideways.
+      if (view360) {
+        const radius = whole.getSize(new THREE.Vector3()).length() / 2;
+        distance = radius / Math.sin(Math.atan(Math.min(tanVertical * 0.7, tanHorizontal * 0.78)));
+      }
+      const startTarget = controls.target.clone();
+      const startOrbit = new THREE.Spherical().setFromVector3(
+        camera.position.clone().sub(startTarget),
+      );
+      const endDistance = THREE.MathUtils.clamp(
+        distance, PREVIEW_ORBIT.minDistance, PREVIEW_ORBIT.maxDistance,
+      );
+      // Follow the shortest orbit arc rather than cutting through the garment.
+      const angleDelta = Math.atan2(
+        Math.sin(azimuth - startOrbit.theta),
+        Math.cos(azimuth - startOrbit.theta),
+      );
+      const damping = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.autoRotate = false;
+      // Flush any momentum from a previous manual drag before animating.
+      controls.update();
+      let stopped = false;
+      stopAnimation = () => {
+        stopped = true;
+        cancelAnimationFrame(animationFrame);
+        controls.enableDamping = damping;
+        controls.autoRotate = view360;
+        controls.removeEventListener("start", interrupt);
+      };
+      const interrupt = () => stopAnimation?.();
+      controls.addEventListener("start", interrupt);
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700;
+      const started = performance.now();
+      const orbit = new THREE.Spherical();
+      const offset = new THREE.Vector3();
+      const animate = (now: number) => {
+        if (stopped) return;
+        const progress = duration === 0 ? 1 : Math.min(1, (now - started) / duration);
+        const eased = progress * progress * (3 - 2 * progress);
+        controls.target.lerpVectors(startTarget, target, eased);
+        orbit.set(
+          THREE.MathUtils.lerp(startOrbit.radius, endDistance, eased),
+          THREE.MathUtils.lerp(startOrbit.phi, polar, eased),
+          startOrbit.theta + angleDelta * eased,
+        );
+        camera.position.copy(controls.target).add(offset.setFromSpherical(orbit));
+        camera.lookAt(controls.target);
+        controls.update();
+        if (progress < 1) {
+          animationFrame = requestAnimationFrame(animate);
+        } else {
+          stopAnimation?.();
+        }
+      };
+      animationFrame = requestAnimationFrame(animate);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      stopAnimation?.();
+    };
+  }, [bounds, camera, scene, controlsRef, glbUrl, resetToken, previewView, view360, size.width, size.height]);
 
   return null;
 }

@@ -185,8 +185,8 @@ async function rasterizeLogoHighRes(
   const pending = (async () => {
     const img = await loadImage(src);
     if (!img) return null;
-    let w = Math.max(2048, img.naturalWidth);
-    let h = Math.max(2048, Math.round((img.naturalHeight / img.naturalWidth) * w));
+    const w = Math.max(2048, img.naturalWidth);
+    const h = Math.max(2048, Math.round((img.naturalHeight / img.naturalWidth) * w));
     const hi = document.createElement("canvas");
     hi.width = w;
     hi.height = h;
@@ -252,6 +252,7 @@ async function drawDecal(
     ctx.clip();
   }
   ctx.translate(cx, cy);
+  ctx.scale(decal.scaleU ?? 1, decal.scaleV ?? 1);
   ctx.rotate(decal.rot);
   if (decal.mirrored) {
     ctx.scale(-1, 1);
@@ -532,6 +533,7 @@ export function blitDecalStamp(
     ctx.clip();
   }
   ctx.translate(cx, cy);
+  ctx.scale(decal.scaleU ?? 1, decal.scaleV ?? 1);
   ctx.rotate(decal.rot);
   if (decal.mirrored) ctx.scale(-1, 1);
   ctx.drawImage(stamp, -stamp.width / 2, -stamp.height / 2);
@@ -636,8 +638,8 @@ function stampFootprint(
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const [x, y] of corners) {
-    const rx = cx + x * c - y * s;
-    const ry = cy + x * s + y * c;
+    const rx = cx + (x * c - y * s) * (decal.scaleU ?? 1);
+    const ry = cy + (x * s + y * c) * (decal.scaleV ?? 1);
     minX = Math.min(minX, rx);
     minY = Math.min(minY, ry);
     maxX = Math.max(maxX, rx);

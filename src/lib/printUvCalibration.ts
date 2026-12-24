@@ -151,6 +151,9 @@ export type PieceUvMapping = {
   pieceH: number;
   s: number;
   swapped: boolean;
+  /** Atlas V scale relative to pattern-space stamp scale. */
+  scaleV?: number;
+  scaleU?: number;
 };
 
 /**
@@ -170,6 +173,32 @@ export function resolvePieceUvMapping(
       ? R_NECK_SHIRT_INTERIOR_ATLAS
       : pieceUvExterior(modelId, pieceId);
   if (!window) return null;
+
+  if (pieceId === "neck-rib" && side === "outside") {
+    // GLB collar UVs contain a folded strip: lower V is the inner face,
+    // upper V is the visible outer rib. Its seam is behind the shoulder,
+    // so the atlas midpoint is not the front neckline midpoint.
+    const outer = { ...window, v0: 0.02933669090270996 };
+    const du = outer.u1 - outer.u0;
+    const s = du / pieceW;
+    const u0 = 0.1299 - du / 2;
+    return {
+      window: outer,
+      content: { ...outer, u0, u1: u0 + du, s },
+      pieceW, pieceH, s, swapped: false,
+      scaleV: (outer.v1 - outer.v0) / (pieceH * s),
+    };
+  }
+
+  if (sleeveUsesSwappedUvAxes(pieceId) && side === "outside") {
+    // Calibrated sleeve geometry uses the full pattern outline, without
+    // letterboxing. Keep stamp dimensions in pattern space, then scale U.
+    const s = (window.v1 - window.v0) / pieceW;
+    return {
+      window, content: { ...window, s }, pieceW, pieceH, s, swapped: true,
+      scaleU: (window.u1 - window.u0) / (pieceH * s),
+    };
+  }
 
   const { spanU, spanV } = piecePatternSpansMm(pieceId, pieceW, pieceH);
   const sFit = pieceUvFitScale(window, spanU, spanV);
@@ -265,11 +294,11 @@ export function uvRectForLayer(
   let halfU: number;
   let halfV: number;
   if (swapped) {
-    halfU = (transform.heightMm * s) / 2;
+    halfU = (transform.heightMm * s * (mapping.scaleU ?? 1)) / 2;
     halfV = (transform.widthMm * s) / 2;
   } else {
     halfU = (transform.widthMm * s) / 2;
-    halfV = (transform.heightMm * s) / 2;
+    halfV = (transform.heightMm * s * (mapping.scaleV ?? 1)) / 2;
   }
 
   return {
@@ -299,8 +328,11 @@ export function uvCenterToPieceTopLeftMm(
   const { content, pieceW, pieceH, swapped } = mapping;
   const contentDu = Math.max(1e-9, content.u1 - content.u0);
   const contentDv = Math.max(1e-9, content.v1 - content.v0);
-  let lu = clamp01((u - content.u0) / contentDu);
-  let lv = clamp01((v - content.v0) / contentDv);
+  const rawU = (u - content.u0) / contentDu;
+  const lu = pieceId === "neck-rib" && side === "outside"
+    ? ((rawU % 1) + 1) % 1
+    : clamp01(rawU);
+  const lv = clamp01((v - content.v0) / contentDv);
 
   if (swapped) {
     const luPiece = sleeveUvFlipU(pieceId) ? 1 - lu : lu;

@@ -40,6 +40,9 @@ export type UvDecal = {
   italic?: boolean;
   /** Radians */
   rot: number;
+  /** Applied after pattern rotation to fit an anisotropic UV island. */
+  scaleV?: number;
+  scaleU?: number;
   region?: string | null;
   text?: string;
   font?: string;
