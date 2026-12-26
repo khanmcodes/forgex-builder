@@ -37,7 +37,20 @@ export function calibrateSleeveUvs(source: THREE.BufferGeometry): THREE.BufferGe
   for (const pieceId of ["sleeve-left", "sleeve-right"] as const) {
     const window = pieceUvWindowFromSvgLayout(pieceId)!;
     const { u0, u1, v0, v1 } = window;
-    const inside = (i: number) => uv.getX(i) >= u0 - 1e-6 && uv.getX(i) <= u1 + 1e-6 && uv.getY(i) >= v0 - 1e-6 && uv.getY(i) <= v1 + 1e-6;
+    // The GLB seam folds extend up to 0.0016 beyond the printable window.
+    // Include them when measuring spans, then fit them back inside the panel.
+    const margin = 0.002;
+    const inside = (i: number) =>
+      uv.getX(i) >= u0 - margin && uv.getX(i) <= u1 + margin &&
+      uv.getY(i) >= v0 - margin && uv.getY(i) <= v1 + margin;
+    // On the R-neck mesh the outermost cuff ring is at 94.2% of the
+    // sleeve island. The remaining rows turn back under the sleeve.
+    const flipped = sleeveUvFlipU(pieceId);
+    const direction = flipped ? -1 : 1;
+    const edge = flipped ? u0 : u1;
+    const width = u1 - u0;
+    const cuff = edge - direction * 0.058 * width;
+    const lipWidth = 0.006 * width; // Allow for UV quantization at the seam.
     const triangles: Point[][] = [];
     const vertices = new Set<number>();
     for (let i = 0; i < count; i += 3) {
@@ -61,12 +74,21 @@ export function calibrateSleeveUvs(source: THREE.BufferGeometry): THREE.BufferGe
         }
         span = [min, max]; spans.set(v, span);
       }
-      const t = THREE.MathUtils.clamp((uv.getX(id) - span[0]) / Math.max(1e-9, span[1] - span[0]), 0, 1);
+      const sourceU = uv.getX(id);
+      const shoulder = flipped ? span[1] : span[0];
       const x = THREE.MathUtils.clamp((v - v0) / (v1 - v0), 0, 1);
       const [top, bottom] = spanAt(outline, sleeveUvFlipV(pieceId) ? 1 - x : x);
-      const y = top + (bottom - top) * (sleeveUvFlipU(pieceId) ? 1 - t : t);
-      const u = sleeveUvFlipU(pieceId) ? 1 - y : y;
-      uv.setXY(id, u0 + u * (u1 - u0), v);
+      const edge = flipped ? u0 : u1;
+      // The rounded lip spans two rings (94.2% to 94.6%). Both sample
+      // the cut edge. The inner return samples the sleeve's fabric padding.
+      const distance = direction * (sourceU - cuff);
+      const length = Math.abs(cuff - shoulder);
+      const t = length < 1e-9 ? 0 : THREE.MathUtils.clamp(1 + distance / length, 0, 1);
+      const y = THREE.MathUtils.lerp(top, bottom, t);
+      const mappedU = distance > lipWidth
+        ? edge + direction * margin / 2
+        : u0 + (flipped ? 1 - y : y) * (u1 - u0);
+      uv.setXY(id, mappedU, THREE.MathUtils.clamp(v, v0, v1));
     }
   }
   uv.needsUpdate = true;

@@ -23,21 +23,29 @@ type Props = {
 
 export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onColorModeChange, fabricGradient, onFabricGradientChange }: Props) {
   const [target, setTarget] = useState<PieceColorTarget>("all");
+  const [previous, setPrevious] = useState<Partial<Record<PieceColorTarget, FabricGradient>>>({});
   const [selectedStopId, setSelectedStopId] = useState("");
   const canGradient = target === "all" || target === "front" || target === "back";
-  const gradient = colorMode === "gradient" && canGradient ? gradientForPiece(fabricGradient, target === "all" ? "front" : target) : null;
+  const front = gradientForPiece(fabricGradient, "front");
+  const back = gradientForPiece(fabricGradient, "back");
+  const shared = front && back && JSON.stringify(front.stops) === JSON.stringify(back.stops);
+  const gradient = target === "all" && !shared ? null : colorMode === "gradient" && canGradient ? gradientForPiece(fabricGradient, target === "all" ? "front" : target) : null;
   const color = colorForPieceTarget(pieceColors, target);
   const label = PIECE_COLOR_TARGETS.find(p => p.id === target)!.label;
   const mixed = target === "all" && (new Set(Object.values(pieceColors)).size > 1 || colorMode === "gradient");
   const updateGradient = (value: FabricGradient | null) => {
     if (!canGradient) return;
+    if (!value && gradient) setPrevious(old => ({...old, [target]: gradient}));
     const next = setPieceGradient(fabricGradient, target as "all" | "front" | "back", value, colorMode === "gradient");
     onFabricGradientChange(next);
     onColorModeChange(Object.keys(next.panels ?? {}).length ? "gradient" : "solid");
   };
-  const applyColor = (hex: string) => onPieceColorsChange(setPieceColorTarget(pieceColors, target, hex));
+  const applyColor = (hex: string) => {
+    if (target === "all") onColorModeChange("solid");
+    onPieceColorsChange(setPieceColorTarget(pieceColors, target, hex));
+  };
 
-  return <section className="space-y-3 border-t border-bb-border pt-3" aria-label="Fabric colours">
+  return <section className="space-y-3" aria-label="Fabric colours">
     <h3 className="text-[14px] font-semibold text-bb-text">Fabric colour</h3>
     <label className="flex flex-col gap-1.5 text-[12px] text-bb-muted">
       Apply to
@@ -47,17 +55,23 @@ export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onC
     </label>
     {canGradient && <div className="flex items-center justify-between">
       <span className="text-[12px] text-bb-muted">Fill</span>
-      <SidebarSegmented value={gradient ? "gradient" : "solid"} onChange={mode => updateGradient(mode === "gradient" ? gradient ?? createDefaultFabricGradient(color) : null)} options={[{value:"solid",label:"Solid"},{value:"gradient",label:"Gradient"}]} />
+      <SidebarSegmented value={gradient ? "gradient" : "solid"} onChange={mode => updateGradient(mode === "gradient" ? gradient ?? previous[target] ?? createDefaultFabricGradient(color) : null)} options={[{value:"solid",label:"Solid"},{value:"gradient",label:"Gradient"}]} />
     </div>}
     {gradient ? <>
       <p className="text-[11px] text-bb-muted">{target === "all" ? "Front and back share this gradient. Sleeves and collar stay solid." : `Editing ${label.toLowerCase()} only. Other parts keep their colours.`}</p>
       <FabricGradientEditor key={target} gradient={gradient} onChange={updateGradient} selectedStopId={resolveGradientStopId(gradient, selectedStopId)} onSelectedStopIdChange={setSelectedStopId} />
     </> : <>
-      <div className="flex items-center gap-3 rounded-lg border border-bb-border bg-bb-surface p-2.5">
-        <ColorWheelTrigger className="h-9 w-9 shrink-0" title={`${label} colour`} value={color} onApply={applyColor} />
-        <div className="min-w-0"><p className="text-[12px] font-medium text-bb-text">{mixed ? "Mixed colours" : color.toUpperCase()}</p><p className="text-[11px] text-bb-muted">{target === "all" ? "Changes every part" : `${label} only`}</p></div>
-      </div>
-      <div className="grid grid-cols-8 gap-2" aria-label="Fabric colour presets">
+      <ColorWheelTrigger
+        className="w-full border border-bb-border bg-bb-surface p-2.5 hover:bg-bb-surface-raised"
+        title={`${label} colour`} value={color} onApply={applyColor}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-medium text-bb-text">{mixed ? "Mixed colours" : color.toUpperCase()}</span>
+          <span className="block text-[11px] text-bb-muted">{target === "all" ? "Changes every part" : `${label} only`}</span>
+        </span>
+        <span className="text-xs font-medium text-bb-text">Edit colour</span>
+      </ColorWheelTrigger>
+      <div className="grid grid-cols-6 gap-2 pb-3" aria-label="Fabric colour presets">
         {KIT_FABRIC_SWATCHES.map(hex => <button key={hex} type="button" aria-label={`Color ${hex}`} aria-pressed={!mixed && hexEquals(color,hex)} onClick={() => applyColor(hex)} className={cn("aspect-square rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-bb-accent", !mixed && hexEquals(color,hex) ? "border-bb-accent ring-1 ring-bb-text/30" : "border-bb-border")} style={{backgroundColor:hex}} />)}
       </div>
     </>}

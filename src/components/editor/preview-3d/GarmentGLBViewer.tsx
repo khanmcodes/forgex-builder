@@ -32,7 +32,6 @@ import {
   resolveMeshPieceId,
 } from "@/lib/garmentMeshRegistry";
 import {
-  fabricTintColor,
   resolveMeshFabricTint,
 } from "@/lib/garmentPieceMaterials";
 import {
@@ -74,6 +73,8 @@ import {
   findShirtMesh,
   GarmentShirtDecals,
 } from "./GarmentShirtDecals";
+import { paintInteriorFabric } from "@/lib/uvConfigurator/interiorFabric";
+import { calibrateBodyUvs } from "@/lib/uvConfigurator/calibrateBodyUvs";
 import { calibrateSleeveUvs } from "@/lib/uvConfigurator/calibrateSleeveUvs";
 import { registerPreviewExport } from "@/lib/previewExportBridge";
 
@@ -298,14 +299,22 @@ function GarmentModel({
     detachMeshMaterials(clone);
     if (getUvModelConfigForGlb(url)) {
       const shirt = findShirtMesh(clone);
-      if (shirt) shirt.geometry = calibrateSleeveUvs(shirt.geometry);
+      if (shirt) {
+        shirt.geometry = calibrateSleeveUvs(shirt.geometry);
+        calibrateBodyUvs(shirt.geometry, url);
+      }
+      const interior = clone.getObjectByName("interior");
+      if (interior instanceof THREE.Mesh) interior.geometry = interior.geometry.clone();
     }
     return clone;
   }, [scene, url]);
 
   useEffect(() => () => {
     const shirt = findShirtMesh(root);
-    if (shirt && getUvModelConfigForGlb(url)) shirt.geometry.dispose();
+    if (!getUvModelConfigForGlb(url)) return;
+    shirt?.geometry.dispose();
+    const interior = root.getObjectByName("interior");
+    if (interior instanceof THREE.Mesh) interior.geometry.dispose();
   }, [root, url]);
 
   const garmentMeshAudit = useMemo(() => auditGarmentMeshes(root), [root]);
@@ -454,7 +463,7 @@ function GarmentModel({
     const fabricMain = new THREE.Color(hexForThreeColor(baseFabric));
     // When color is baked into the canvas map, keep material.color white.
     const useMap = fabricTexture != null;
-    const useGradient = colorMode === "gradient" && !useMap;
+    const useGradient = colorMode === "gradient" && !useMap && !useUvCompositor;
     const gradientBounds = useGradient
       ? computeFabricHeightBounds(root, (mesh) => {
           return classifyGarmentMesh(mesh.name) === "fabric";
@@ -570,27 +579,25 @@ function GarmentModel({
       const isExteriorShirt = nameLower === "shirt";
       const isInterior = nameLower === "interior";
 
-      // Interior lining follows the exterior body colour (front), not a stale map.
       if (useUvCompositor && isInterior) {
-        const interiorTint =
-          colorMode === "solid"
-            ? fabricTintColor(
-                pieceColors.front,
-                fabricBrightness,
-                fabricContrast,
-              )
-            : fabricMain;
-        applyMeshMaterial(object, interiorTint, {
+        paintInteriorFabric(
+          object.geometry,
+          pieceColors,
+          colorMode === "gradient" ? fabricGradient : null,
+          previewScene.fabricBrightness,
+          previewScene.fabricContrast,
+        );
+        applyMeshMaterial(object, new THREE.Color(0xffffff), {
           roughness,
           metalness,
           bumpScale,
-          vertexColors: false,
+          vertexColors: true,
           envMapIntensity: washEffect.envMapIntensity,
           map: null,
           roughnessMap: washRoughRef.current,
           sheen: washEffect.sheen,
           sheenRoughness: washEffect.sheenRoughness,
-          sheenColor: interiorTint.clone().multiplyScalar(washEffect.sheenColorMul),
+          sheenColor: new THREE.Color().multiplyScalar(washEffect.sheenColorMul),
           normalScale:
             washEffect.normalScale * (0.4 + previewScene.texture * 0.8),
         });

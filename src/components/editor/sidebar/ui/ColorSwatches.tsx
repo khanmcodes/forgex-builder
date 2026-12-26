@@ -1,8 +1,8 @@
 "use client";
 
-import { Pipette } from "lucide-react";
+
 import { cn } from "@/lib/cn";
-import { hexEquals, normalizeHex, pickScreenColor } from "@/lib/color";
+import { hexEquals, normalizeHex } from "@/lib/color";
 import { ColorWheelTrigger } from "./ColorPickerPopover";
 
 type ColorSwatchesProps = {
@@ -61,20 +61,7 @@ export function ColorSwatches({
             value={normalizedSelected}
             onApply={handleSelect}
           />
-          <button
-            type="button"
-            aria-label="Eyedropper"
-            onClick={async () => {
-              const picked = await pickScreenColor();
-              if (picked) handleSelect(picked);
-            }}
-            className={cn(
-              "flex items-center justify-center rounded-full border border-dashed border-bb-border bg-bb-surface text-bb-muted hover:text-bb-text",
-              dot,
-            )}
-          >
-            <Pipette className="h-[15px] w-[15px]" />
-          </button>
+
         </>
       )}
     </div>

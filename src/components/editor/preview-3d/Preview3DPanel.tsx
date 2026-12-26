@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
@@ -15,6 +15,7 @@ import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
 
 type Preview3DPanelProps = {
   className?: string;
+  resetToken: number;
   previewView: GarmentPreviewView;
   onPreviewViewChange: (v: GarmentPreviewView) => void;
   fabricColor: string;
@@ -43,6 +44,7 @@ const views = [
 
 export function Preview3DPanel({
   className,
+  resetToken,
   previewView,
   onPreviewViewChange,
   fabricColor,
@@ -60,14 +62,16 @@ export function Preview3DPanel({
   onView360Change,
   uvCustomizePanels = null,
 }: Preview3DPanelProps) {
-  const [resetToken, setResetToken] = useState(0);
 
   const toggleView360 = useCallback(() => {
     onView360Change(!view360);
   }, [onView360Change, view360]);
 
   return (
-    <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
+    <section
+      data-keep-layer-selection
+      className={cn("flex min-h-0 flex-col bg-bb-panel", className)}
+    >
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
         <h2 className="text-[14px] font-semibold text-bb-text">3D Preview</h2>
       </div>
@@ -98,11 +102,7 @@ export function Preview3DPanel({
         <div className="absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]">
           <ViewToggles
             previewView={previewView}
-            onPreviewViewChange={(view) => {
-              onView360Change(false);
-              onPreviewViewChange(view);
-              setResetToken((token) => token + 1);
-            }}
+            onPreviewViewChange={onPreviewViewChange}
           />
         </div>
 
@@ -111,11 +111,7 @@ export function Preview3DPanel({
         <PreviewControls
           view360={view360}
           onView360Change={toggleView360}
-          onResetView={() => {
-            onPreviewViewChange("front");
-            onView360Change(false);
-            setResetToken((t) => t + 1);
-          }}
+          onResetView={() => onPreviewViewChange("front")}
         />
       </div>
     </section>

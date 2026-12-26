@@ -1,3 +1,5 @@
+import type { PrintLayer } from "@/lib/designDocument";
+
 export type CustomizePanel = {
   id: string;
   label: string;
@@ -28,30 +30,16 @@ export type UvDecal = {
   w?: number;
   /** Piece UV island — mask overhang without shrinking the decal. */
   clip?: { u0: number; v0: number; u1: number; v1: number };
-  /** Text cap height in UV (mm-accurate); defaults to `h` when omitted. */
-  textHeightUv?: number;
-  boxHeightMm?: number;
-  fontSize?: number;
-  lineHeight?: number;
-  /** Pattern-space letter spacing (mm), same as SVG `letter-spacing`. */
-  letterSpacing?: number;
-  align?: "left" | "center" | "right";
-  uppercase?: boolean;
-  italic?: boolean;
+  /** Artwork and its original sewing-pattern coordinates, before UV rotation. */
+  layer: PrintLayer;
+  sheetRotation: number;
+  mirrored?: boolean;
   /** Radians */
   rot: number;
   /** Applied after pattern rotation to fit an anisotropic UV island. */
   scaleV?: number;
   scaleU?: number;
   region?: string | null;
-  text?: string;
-  font?: string;
-  fontWeight?: string | number;
-  color?: string;
-  strokeColor?: string;
-  bgColor?: string;
-  src?: string;
-  mirrored?: boolean;
 };
 
 export type UvModelConfig = {

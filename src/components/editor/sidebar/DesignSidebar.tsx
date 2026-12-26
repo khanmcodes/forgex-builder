@@ -1,9 +1,12 @@
 "use client";
 
+import { useEditorDesign } from "../EditorDesignContext";
+import { useRef, useLayoutEffect } from "react";
 import { cn } from "@/lib/cn";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
+import type { PlaceAtPreset } from "@/lib/placeAtPresets";
 import { TransformSection } from "./TransformSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
@@ -11,6 +14,7 @@ import { AppearanceSection } from "./AppearanceSection";
 import { SceneTabContent } from "./scene/SceneTabContent";
 
 type DesignSidebarProps = {
+  onPresetApplied: (pieceId: PlaceAtPreset["pieceId"]) => void;
   className?: string;
   activeTab: "design" | "scene";
   onTabChange: (tab: "design" | "scene") => void;
@@ -36,6 +40,7 @@ type DesignSidebarProps = {
 };
 
 export function DesignSidebar({
+  onPresetApplied,
   className,
   activeTab,
   onTabChange,
@@ -59,8 +64,11 @@ export function DesignSidebar({
   onRestoreDefaults,
   onRestoreFactory,
 }: DesignSidebarProps) {
+  const {selectedLayerId, layers, selectLayer} = useEditorDesign();
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { scroll.current?.scrollTo(0, 0); }, [activeTab, selectedLayerId]);
   return (
-    <aside
+    <aside data-keep-layer-selection
       className={cn(
         "flex min-h-0 flex-col border-l border-bb-border bg-bb-panel",
         className,
@@ -87,11 +95,13 @@ export function DesignSidebar({
         ))}
       </div>
 
-      <div className="bb-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scroll} className="bb-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {activeTab === "design" ? (
           <div className="flex flex-col gap-4">
-            <TransformSection />
-            <LayersSection />
+            {selectedLayerId && <button type="button" onClick={() => selectLayer(null)} className="text-left text-xs text-bb-muted hover:text-bb-text">← Back to fabric</button>}
+            <TransformSection key={selectedLayerId} onPresetApplied={onPresetApplied} />
+            {selectedLayerId && <LayersSection />}
+            <div hidden={!!selectedLayerId}>
             <FabricSection
               fabricColor={fabricColor}
               onFabricColorChange={onFabricColorChange}
@@ -106,6 +116,8 @@ export function DesignSidebar({
               scene={previewScene}
               onPatch={onPreviewScenePatch}
             />
+            </div>
+            {!selectedLayerId && layers.length > 0 && <LayersSection />}
           </div>
         ) : (
           <SceneTabContent

@@ -8,7 +8,9 @@ import {
   PIECE_COLOR_IDS,
   type PieceColors,
 } from "@/lib/pieceColors";
-import { textFontSizeMm } from "@/lib/textLayerMeasure";
+import { getTextLayerSvgLayout } from "@/lib/textLayerSvgShared";
+import { MM_PER_CM, PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
+import { buildPiecePath } from "@/components/editor/sewing-pattern/patternShapes";
 import { pieceUvWindowForGarment } from "./pieceUvWindowsFromSvg";
 import type { UvDecal } from "./types";
 import { rasterizeSvgBlobToCanvas } from "./svgCustomize";
@@ -83,11 +85,14 @@ export function paintPieceSolidColors(
       brightness,
       contrast,
     );
+    // Pad the fabric under the sleeve seams for bilinear and mip sampling.
+    // Artwork still clips to the original printable window.
+    const bleed = pieceId === "sleeve-left" || pieceId === "sleeve-right" ? 0.002 : 0;
     ctx.fillRect(
-      win.u0 * texSize,
-      win.v0 * texSize,
-      (win.u1 - win.u0) * texSize,
-      (win.v1 - win.v0) * texSize,
+      (win.u0 - bleed) * texSize,
+      (win.v0 - bleed) * texSize,
+      (win.u1 - win.u0 + 2 * bleed) * texSize,
+      (win.v1 - win.v0 + 2 * bleed) * texSize,
     );
   }
 }
@@ -195,143 +200,6 @@ async function rasterizeLogoHighRes(
   return pending;
 }
 
-function textUvHeight(decal: UvDecal) {
-  return Math.max(0.002, decal.textHeightUv ?? decal.h);
-}
-
-function layerTextLines(decal: UvDecal): string[] {
-  const raw = decal.text ?? "";
-  const body = decal.uppercase ? raw.toUpperCase() : raw;
-  return body.length ? body.split(/\n/) : [" "];
-}
-
-async function drawDecal(
-  ctx: CanvasRenderingContext2D,
-  decal: UvDecal,
-  texSize: number,
-) {
-  const cx = decal.u * texSize;
-  const cy = decal.v * texSize;
-  ctx.save();
-  // Mask to the piece UV island — overhang keeps full size, just clipped.
-  if (decal.clip) {
-    const { u0, v0, u1, v1 } = decal.clip;
-    ctx.beginPath();
-    ctx.rect(
-      u0 * texSize,
-      v0 * texSize,
-      (u1 - u0) * texSize,
-      (v1 - v0) * texSize,
-    );
-    ctx.clip();
-  }
-  ctx.translate(cx, cy);
-  ctx.scale(decal.scaleU ?? 1, decal.scaleV ?? 1);
-  ctx.rotate(decal.rot);
-  if (decal.mirrored) {
-    ctx.scale(-1, 1);
-  }
-
-  if (decal.type === "text") {
-    const boxHUv = decal.h;
-    const boxHPx = boxHUv * texSize;
-    const boxWUv = decal.w ?? boxHUv * 2.8;
-    const boxWPx = boxWUv * texSize;
-    const padPx = Math.max(2, texSize * 0.001);
-    const innerW = Math.max(1, boxWPx - padPx * 2);
-    const innerH = Math.max(1, boxHPx - padPx * 2);
-
-    let fontPx = Math.max(8, textUvHeight(decal) * texSize);
-    const style = decal.italic ? "italic " : "";
-    const weight = decal.fontWeight ?? 400;
-    const family = decal.font ?? "sans-serif";
-    const lh = Math.max(1.2, decal.lineHeight ?? 1.2);
-    const lines = layerTextLines(decal);
-
-    const letterMm = decal.letterSpacing ?? 0;
-    const fontMm = Math.max(0.5, textFontSizeMm(decal.fontSize ?? 12));
-    const applyLetterSpacing = (px: number) => {
-      const letterPx = letterMm * (px / fontMm);
-      if ("letterSpacing" in ctx) {
-        (
-          ctx as CanvasRenderingContext2D & { letterSpacing: string }
-        ).letterSpacing = `${letterPx}px`;
-      }
-    };
-
-    ctx.font = `${style}${weight} ${fontPx}px ${family}`;
-    applyLetterSpacing(fontPx);
-    const widest = Math.max(
-      1,
-      ...lines.map((line) => ctx.measureText(line).width),
-    );
-    const scale = Math.min(
-      1,
-      innerW / widest,
-      innerH / (fontPx * lh * lines.length),
-    );
-    fontPx = Math.max(4, fontPx * scale);
-    ctx.font = `${style}${weight} ${fontPx}px ${family}`;
-    applyLetterSpacing(fontPx);
-
-    const blockW = Math.max(
-      1,
-      ...lines.map((line) => ctx.measureText(line).width),
-    );
-    const lineHeight = fontPx * lh;
-    const blockH = lineHeight * lines.length;
-
-    ctx.translate(-boxWPx / 2, -boxHPx / 2);
-    if (decal.bgColor) {
-      ctx.fillStyle = decal.bgColor;
-      ctx.fillRect(0, 0, boxWPx, boxHPx);
-    }
-
-    ctx.fillStyle = decal.color ?? "#000000";
-    ctx.textBaseline = "middle";
-    const align = decal.align ?? "center";
-    ctx.textAlign = align;
-    const tx =
-      align === "left"
-        ? (boxWPx - blockW) / 2
-        : align === "right"
-          ? (boxWPx + blockW) / 2
-          : boxWPx / 2;
-    let ty = boxHPx / 2 - blockH / 2 + lineHeight / 2;
-    for (const line of lines) {
-      ctx.fillText(line, tx, ty);
-      if (decal.strokeColor) {
-        ctx.strokeStyle = decal.strokeColor;
-        ctx.lineWidth = Math.max(1, fontPx * 0.04);
-        ctx.strokeText(line, tx, ty);
-      }
-      ty += lineHeight;
-    }
-  } else if (decal.type === "logo" && decal.src) {
-    const img = await loadImage(decal.src);
-    if (!img) {
-      ctx.restore();
-      return;
-    }
-    // Fit inside the UV layer box (same mm→UV rect as text), not height×aspect.
-    const boxW = Math.max(1, (decal.w ?? decal.h) * texSize);
-    const boxH = Math.max(1, decal.h * texSize);
-    const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-    let drawW = boxW;
-    let drawH = boxW / aspect;
-    if (drawH > boxH) {
-      drawH = boxH;
-      drawW = boxH * aspect;
-    }
-    const logo = await rasterizeLogoHighRes(decal.src, drawW, drawH);
-    ctx.translate(-drawW / 2, -drawH / 2);
-    if (logo) ctx.drawImage(logo, 0, 0, drawW, drawH);
-    else ctx.drawImage(img, 0, 0, drawW, drawH);
-  }
-
-  ctx.restore();
-}
-
 export type CompositeFabricOpts = {
   pieceColors?: PieceColors | null;
   colorMode?: "solid" | "gradient";
@@ -342,27 +210,13 @@ export type CompositeFabricOpts = {
 
 /** Content-only key — position/rotation excluded so moves reuse the stamp. */
 export function decalStampContentKey(decal: UvDecal, texSize: number): string {
-  return [
-    decal.id,
-    decal.type,
-    texSize,
-    decal.w ?? "",
-    decal.h,
-    decal.textHeightUv ?? "",
-    decal.fontSize ?? "",
-    decal.font ?? "",
-    decal.fontWeight ?? "",
-    decal.lineHeight ?? "",
-    decal.letterSpacing ?? "",
-    decal.align ?? "",
-    decal.uppercase ? 1 : 0,
-    decal.italic ? 1 : 0,
-    decal.text ?? "",
-    decal.color ?? "",
-    decal.strokeColor ?? "",
-    decal.bgColor ?? "",
-    decal.src ? `${decal.src.length}:${decal.src.slice(0, 32)}` : "",
-  ].join("|");
+  const { layer } = decal;
+  const content = layer.type === "text"
+    ? [layer.text, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
+       layer.lineHeight, layer.letterSpacing, layer.align, layer.uppercase, layer.italic]
+    : layer.type === "image" ? [layer.src] : [];
+  return JSON.stringify([decal.id, decal.type, texSize, decal.w, decal.h,
+    layer.transform.widthMm, layer.transform.heightMm, ...content]);
 }
 
 /**
@@ -375,101 +229,43 @@ export async function rasterizeDecalStamp(
 ): Promise<HTMLCanvasElement | null> {
   if (typeof document === "undefined") return null;
 
-  if (decal.type === "text") {
-    const boxHPx = Math.max(2, Math.round(decal.h * texSize));
-    const boxWPx = Math.max(
-      2,
-      Math.round((decal.w ?? decal.h * 2.8) * texSize),
-    );
+  const { layer } = decal;
+  if (layer.type === "text") {
+    const { widthMm, heightMm } = layer.transform;
+    const layout = getTextLayerSvgLayout(layer, widthMm, heightMm, layer.id);
     const stamp = document.createElement("canvas");
-    stamp.width = boxWPx;
-    stamp.height = boxHPx;
+    // Supersample small text before rotating it into the atlas.
+    const density = Math.min(4, texSize / Math.max(widthMm, heightMm));
+    stamp.width = Math.max(2, Math.ceil(widthMm * density));
+    stamp.height = Math.max(2, Math.ceil(heightMm * density));
     const ctx = stamp.getContext("2d");
     if (!ctx) return null;
 
-    const padPx = Math.max(2, texSize * 0.001);
-    const innerW = Math.max(1, boxWPx - padPx * 2);
-    const innerH = Math.max(1, boxHPx - padPx * 2);
-    let fontPx = Math.max(8, textUvHeight(decal) * texSize);
-    const style = decal.italic ? "italic " : "";
-    const weight = decal.fontWeight ?? 400;
-    const family = decal.font ?? "sans-serif";
-    const lh = Math.max(1.2, decal.lineHeight ?? 1.2);
-    const lines = layerTextLines(decal);
-    const letterMm = decal.letterSpacing ?? 0;
-    const fontMm = Math.max(0.5, textFontSizeMm(decal.fontSize ?? 12));
-    const applyLetterSpacing = (px: number) => {
-      const letterPx = letterMm * (px / fontMm);
-      if ("letterSpacing" in ctx) {
-        (
-          ctx as CanvasRenderingContext2D & { letterSpacing: string }
-        ).letterSpacing = `${letterPx}px`;
-      }
-    };
-
-    ctx.font = `${style}${weight} ${fontPx}px ${family}`;
-    applyLetterSpacing(fontPx);
-    const widest = Math.max(
-      1,
-      ...lines.map((line) => ctx.measureText(line).width),
-    );
-    const scale = Math.min(
-      1,
-      innerW / widest,
-      innerH / (fontPx * lh * lines.length),
-    );
-    fontPx = Math.max(4, fontPx * scale);
-    ctx.font = `${style}${weight} ${fontPx}px ${family}`;
-    applyLetterSpacing(fontPx);
-
-    const blockW = Math.max(
-      1,
-      ...lines.map((line) => ctx.measureText(line).width),
-    );
-    const lineHeight = fontPx * lh;
-    const blockH = lineHeight * lines.length;
-
-    if (decal.bgColor) {
-      ctx.fillStyle = decal.bgColor;
-      ctx.fillRect(0, 0, boxWPx, boxHPx);
-    }
-
-    ctx.fillStyle = decal.color ?? "#000000";
-    ctx.textBaseline = "middle";
-    const align = decal.align ?? "center";
-    ctx.textAlign = align;
-    const tx =
-      align === "left"
-        ? (boxWPx - blockW) / 2
-        : align === "right"
-          ? (boxWPx + blockW) / 2
-          : boxWPx / 2;
-    let ty = boxHPx / 2 - blockH / 2 + lineHeight / 2;
-    for (const line of lines) {
-      ctx.fillText(line, tx, ty);
-      if (decal.strokeColor) {
-        ctx.strokeStyle = decal.strokeColor;
-        ctx.lineWidth = Math.max(1, fontPx * 0.04);
-        ctx.strokeText(line, tx, ty);
-      }
-      ty += lineHeight;
-    }
+    // Draw in pattern millimetres. Use the SVG's fitted font, baseline and
+    // alignment, including for small type and rotated multiline artwork.
+    ctx.scale(stamp.width / widthMm, stamp.height / heightMm);
+    ctx.font = `${layer.italic ? "italic " : ""}${layer.fontWeight} ${layout.fontMm}px ${layer.fontFamily}`;
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = layout.anchor === "middle" ? "center" : layout.anchor;
+    if (layer.letterSpacing) ctx.letterSpacing = `${layer.letterSpacing}px`;
+    ctx.fillStyle = layer.fill;
+    layout.lines.forEach((line, i) => {
+      ctx.fillText(line, layout.x, layout.firstBaselineY + i * layout.lineHeight);
+    });
     return stamp;
   }
 
-  if (decal.type === "logo" && decal.src) {
-    const img = await loadImage(decal.src);
+  if (layer.type === "image") {
+    const img = await loadImage(layer.src);
     if (!img) return null;
-    const boxW = Math.max(1, (decal.w ?? decal.h) * texSize);
-    const boxH = Math.max(1, decal.h * texSize);
+    const { widthMm, heightMm } = layer.transform;
+    const boxW = Math.max(2, Math.ceil((decal.w ?? decal.h) * texSize));
+    const boxH = Math.max(2, Math.ceil(decal.h * texSize));
     const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-    let drawW = boxW;
-    let drawH = boxW / aspect;
-    if (drawH > boxH) {
-      drawH = boxH;
-      drawW = boxH * aspect;
-    }
-    const logo = await rasterizeLogoHighRes(decal.src, drawW, drawH);
+    const fittedWidth = Math.min(widthMm, heightMm * aspect);
+    const drawW = fittedWidth * boxW / widthMm;
+    const drawH = fittedWidth / aspect * boxH / heightMm;
+    const logo = await rasterizeLogoHighRes(layer.src, drawW, drawH);
     const stamp = document.createElement("canvas");
     stamp.width = Math.max(2, Math.round(boxW));
     stamp.height = Math.max(2, Math.round(boxH));
@@ -483,6 +279,17 @@ export async function rasterizeDecalStamp(
   }
 
   return null;
+}
+
+const pieceOutlines = new Map<PatternPieceId, Path2D>();
+
+function patternOutline(pieceId: PatternPieceId) {
+  const cached = pieceOutlines.get(pieceId);
+  if (cached) return cached;
+  const piece = PATTERN_PIECES.find(p => p.id === pieceId)!;
+  const outline = new Path2D(buildPiecePath(piece, 0, 0, piece.widthCm * MM_PER_CM, piece.heightCm * MM_PER_CM));
+  pieceOutlines.set(pieceId, outline);
+  return outline;
 }
 
 /** Blit a pre-rasterized stamp with the decal's live UV pose + clip. */
@@ -508,9 +315,21 @@ export function blitDecalStamp(
   }
   ctx.translate(cx, cy);
   ctx.scale(decal.scaleU ?? 1, decal.scaleV ?? 1);
-  ctx.rotate(decal.rot);
+  // Clip in the piece's coordinate system before rotating the artwork.
+  // The collar repeats at the atlas seam, so each copy carries its own cut.
+  const { xMm, yMm, widthMm, heightMm, opacity } = decal.layer.transform;
+  ctx.rotate(decal.sheetRotation);
+  const pxPerMm = decal.h * texSize / heightMm;
+  ctx.scale(pxPerMm, pxPerMm);
+  const centerX = xMm + widthMm / 2;
+  const centerY = yMm + heightMm / 2;
+  ctx.translate(-centerX, -centerY);
+  ctx.clip(patternOutline(decal.layer.pieceId));
+  ctx.translate(centerX, centerY);
+  ctx.rotate(decal.rot - decal.sheetRotation);
+  ctx.globalAlpha *= opacity;
   if (decal.mirrored) ctx.scale(-1, 1);
-  ctx.drawImage(stamp, -stamp.width / 2, -stamp.height / 2);
+  ctx.drawImage(stamp, -widthMm / 2, -heightMm / 2, widthMm, heightMm);
   ctx.restore();
 }
 
@@ -592,13 +411,12 @@ export type TextureDirtyRect = { x: number; y: number; w: number; h: number };
 
 function stampFootprint(
   decal: UvDecal,
-  stamp: HTMLCanvasElement,
   texSize: number,
 ): TextureDirtyRect {
   const cx = decal.u * texSize;
   const cy = decal.v * texSize;
-  const hw = stamp.width / 2;
-  const hh = stamp.height / 2;
+  const hw = (decal.w ?? decal.h) * texSize / 2;
+  const hh = decal.h * texSize / 2;
   const c = Math.cos(decal.rot);
   const s = Math.sin(decal.rot);
   const corners: [number, number][] = [
@@ -675,7 +493,7 @@ function blitDecalsInRects(
     const stamp = stamps.get(key);
     if (!stamp) continue;
     if (dirty) {
-      const fp = stampFootprint(decal, stamp, texSize);
+      const fp = stampFootprint(decal, texSize);
       if (!dirty.some((r) => rectsOverlap(r, fp))) continue;
     }
     blitDecalStamp(ctx, decal, stamp, texSize);
@@ -707,7 +525,7 @@ export function paintDesignTextureFast(
     const key = decalStampContentKey(decal, texSize);
     const stamp = stamps.get(key);
     if (!stamp) continue;
-    const fp = stampFootprint(decal, stamp, texSize);
+    const fp = stampFootprint(decal, texSize);
     footprints.set(decal.id, fp);
     nextRects.push(fp);
   }
@@ -777,7 +595,8 @@ export async function compositeDesignTexture(
   ctx.drawImage(fabric, 0, 0);
 
   for (const decal of decals) {
-    await drawDecal(ctx, decal, texSize);
+    const stamp = await rasterizeDecalStamp(decal, texSize);
+    if (stamp) blitDecalStamp(ctx, decal, stamp, texSize);
   }
   return out;
 }

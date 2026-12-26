@@ -1,11 +1,13 @@
 import type { TextPrintLayer } from "@/lib/designDocument";
 
+export const MM_PER_FONT_UNIT = 0.35;
+
 /**
  * Convert editor fontSize → rendered height in pattern millimetres.
  * Kept in sync with PrintLayersOverlay SVG text.
  */
 export function textFontSizeMm(fontSize: number): number {
-  return Math.max(2, fontSize * 0.35);
+  return Math.max(2, fontSize * MM_PER_FONT_UNIT);
 }
 
 /** Match PrintLayersOverlay text padding. */

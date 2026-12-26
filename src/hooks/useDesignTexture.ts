@@ -95,7 +95,9 @@ export function useDesignTexture({
   const rafRef = useRef(0);
   const mipmapTimerRef = useRef(0);
   const decalsRef = useRef(decals);
-  decalsRef.current = decals;
+  useLayoutEffect(() => {
+    decalsRef.current = decals;
+  }, [decals]);
   const forceFullPaintRef = useRef(true);
 
   const fabricKey = useMemo(
@@ -115,7 +117,7 @@ export function useDesignTexture({
       decals
         .map(
           (d) =>
-            `${d.id}:${d.u.toFixed(5)}:${d.v.toFixed(5)}:${d.rot.toFixed(4)}:${d.mirrored ? 1 : 0}`,
+            `${d.id}:${d.layer.pieceId}:${d.layer.transform.opacity}:${d.u.toFixed(5)}:${d.v.toFixed(5)}:${d.rot.toFixed(4)}:${d.mirrored ? 1 : 0}`,
         )
         .join("|"),
     [decals],

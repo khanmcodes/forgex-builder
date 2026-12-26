@@ -1,4 +1,5 @@
 "use client";
+import { KeyLightSection } from "../KeyLightSection";
 import {
   SidebarRow,
   SidebarSelect,
@@ -133,6 +134,14 @@ export function SceneTabContent({
           pickerTitle="Backdrop colour"
         />
       </section>
+      <KeyLightSection
+        side={scene.keyLightSide}
+        height={scene.keyLightHeight}
+        power={scene.keyLightPower}
+        onSideChange={(keyLightSide) => onPatch({ keyLightSide })}
+        onHeightChange={(keyLightHeight) => onPatch({ keyLightHeight })}
+        onPowerChange={(keyLightPower) => onPatch({ keyLightPower })}
+      />
 
       <section className="border-t border-bb-border pt-2">
         <h3 className="pb-2 text-[14px] font-semibold text-bb-text">Details</h3>

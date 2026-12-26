@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { Plus, Pipette, X } from "lucide-react";
 import { HexColorPicker } from "react-colorful";
+import { createEditorSampler } from "@/lib/sampleEditorColor";
 import { cn } from "@/lib/utils";
 import {
   hexToRgb,
@@ -10,11 +12,6 @@ import {
   pickScreenColor,
   rgbToHex,
 } from "@/lib/color";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,6 +28,7 @@ const DEFAULT_SAVED = [
 
 type ColorWheelTriggerProps = {
   className?: string;
+  children?: React.ReactNode;
   title: string;
   value: string;
   onApply: (hex: string) => void;
@@ -38,60 +36,51 @@ type ColorWheelTriggerProps = {
 
 export function ColorWheelTrigger({
   className,
+  children,
   title,
   value,
   onApply,
 }: ColorWheelTriggerProps) {
+  const [sampling, setSampling] = useState(false);
   const [open, setOpen] = useState(false);
-  const [session, setSession] = useState(0);
-
-  const handleOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (next) setSession((s) => s + 1);
-  };
-
   return (
-    <Popover open={open} onOpenChange={handleOpenChange} modal={false}>
-      <PopoverTrigger
-        type="button"
-        className={cn(
-          "flex items-center justify-center rounded-full border border-bb-border transition-transform hover:scale-105",
-          className,
-        )}
-        style={{
-          background:
-            "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)",
-        }}
-        aria-label="Open colour picker"
-      />
-      {open ? (
-        <PopoverContent
-          side="left"
-          align="start"
-          sideOffset={12}
-          className="w-[min(320px,calc(100vw-1.5rem))] gap-0 rounded-xl border-bb-border bg-bb-panel p-0 shadow-xl ring-bb-border"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <ColorPickerPanel
-            key={session}
-            title={title}
-            initialHex={normalizeHex(value)}
-            onCancel={() => setOpen(false)}
-            onChange={onApply}
-          />
-        </PopoverContent>
-      ) : null}
-    </Popover>
+    <Dialog.Root open={open} onOpenChange={next => { setOpen(next); setSampling(false); }}>
+      <Dialog.Trigger type="button" aria-label={`Open colour picker for ${title}`} title={title}
+        className={cn("flex cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-bb-accent", children ? "rounded-lg" : "rounded-full", className)}
+      >
+        <span className={cn("block shrink-0 rounded-full border border-bb-border p-1", children ? "size-9" : "size-full")}
+          style={{ background: "conic-gradient(red,yellow,lime,aqua,blue,magenta,red)" }}>
+          <span className="block size-full rounded-full border border-bb-panel" style={{backgroundColor:value}} />
+        </span>
+        {children}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50" />
+        <Dialog.Popup data-keep-layer-selection
+          className={sampling
+            ? "fixed inset-0 z-50 text-bb-text"
+            : "fixed right-2 top-1/2 z-50 max-h-[90dvh] w-[min(320px,92vw)] -translate-y-1/2 overflow-auto rounded-xl border border-bb-border bg-bb-panel text-bb-text shadow-xl"}>
+          {open && (
+            <ColorPickerPanel sampling={sampling} setSampling={setSampling} title={title} initialHex={normalizeHex(value)}
+              onCancel={() => setOpen(false)} onChange={onApply} />
+          )}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
 function ColorPickerPanel({
+  sampling,
+  setSampling,
   title,
   initialHex,
   onCancel,
   onChange,
 }: {
   title: string;
+  sampling: boolean;
+  setSampling: (active: boolean) => void;
   initialHex: string;
   onCancel: () => void;
   onChange: (hex: string) => void;
@@ -99,16 +88,25 @@ function ColorPickerPanel({
   const [hex, setHex] = useState(initialHex);
   const [hexInput, setHexInput] = useState(initialHex);
   const [rgb, setRgb] = useState(() => hexToRgb(initialHex));
-  const [saved, setSaved] = useState(DEFAULT_SAVED);
+  const [saved, setSaved] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("forgex-swatches") ?? "null");
+      if (Array.isArray(stored)) return stored.filter(c => /^#[0-9a-f]{6}$/i.test(c));
+    } catch { /* Storage may be disabled. */ }
+    return DEFAULT_SAVED;
+  });
+
 
   const applyHex = (raw: string) => {
-    const next = normalizeHex(raw.startsWith("#") ? raw : `#${raw}`);
+    if (!/^#?([a-f0-9]{3}|[a-f0-9]{6})$/i.test(raw.trim())) {
+      setHexInput(hex);
+      return;
+    }
+    const next = normalizeHex(raw.trim());
     setHex(next);
     setHexInput(next);
     setRgb(hexToRgb(next));
-    if (next.toUpperCase() !== hex.toUpperCase()) {
-      onChange(next);
-    }
+    if (next !== hex) onChange(next);
   };
 
   const applyRgb = (channel: "r" | "g" | "b", n: number) => {
@@ -118,16 +116,28 @@ function ColorPickerPanel({
     applyHex(rgbToHex(next));
   };
 
+  const native = "EyeDropper" in window;
   const eyedropper = async () => {
+    if (!native) {
+      setSampling(true);
+      return;
+    }
     const picked = await pickScreenColor();
     if (picked) applyHex(picked);
   };
+
+  if (sampling) return (
+    <DesignEyedropper onCancel={() => setSampling(false)} onPick={colour => {
+      applyHex(colour);
+      setSampling(false);
+    }} />
+  );
 
   return (
     <div className="forgex-color-picker flex flex-col">
       <div className="flex items-start justify-between border-b border-bb-border px-3.5 py-3">
         <div>
-          <p className="text-[15px] font-semibold text-bb-text">{title}</p>
+          <Dialog.Title className="text-[15px] font-semibold text-bb-text">{title}</Dialog.Title>
           <p className="text-[12px] text-bb-muted">Choose a colour</p>
         </div>
         <button
@@ -145,14 +155,9 @@ function ColorPickerPanel({
 
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
+            <Button type="button" variant="outline" size="icon-sm"
               className="shrink-0 border-bb-border bg-bb-surface"
-              onClick={eyedropper}
-              aria-label="Pick colour from screen"
-            >
+              onClick={eyedropper} aria-label={native ? "Pick colour from screen" : "Pick colour from design"}>
               <Pipette className="h-4 w-4" />
             </Button>
             <span
@@ -164,8 +169,12 @@ function ColorPickerPanel({
                 Hex
               </Label>
               <Input
-                value={hexInput}
-                onChange={(e) => setHexInput(e.target.value)}
+                aria-label="Hex colour" value={hexInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setHexInput(raw);
+                  if (/^#?[a-f0-9]{6}$/i.test(raw)) applyHex(raw);
+                }}
                 onBlur={() => applyHex(hexInput)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") applyHex(hexInput);
@@ -205,7 +214,9 @@ function ColorPickerPanel({
               type="button"
               onClick={() => {
                 if (!saved.some((c) => c.toUpperCase() === hex.toUpperCase())) {
-                  setSaved((s) => [...s, hex]);
+                  const next = [...saved, hex];
+                  setSaved(next);
+                  try { localStorage.setItem("forgex-swatches", JSON.stringify(next)); } catch { /* Session only. */ }
                 }
               }}
               className="rounded-md p-1 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
@@ -219,7 +230,7 @@ function ColorPickerPanel({
               <button
                 key={color}
                 type="button"
-                onClick={() => applyHex(color)}
+                onClick={() => { if (hex === color) onChange(color); else applyHex(color); }}
                 className={cn(
                   "h-7 w-7 rounded-full border-2 transition-transform hover:scale-105",
                   hex.toUpperCase() === color.toUpperCase()
@@ -232,7 +243,58 @@ function ColorPickerPanel({
             ))}
           </div>
         </div>
+        <button type="button" onClick={onCancel} className="w-full rounded-lg bg-bb-accent py-2 text-sm font-medium text-white">Done</button>
       </div>
+    </div>
+  );
+}
+
+function DesignEyedropper({ onCancel, onPick }: {
+  onCancel: () => void;
+  onPick: (colour: string) => void;
+}) {
+  const [sample] = useState(createEditorSampler);
+  const [colour, setColour] = useState<string | null>(null);
+  const lens = useRef<HTMLCanvasElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  const request = useRef(0);
+
+  const inspect = async (x: number, y: number, commit: boolean) => {
+    const id = ++request.current;
+    const picked = await sample(x, y, lens.current).catch(() => null);
+    if (id !== request.current || !preview.current) return;
+    if (commit && picked) return onPick(picked);
+    preview.current.style.left = (x + 152 > window.innerWidth ? x - 146 : x + 18) + "px";
+    preview.current.style.top = (y + 178 > window.innerHeight ? y - 172 : y + 18) + "px";
+    setColour(picked);
+  };
+
+  return (
+    <div className="absolute inset-0 cursor-crosshair touch-none"
+      onPointerMove={e => void inspect(e.clientX, e.clientY, false)}
+      onClick={e => void inspect(e.clientX, e.clientY, true)}
+      onKeyDown={e => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}>
+      <div ref={preview} hidden={!colour} className="pointer-events-none absolute overflow-hidden rounded-xl border border-bb-border bg-bb-panel shadow-xl">
+        <div className="relative">
+          <canvas ref={lens} width={11} height={11} className="block size-[121px] [image-rendering:pixelated]" />
+          <span className="absolute inset-0 m-auto size-[11px] border border-white outline outline-black" />
+        </div>
+        <div className="flex items-center justify-center gap-2 py-1.5 font-mono text-xs text-bb-text">
+          <span className="size-4 rounded-full border border-bb-border" style={{ backgroundColor: colour ?? undefined }} />
+          {colour}
+        </div>
+      </div>
+      <Dialog.Title className="sr-only">Pick a colour from the pattern or 3D preview</Dialog.Title>
+      <Button type="button" variant="outline" className="absolute right-4 bottom-4"
+        onClick={e => {
+          e.stopPropagation();
+          onCancel();
+        }}>Cancel</Button>
     </div>
   );
 }

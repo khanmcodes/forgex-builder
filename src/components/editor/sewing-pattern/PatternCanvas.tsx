@@ -179,10 +179,7 @@ export function PatternCanvas({
   const svgMetrics = useMemo(() => patternSvgMetrics(), []);
   const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
-  const gradientY2 = useMemo(() => {
-    const metrics = patternSvgMetrics();
-    return metrics.heightMm + 200;
-  }, []);
+
 
   const patternPointFromEvent = useCallback(
     (clientX: number, clientY: number) => {
@@ -1077,8 +1074,8 @@ export function PatternCanvas({
             {colorMode === "gradient" && ["front", "back"].map(id => {
               const gradient = gradientForPiece(fabricGradient, id);
               if (!gradient) return null;
-              return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2={gradientY2} gradientUnits="userSpaceOnUse">
-                {fabricGradientSvgStops(gradient).map((stop, index) => <stop key={index} offset={stop.offset} stopColor={stop.color} stopOpacity={stop.opacity} />)}
+              return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2="100%" gradientUnits="objectBoundingBox">
+                {fabricGradientSvgStops(gradient).map((stop, index) => <stop key={index} offset={stop.offset} stopColor={`color-mix(in srgb, ${stop.color} ${stop.opacity * 100}%, white)`} />)}
               </linearGradient>;
             })}
           </defs>

@@ -8,11 +8,11 @@ import {
   Bold,
   CaseSensitive,
   Italic,
-  Pipette,
   RotateCcw,
   RotateCw,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { SidebarRow } from "./ui/SidebarControls";
 import { useEditorDesign } from "../EditorDesignContext";
 import type {
@@ -21,11 +21,7 @@ import type {
   ShapePrintLayer,
   TextPrintLayer,
 } from "@/lib/designDocument";
-import {
-  MM_PER_CM,
-  PATTERN_PIECES,
-} from "@/components/editor/sewing-pattern/patternData";
-import { PLACE_AT_PRESETS, transformForPlaceAt } from "@/lib/placeAtPresets";
+import { presetCenter, presetsForLayer, transformForPlaceAt, type PlaceAtPreset } from "@/lib/placeAtPresets";
 import { fitTextTransformToContent } from "@/lib/textLayerMeasure";
 
 const FONT_FAMILIES = [
@@ -57,14 +53,17 @@ function displayToMm(v: number, unit: "mm" | "cm" | "in") {
   return v;
 }
 
-export function TransformSection() {
+type PresetProps = {
+  onPresetApplied: (pieceId: PlaceAtPreset["pieceId"]) => void;
+};
+
+export function TransformSection({ onPresetApplied }: PresetProps) {
   const {
     selectedLayer,
     updateLayerTransform,
     updateLayer,
     duplicateLayer,
     removeLayer,
-    setActivePieceId,
   } = useEditorDesign();
 
   // Sidebar is outside PatternViewportProvider — use cm like BlankBuilder.
@@ -145,7 +144,7 @@ export function TransformSection() {
       updateLayer={updateLayer}
       duplicateLayer={duplicateLayer}
       removeLayer={removeLayer}
-      setActivePieceId={setActivePieceId}
+      onPresetApplied={onPresetApplied}
     />
   );
 }
@@ -159,8 +158,8 @@ function TransformSectionBody({
   updateLayer,
   duplicateLayer,
   removeLayer,
-  setActivePieceId,
-}: {
+  onPresetApplied,
+}: PresetProps & {
   layer: PrintLayer;
   unit: "mm" | "cm" | "in";
   setWidth: (widthMm: number) => void;
@@ -171,7 +170,6 @@ function TransformSectionBody({
   updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
   duplicateLayer: ReturnType<typeof useEditorDesign>["duplicateLayer"];
   removeLayer: ReturnType<typeof useEditorDesign>["removeLayer"];
-  setActivePieceId: ReturnType<typeof useEditorDesign>["setActivePieceId"];
 }) {
   const t = layer.transform;
   const unitLabel = unit;
@@ -198,20 +196,8 @@ function TransformSectionBody({
       {layer.type === "shape" && (
         <ShapeFields layer={layer} updateLayer={updateLayer} />
       )}
-      {layer.type === "image" && (
-        <div className="grid grid-cols-2 gap-1.5 border-t border-bb-border pt-3">
-          <ActionBtn onClick={() => duplicateLayer(layer.id)}>Copy</ActionBtn>
-          <ActionBtn danger onClick={() => removeLayer(layer.id)}>
-            Delete
-          </ActionBtn>
-        </div>
-      )}
+      {layer.type === "image" && <h3 className="truncate text-sm font-semibold">Image · {layer.name}</h3>}
 
-      <PlaceAtPanel
-        layer={layer}
-        updateLayer={updateLayer}
-        setActivePieceId={setActivePieceId}
-      />
 
       <h3 className="text-[14px] font-semibold text-bb-text border-t border-bb-border pt-3">Transform</h3>
 
@@ -268,98 +254,93 @@ function TransformSectionBody({
           90°
         </button>
       </div>
-      <p className="text-[11px] text-bb-muted border-b border-bb-border pb-3">Or drag the rotate knob.</p>
+      {layer.type === "image" && (
+        <div className="grid grid-cols-2 gap-1.5 border-t border-bb-border pt-3">
+          <ActionBtn onClick={() => duplicateLayer(layer.id)}>Copy</ActionBtn>
+          <ActionBtn danger onClick={() => removeLayer(layer.id)}>
+            Delete
+          </ActionBtn>
+        </div>
+      )}
+
+      <PlaceAtPanel
+        layer={layer}
+        updateLayer={updateLayer}
+        onPresetApplied={onPresetApplied}
+      />
     </section>
   );
 }
 
-const PLACE_AT_GROUPS: { title: string; ids: string[] }[] = [
-  { title: "Front", ids: ["chest", "left-chest", "front-bottom"] },
-  { title: "Back", ids: ["back", "back-neck"] },
-  { title: "Sleeves", ids: ["sleeve-left", "sleeve-right"] },
-  { title: "Neck", ids: ["label"] },
-];
+function PlacementIcon({ preset }: { preset: PlaceAtPreset }) {
+  const { pieceId, mark, cx, cy } = preset;
+  const sleeve = pieceId === "sleeve-left" || pieceId === "sleeve-right";
+  const x = sleeve ? 24 : 13 + 22 * cx;
+  const y = sleeve ? 6 + cy * 28 : 5 + 37 * cy;
+
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9 shrink-0" strokeLinejoin="round">
+      <g stroke="currentColor" strokeWidth="1.7" fill="currentColor" fillOpacity=".06">
+        {sleeve ? (
+          <path d="M6 21Q14 7 24 7T42 21L41 36H7Z" />
+        ) : (
+          <path d={pieceId === "back"
+            ? "M18 5Q24 8 30 5L38 8L46 20L37 25L35 21V42H13V21L11 25L2 20L10 8Z"
+            : "M18 5C18 14 30 14 30 5L38 8L46 20L37 25L35 21V42H13V21L11 25L2 20L10 8Z"} />
+        )}
+      </g>
+      <g transform={`translate(${x} ${y})`} fill="var(--bb-accent)">
+        {mark === "panel" && <path d={pieceId === "back"
+          ? "M-9-16Q0-12 9-16V16H-9Z"
+          : "M-9-16C-7-9 7-9 9-16V16H-9Z"} />}
+        {mark === "number" && <path fillRule="evenodd" d="M-8-4L-5-6H-3V6H-6V-2L-8-1ZM0-6H8V6H0ZM3-3V3H5V-3Z" />}
+        {mark === "name" && <path d="M-8 0Q0-4 8 0" stroke="var(--bb-accent)" strokeWidth="3.5" fill="none" />}
+        {mark === "logo" && <path d="M-4-4H4V0Q4 3 0 5Q-4 3-4 0Z" />}
+        {mark === "text" && <path d="M-8-3H8V0H-8ZM-5 2H5V4H-5Z" />}
+        {mark === "label" && <rect x="-4" y="-2" width="8" height="4" rx="1" />}
+      </g>
+    </svg>
+  );
+}
 
 function PlaceAtPanel({
   layer,
   updateLayer,
-  setActivePieceId,
-}: {
+  onPresetApplied,
+}: PresetProps & {
   layer: PrintLayer;
   updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
-  setActivePieceId: ReturnType<typeof useEditorDesign>["setActivePieceId"];
 }) {
-  const placeAt = useCallback(
-    (presetId: string) => {
-      const preset = PLACE_AT_PRESETS.find((p) => p.id === presetId);
-      if (!preset) return;
-      const next = transformForPlaceAt(layer.transform, preset);
-      updateLayer(layer.id, {
-        pieceId: next.pieceId,
-        transform: next.transform,
-      });
-      setActivePieceId(next.pieceId);
-    },
-    [layer.id, layer.transform, setActivePieceId, updateLayer],
-  );
-
-  const highlightedId = useMemo(() => {
-    const onPiece = PLACE_AT_PRESETS.filter((p) => p.pieceId === layer.pieceId);
-    if (!onPiece.length) return null;
-    const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
-    const ph = (piece?.heightCm ?? 73) * MM_PER_CM;
-    const pw = (piece?.widthCm ?? 53) * MM_PER_CM;
-    const cx =
-      (layer.transform.xMm + layer.transform.widthMm / 2) / Math.max(1, pw);
-    const cy =
-      (layer.transform.yMm + layer.transform.heightMm / 2) / Math.max(1, ph);
-    let best = onPiece[0];
-    let bestD = Infinity;
-    for (const p of onPiece) {
-      const d = Math.hypot(p.cx - cx, p.cy - cy);
-      if (d < bestD) {
-        bestD = d;
-        best = p;
-      }
-    }
-    return best.id;
-  }, [layer.pieceId, layer.transform]);
-
   return (
-    <div className="space-y-2.5 border-t border-bb-border pt-3">
-      <div>
-        <h4 className="text-[13px] font-semibold text-bb-text">Place on</h4>
-      </div>
-      <div className="space-y-2.5">
-        {PLACE_AT_GROUPS.map((group) => (
-          <div key={group.title}>
-            <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-bb-muted">
-              {group.title}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {group.ids.map((id) => {
-                const preset = PLACE_AT_PRESETS.find((p) => p.id === id);
-                if (!preset) return null;
-                const active = highlightedId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => placeAt(preset.id)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                      active
-                        ? "border-bb-accent bg-bb-accent/15 text-bb-text"
-                        : "border-bb-border bg-bb-surface text-bb-muted hover:border-bb-accent/40 hover:text-bb-text",
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+    <div className="space-y-2 border-t border-bb-border pt-3">
+      <h4 className="text-[13px] font-semibold text-bb-text">Placement presets</h4>
+      <div className="grid grid-cols-2 gap-1.5">
+        {presetsForLayer(layer).map(preset => {
+          const center = presetCenter(preset);
+          const active = layer.pieceId === preset.pieceId &&
+            Math.abs(layer.transform.xMm + layer.transform.widthMm / 2 - center.x) < 0.5 &&
+            Math.abs(layer.transform.yMm + layer.transform.heightMm / 2 - center.y) < 0.5;
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                updateLayer(layer.id, transformForPlaceAt(layer, preset));
+                onPresetApplied(preset.pieceId);
+              }}
+              className={cn(
+                "flex min-h-12 items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left text-[11px] font-medium leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-bb-accent",
+                active
+                  ? "border-bb-accent bg-bb-accent/10 text-bb-text"
+                  : "border-bb-border bg-bb-surface text-bb-muted hover:border-bb-accent/40 hover:text-bb-text",
+              )}
+            >
+              <PlacementIcon preset={preset} />
+              {preset.label}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -449,19 +430,7 @@ function TextStylePanel({
             </option>
           ))}
         </select>
-        <label className="relative flex h-[38px] w-[38px] cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-bb-border bg-bb-surface">
-          <input
-            type="color"
-            value={layer.fill}
-            onChange={(e) => patch({ fill: e.target.value })}
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-          />
-          <span
-            className="h-5 w-5 rounded border border-bb-border"
-            style={{ backgroundColor: layer.fill }}
-          />
-          <Pipette className="pointer-events-none absolute bottom-0.5 right-0.5 h-2.5 w-2.5 text-bb-muted" />
-        </label>
+        <ColorWheelTrigger title="Text colour" value={layer.fill} onApply={fill => patch({fill})} className="size-9" />
       </div>
 
       <div className="grid grid-cols-2 gap-2">

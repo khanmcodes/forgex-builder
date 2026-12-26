@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { GarmentPreviewView } from "@/lib/garmentPreview";
+import type { PlaceAtPreset } from "@/lib/placeAtPresets";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
 import { TopHeader } from "./TopHeader";
 import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
@@ -86,6 +88,7 @@ function EditorWorkspaceInner() {
     canRedo,
     selectLayer,
     selectedLayerId,
+    setActivePieceId,
   } = useEditorDesign();
 
   /** Clicking chrome outside a selected print layer clears focus. */
@@ -109,9 +112,8 @@ function EditorWorkspaceInner() {
 
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [designTab, setDesignTab] = useState<"design" | "scene">("design");
-  const [previewView, setPreviewView] = useState<"front" | "back" | "right" | "left" | "collar">(
-    "front",
-  );
+  const [previewView, setPreviewView] = useState<GarmentPreviewView>("front");
+  const [resetToken, setResetToken] = useState(0);
   const [fabricColor, setFabricColorRaw] = useState(DEFAULT_FABRIC_COLOR);
   const [pieceColors, setPieceColorsRaw] = useState<PieceColors>(() =>
     createDefaultPieceColors(DEFAULT_FABRIC_COLOR),
@@ -198,6 +200,18 @@ function EditorWorkspaceInner() {
     },
     [patchPreviewScene],
   );
+
+  const selectPreviewView = (view: GarmentPreviewView) => {
+    if (view360) setView360Synced(false);
+    setPreviewView(view);
+    // Reframe even when the user manually orbited away from the selected side.
+    setResetToken(token => token + 1);
+  };
+
+  const onPresetApplied = (pieceId: PlaceAtPreset["pieceId"]) => {
+    setActivePieceId(pieceId);
+    selectPreviewView(pieceId === "sleeve-left" ? "left" : pieceId === "sleeve-right" ? "right" : pieceId);
+  };
 
   const setPatternMarkings = useCallback(
     (patternMarkings: boolean) => {
@@ -355,7 +369,8 @@ function EditorWorkspaceInner() {
                   : "min-w-0 flex-1 border-r border-bb-border"
               }
               previewView={previewView}
-              onPreviewViewChange={setPreviewView}
+              resetToken={resetToken}
+              onPreviewViewChange={selectPreviewView}
               fabricColor={fabricColor}
               pieceColors={pieceColors}
               colorMode={colorMode}
@@ -379,6 +394,7 @@ function EditorWorkspaceInner() {
             />
           )}
           <DesignSidebar
+            onPresetApplied={onPresetApplied}
             className="w-[332px] shrink-0"
             activeTab={designTab}
             onTabChange={setDesignTab}
