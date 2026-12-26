@@ -32,12 +32,26 @@ export type PrintLayerBase = {
 
 export type ImagePrintLayer = PrintLayerBase & {
   type: "image";
+  flippedVertical?: boolean;
+  /** Visible rectangle in the original image, normalized before reflection. */
+  crop?: { x: number; y: number; w: number; h: number };
+  /** Radius as a percentage of the shorter edge (0–50). */
+  cornerRadius?: number;
   src: string;
   naturalSize: { w: number; h: number };
 };
 
+/** Reflect the artwork inside its own box, leaving the selection handles in place. */
+export function imageFlipTransform(layer: ImagePrintLayer) {
+  const { widthMm, heightMm } = layer.transform;
+  if (!layer.mirrored && !layer.flippedVertical) return undefined;
+  return `translate(${layer.mirrored ? widthMm : 0}, ${layer.flippedVertical ? heightMm : 0}) scale(${layer.mirrored ? -1 : 1}, ${layer.flippedVertical ? -1 : 1})`;
+}
+
 export type TextPrintLayer = PrintLayerBase & {
   type: "text";
+  /** Horizontal scaling from the side grips, independent of the font height. */
+  widthScale?: number;
   text: string;
   fontFamily: string;
   fontSize: number;

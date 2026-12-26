@@ -1,4 +1,6 @@
+import { imageFrame } from "@/lib/printImageFrame";
 import {
+  imageFlipTransform,
   layersForPiece,
   type PatternPieceId,
   type PrintLayer,
@@ -33,11 +35,12 @@ function textLayerMarkup(layer: TextPrintLayer, widthMm: number, heightMm: numbe
     )
     .join("");
 
+  const stretch = layer.widthScale ? ` transform="scale(${layer.widthScale}, 1)"` : "";
   const mirror = layer.mirrored
     ? ` transform="translate(${widthMm}, 0) scale(-1, 1)"`
     : "";
 
-  return `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${widthMm}" height="${heightMm}"/></clipPath></defs><g clip-path="url(#${clipId})"${mirror}><text xml:space="preserve" font-family="${quoteFontFamily(layer.fontFamily)}" font-size="${layout.fontMm}" font-weight="${layer.fontWeight}" font-style="${layer.italic ? "italic" : "normal"}" fill="${esc(layer.fill)}" text-anchor="${layout.anchor}" dominant-baseline="alphabetic"${letterSpacingAttr}>${tspans}</text></g>`;
+  return `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${widthMm}" height="${heightMm}"/></clipPath></defs><g clip-path="url(#${clipId})"${mirror}><text${stretch} xml:space="preserve" font-family="${quoteFontFamily(layer.fontFamily)}" font-size="${layout.fontMm}" font-weight="${layer.fontWeight}" font-style="${layer.italic ? "italic" : "normal"}" fill="${esc(layer.fill)}" text-anchor="${layout.anchor}" dominant-baseline="alphabetic"${letterSpacingAttr}>${tspans}</text></g>`;
 }
 
 function singleLayerMarkup(layer: PrintLayer): string {
@@ -49,8 +52,11 @@ function singleLayerMarkup(layer: PrintLayer): string {
   let inner = "";
   if (layer.type === "image") {
     const src = esc(layer.src);
+    const flip = imageFlipTransform(layer);
+    const frame = imageFrame(layer);
+    const clip = `image-frame-${esc(layer.id)}`;
     // Both href + xlink:href for Illustrator / older SVG viewers.
-    inner = `<image href="${src}" xlink:href="${src}" x="0" y="0" width="${widthMm}" height="${heightMm}" preserveAspectRatio="xMidYMid meet"/>`;
+    inner = `<defs><clipPath id="${clip}"><rect width="${widthMm}" height="${heightMm}" rx="${frame.radius}"/></clipPath></defs><g clip-path="url(#${clip})"><image${flip ? ` transform="${flip}"` : ""} href="${src}" xlink:href="${src}" x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" preserveAspectRatio="xMidYMid meet"/></g>`;
   } else if (layer.type === "text") {
     inner = textLayerMarkup(layer, widthMm, heightMm);
   } else if (layer.type === "shape" && layer.shapeKind === "rect") {

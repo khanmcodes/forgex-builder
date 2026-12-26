@@ -16,7 +16,7 @@ import {
 import { isSleeveUvPiece } from "@/lib/sleeveUvPrint";
 import {
   resolveDecalTransformFromUv,
-  useUvMappedDecalPlacement,
+  usesUvMappedDecalPlacement,
 } from "@/lib/uvMeshPlacement";
 
 type GarmentShirtDecalsProps = {
@@ -98,9 +98,10 @@ function LayerDecal({
               italic: layer.italic,
               uppercase: layer.uppercase,
               mirrored: layer.mirrored,
+              widthScale: layer.widthScale,
             }
           : {}),
-        ...(layer.type === "image" ? { srcLen: layer.src.length } : {}),
+        ...(layer.type === "image" ? { srcLen: layer.src.length, mirrored: layer.mirrored, flippedVertical: layer.flippedVertical, crop: layer.crop, radius: layer.cornerRadius } : {}),
         ...(layer.type === "shape"
           ? {
               shapeKind: layer.shapeKind,
@@ -119,7 +120,7 @@ function LayerDecal({
     if (!placement) return null;
     try {
       shirtMesh.updateWorldMatrix(true, false);
-      if (useUvMappedDecalPlacement(layer.pieceId)) {
+      if (usesUvMappedDecalPlacement(layer.pieceId)) {
         const fromUv = resolveDecalTransformFromUv(
           shirtMesh,
           layer,
@@ -182,8 +183,6 @@ function LayerDecal({
     layer,
     modelId,
     patternSide,
-    layer.pieceId,
-    layer.zIndex,
   ]);
 
   useEffect(() => {

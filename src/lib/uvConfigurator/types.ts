@@ -33,7 +33,6 @@ export type UvDecal = {
   /** Artwork and its original sewing-pattern coordinates, before UV rotation. */
   layer: PrintLayer;
   sheetRotation: number;
-  mirrored?: boolean;
   /** Radians */
   rot: number;
   /** Applied after pattern rotation to fit an anisotropic UV island. */

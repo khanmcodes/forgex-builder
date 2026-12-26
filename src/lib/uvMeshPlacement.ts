@@ -16,7 +16,7 @@ const UV_SAMPLE_STRICT_PIECES = new Set<PatternPieceId>([
 ]);
 
 /** Body panels share overlapping UV — only neck (etc.) uses UV-mapped decal transforms. */
-export function useUvMappedDecalPlacement(pieceId: PatternPieceId): boolean {
+export function usesUvMappedDecalPlacement(pieceId: PatternPieceId): boolean {
   return (
     pieceId !== "front" &&
     pieceId !== "back" &&

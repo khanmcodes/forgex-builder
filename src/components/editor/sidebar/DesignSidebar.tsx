@@ -64,7 +64,7 @@ export function DesignSidebar({
   onRestoreDefaults,
   onRestoreFactory,
 }: DesignSidebarProps) {
-  const {selectedLayerId, layers, selectLayer} = useEditorDesign();
+  const {selectedLayerId, layers} = useEditorDesign();
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { scroll.current?.scrollTo(0, 0); }, [activeTab, selectedLayerId]);
   return (
@@ -98,7 +98,6 @@ export function DesignSidebar({
       <div ref={scroll} className="bb-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {activeTab === "design" ? (
           <div className="flex flex-col gap-4">
-            {selectedLayerId && <button type="button" onClick={() => selectLayer(null)} className="text-left text-xs text-bb-muted hover:text-bb-text">← Back to fabric</button>}
             <TransformSection key={selectedLayerId} onPresetApplied={onPresetApplied} />
             {selectedLayerId && <LayersSection />}
             <div hidden={!!selectedLayerId}>

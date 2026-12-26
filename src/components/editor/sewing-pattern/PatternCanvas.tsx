@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import {
   formatPieceSize,
@@ -21,6 +21,7 @@ import {
   type FabricGradient,
 } from "@/lib/fabricGradient";
 import { useEditorDesign } from "../EditorDesignContext";
+import { LayerSelection } from "./LayerSelection";
 import { PrintLayersOverlay } from "./PrintLayersOverlay";
 import {
   globalMmToPieceLocal,
@@ -31,23 +32,13 @@ import {
   screenToPatternMm,
 } from "@/lib/patternCoordinates";
 import type {
-  ImagePrintLayer,
   PatternPieceId,
   PrintLayer,
   TextPrintLayer,
 } from "@/lib/designDocument";
 import { fitImageToMm } from "@/lib/designDocument";
 import { requestPatternTool } from "./patternToolBridge";
-import {
-  angleDegAroundLayerCenter,
-  hitTestDeleteHandle,
-  hitTestLayerBody,
-  hitTestResizeHandle,
-  hitTestRotateHandle,
-  resizeTransformFromHandle,
-  type ResizeHandle,
-} from "@/lib/patternLayerGeometry";
-import { fitTextTransformToContent } from "@/lib/textLayerMeasure";
+import { hitTestLayerBody } from "@/lib/patternLayerGeometry";
 import {
   TextLayerInlineEditor,
   textLayerFromEditedContent,
@@ -67,6 +58,8 @@ type PatternCanvasProps = {
 
 const PIECE_STROKE = "var(--bb-piece-stroke)";
 const CENTER_LINE = "var(--bb-piece-guide)";
+
+const subscribeToHydration = () => () => {};
 
 export function PatternCanvas({
   fabricColor,
@@ -133,29 +126,11 @@ export function PatternCanvas({
         widthMm: number;
         heightMm: number;
       }
-    | {
-        kind: "resize";
-        layerId: string;
-        handle: ResizeHandle;
-        startTransform: PrintLayer["transform"];
-        lockAspect: boolean;
-        aspect: number | null;
-        startFontSize?: number;
-      }
-    | {
-        kind: "rotate";
-        layerId: string;
-        startAngleDeg: number;
-        startRotationDeg: number;
-      }
     | null
   >(null);
   const [isPanning, setIsPanning] = useState(false);
   /** Avoid SSR/client className drift on interactive cursors. */
-  const [cursorsReady, setCursorsReady] = useState(false);
-  useEffect(() => {
-    setCursorsReady(true);
-  }, []);
+  const cursorsReady = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   /** Active pointers for pinch-to-zoom (id → client coords). */
   const pointersRef = useRef(
     new Map<number, { x: number; y: number }>(),
@@ -179,7 +154,6 @@ export function PatternCanvas({
   const svgMetrics = useMemo(() => patternSvgMetrics(), []);
   const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
-
 
   const patternPointFromEvent = useCallback(
     (clientX: number, clientY: number) => {
@@ -228,18 +202,28 @@ export function PatternCanvas({
     [commitHistory, selectLayer],
   );
 
-  useEffect(() => {
-    if (editingTextId && !layers.some((l) => l.id === editingTextId)) {
-      setEditingTextId(null);
-    }
-  }, [editingTextId, layers]);
+  const editingTextLayer = useMemo(
+    () =>
+      editingTextId
+        ? (layers.find(
+            (l): l is TextPrintLayer =>
+              l.id === editingTextId && l.type === "text",
+          ) ?? null)
+        : null,
+    [editingTextId, layers],
+  );
 
-  const selectedIsText = useMemo(() => {
-    if (!selectedLayerId) return false;
-    return layers.some(
-      (l) => l.id === selectedLayerId && l.type === "text",
-    );
-  }, [layers, selectedLayerId]);
+  const selected = layers.find(l =>
+    l.id === selectedLayerId && l.visible && l.side === patternSide && l.id !== editingTextLayer?.id,
+  );
+  const selectedIsText = selected?.type === "text";
+  const center = selected && pieceLocalToGlobalMm(
+    selected.pieceId,
+    selected.transform.xMm + selected.transform.widthMm / 2,
+    selected.transform.yMm + selected.transform.heightMm / 2,
+  );
+  const pxPerMm = pxPerCm * liveViewport.renderScale / MM_PER_CM;
+  const [minX, minY] = svgMetrics.viewBox.split(/\s+/).map(Number);
 
   const beginPanDrag = useCallback(
     (e: React.PointerEvent) => {
@@ -277,99 +261,6 @@ export function PatternCanvas({
 
       if (activeTool === "select") {
         const layer = hitTestLayer(pt.xMm, pt.yMm);
-
-        // Another print layer under the pointer always wins over the selected
-        // layer’s handles (labels/stitching are non-interactive).
-        if (layer && layer.id !== selectedLayerId) {
-          selectLayer(layer.id);
-          setActivePieceId(layer.pieceId);
-          moveOriginRef.current = { x: pt.xMm, y: pt.yMm };
-          const globalTopLeft = pieceLocalToGlobalMm(
-            layer.pieceId,
-            layer.transform.xMm,
-            layer.transform.yMm,
-          );
-          dragRef.current = {
-            kind: "move",
-            layerId: layer.id,
-            grabDx: globalTopLeft ? pt.xMm - globalTopLeft.xMm : 0,
-            grabDy: globalTopLeft ? pt.yMm - globalTopLeft.yMm : 0,
-            widthMm: layer.transform.widthMm,
-            heightMm: layer.transform.heightMm,
-          };
-          (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-          return;
-        }
-
-        if (selectedLayerId) {
-          const selected = layers.find((l) => l.id === selectedLayerId);
-          const selectedLocal = selected
-            ? globalMmToPieceLocal(selected.pieceId, pt.xMm, pt.yMm)
-            : null;
-          if (selected && selectedLocal) {
-            if (
-              hitTestDeleteHandle(
-                selectedLocal.xMm,
-                selectedLocal.yMm,
-                selected.transform,
-              )
-            ) {
-              removeLayer(selected.id);
-              return;
-            }
-
-            if (
-              hitTestRotateHandle(
-                selectedLocal.xMm,
-                selectedLocal.yMm,
-                selected.transform,
-              )
-            ) {
-              dragRef.current = {
-                kind: "rotate",
-                layerId: selected.id,
-                startAngleDeg: angleDegAroundLayerCenter(
-                  selectedLocal.xMm,
-                  selectedLocal.yMm,
-                  selected.transform,
-                ),
-                startRotationDeg: selected.transform.rotationDeg,
-              };
-              (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-              return;
-            }
-
-            const handle = hitTestResizeHandle(
-              selectedLocal.xMm,
-              selectedLocal.yMm,
-              selected.transform,
-            );
-            if (handle) {
-              const lockAspect =
-                selected.type === "image" ||
-                selected.type === "text" ||
-                e.shiftKey;
-              const aspect =
-                selected.type === "image"
-                  ? (selected as ImagePrintLayer).naturalSize.w /
-                    (selected as ImagePrintLayer).naturalSize.h
-                  : selected.transform.widthMm /
-                    Math.max(1e-6, selected.transform.heightMm);
-              dragRef.current = {
-                kind: "resize",
-                layerId: selected.id,
-                handle,
-                startTransform: { ...selected.transform },
-                lockAspect,
-                aspect: Number.isFinite(aspect) && aspect > 0 ? aspect : null,
-                startFontSize:
-                  selected.type === "text" ? selected.fontSize : undefined,
-              };
-              (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-              return;
-            }
-          }
-        }
 
         if (layer) {
           selectLayer(layer.id);
@@ -434,14 +325,11 @@ export function PatternCanvas({
       addTextLayer,
       beginPanDrag,
       hitTestLayer,
-      layers,
       patternPointFromEvent,
       patternSide,
       beginTextEdit,
-      removeLayer,
       selectLayer,
       selectedIsText,
-      selectedLayerId,
       setActivePieceId,
     ],
   );
@@ -513,72 +401,6 @@ export function PatternCanvas({
         return;
       }
 
-      if (drag.kind === "resize") {
-        const pt = patternPointFromEvent(e.clientX, e.clientY);
-        if (!pt) return;
-        const layer = layers.find((l) => l.id === drag.layerId);
-        if (!layer) return;
-        const nowLocal = globalMmToPieceLocal(layer.pieceId, pt.xMm, pt.yMm);
-        if (!nowLocal) return;
-        const next = resizeTransformFromHandle(
-          drag.startTransform,
-          drag.handle,
-          nowLocal.xMm,
-          nowLocal.yMm,
-          drag.lockAspect || e.shiftKey,
-          drag.aspect,
-        );
-        if (layer.type === "text" && drag.startFontSize) {
-          const scale =
-            next.widthMm / Math.max(1e-6, drag.startTransform.widthMm);
-          const fontSize = Math.max(
-            1,
-            Math.round(drag.startFontSize * scale * 10) / 10,
-          );
-          const box = fitTextTransformToContent({
-            ...layer,
-            fontSize,
-            transform: { ...layer.transform, ...next },
-          });
-          updateLayer(
-            drag.layerId,
-            { fontSize, transform: { ...layer.transform, ...box } },
-            false,
-          );
-          return;
-        }
-        updateLayerTransform(
-          drag.layerId,
-          {
-            xMm: next.xMm,
-            yMm: next.yMm,
-            widthMm: next.widthMm,
-            heightMm: next.heightMm,
-          },
-          false,
-        );
-        return;
-      }
-
-      if (drag.kind === "rotate") {
-        const pt = patternPointFromEvent(e.clientX, e.clientY);
-        if (!pt) return;
-        const layer = layers.find((l) => l.id === drag.layerId);
-        if (!layer) return;
-        const nowLocal = globalMmToPieceLocal(layer.pieceId, pt.xMm, pt.yMm);
-        if (!nowLocal) return;
-        const angle = angleDegAroundLayerCenter(
-          nowLocal.xMm,
-          nowLocal.yMm,
-          layer.transform,
-        );
-        let next = drag.startRotationDeg + (angle - drag.startAngleDeg);
-        if (e.shiftKey) {
-          // Snap to 15° while holding Shift.
-          next = Math.round(next / 15) * 15;
-        }
-        updateLayerTransform(drag.layerId, { rotationDeg: next }, false);
-      }
     },
     [
       layers,
@@ -611,17 +433,6 @@ export function PatternCanvas({
     ],
   );
 
-  const editingTextLayer = useMemo(
-    () =>
-      editingTextId
-        ? (layers.find(
-            (l): l is TextPrintLayer =>
-              l.id === editingTextId && l.type === "text",
-          ) ?? null)
-        : null,
-    [editingTextId, layers],
-  );
-
   const onPointerUp = useCallback(
     (e?: React.PointerEvent) => {
       const drag = dragRef.current;
@@ -650,9 +461,6 @@ export function PatternCanvas({
           lastTextTapRef.current = null;
         }
         commitHistory();
-      } else if (drag?.kind === "resize" || drag?.kind === "rotate") {
-        commitHistory();
-        lastTextTapRef.current = null;
       }
       moveOriginRef.current = null;
       dragRef.current = null;
@@ -832,7 +640,7 @@ export function PatternCanvas({
     ) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType !== "touch") return;
+      if (e.pointerType !== "touch" || (e.target as Element).closest("[data-selection-controls]")) return;
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointersRef.current.size === 2) {
         dragRef.current = null;
@@ -1007,14 +815,6 @@ export function PatternCanvas({
         className="hidden"
         onChange={onFilePick}
       />
-      {selectedIsText && (
-        <div
-          className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-lg border border-bb-border bg-white/95 px-3 py-1.5 text-[12px] text-bb-text shadow-md dark:bg-bb-surface/95"
-          role="status"
-        >
-          Deselect the text to drag
-        </div>
-      )}
       <div
         ref={setSheetNode}
         className={cn(
@@ -1108,13 +908,23 @@ export function PatternCanvas({
                 pieceYMm={y}
                 layers={layers}
                 patternSide={patternSide}
-                selectedLayerId={selectedLayerId}
                 editingTextId={editingTextId}
               />
             );
           })}
         </svg>
       </div>
+      {activeTool === "select" && selected && center && (
+        <LayerSelection
+          key={selected.id}
+          layer={selected}
+          viewport={viewportRef}
+          centerX={PATTERN_RULER_INSET_LEFT + liveViewport.pan.x + (center.xMm - minX) * pxPerMm}
+          centerY={PATTERN_RULER_INSET_TOP + liveViewport.pan.y + (center.yMm - minY) * pxPerMm}
+          pxPerMm={pxPerMm}
+          unit={unit}
+        />
+      )}
       {editingTextLayer && (
         <TextLayerInlineEditor
           key={editingTextLayer.id}

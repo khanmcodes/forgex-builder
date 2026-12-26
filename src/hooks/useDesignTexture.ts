@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import {
@@ -115,10 +115,11 @@ export function useDesignTexture({
   const poseKey = useMemo(
     () =>
       decals
-        .map(
-          (d) =>
-            `${d.id}:${d.layer.pieceId}:${d.layer.transform.opacity}:${d.u.toFixed(5)}:${d.v.toFixed(5)}:${d.rot.toFixed(4)}:${d.mirrored ? 1 : 0}`,
-        )
+        .map(({ id, layer, u, v, rot }) => [
+          id, layer.pieceId, layer.transform.opacity,
+          u.toFixed(5), v.toFixed(5), rot.toFixed(4),
+          Boolean(layer.mirrored), layer.type === "image" && Boolean(layer.flippedVertical),
+        ].join(":"))
         .join("|"),
     [decals],
   );
@@ -167,7 +168,7 @@ export function useDesignTexture({
     }, MIPMAP_IDLE_MS);
   };
 
-  const paintNow = () => {
+  const paintNow = useEffectEvent(() => {
     const base = fabricBaseRef.current;
     if (!base) return;
     const target = ensureTarget();
@@ -191,15 +192,15 @@ export function useDesignTexture({
       tex.needsUpdate = true;
     }
     scheduleMipmaps(tex);
-  };
+  });
 
-  const schedulePaint = () => {
+  const schedulePaint = useEffectEvent(() => {
     if (rafRef.current) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0;
       paintNow();
     });
-  };
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -218,7 +219,6 @@ export function useDesignTexture({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- paint uses refs
   }, [fabricKey, texSize, svgBlobUrl, baseFabricColor, fabricOpts]);
 
   useEffect(() => {

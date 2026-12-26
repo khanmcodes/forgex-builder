@@ -1,3 +1,4 @@
+import { drawImageFrame } from "./printImageFrame";
 import { adjustFabricColor } from "@/lib/fabricColor";
 import {
   sampleFabricGradientRgb,
@@ -164,13 +165,20 @@ async function drawLayer(
 
   if (layer.type === "image") {
     const img = await loadImage(layer.src);
-    if (img) ctx.drawImage(img, 0, 0, w, h);
+    if (img) {
+      ctx.translate(layer.mirrored ? w : 0, layer.flippedVertical ? h : 0);
+      ctx.scale(layer.mirrored ? -1 : 1, layer.flippedVertical ? -1 : 1);
+      drawImageFrame(ctx, layer, img, w, h);
+    }
   } else if (layer.type === "text") {
+    const textWidth = w / (layer.widthScale ?? 1);
+    if (layer.mirrored) ctx.translate(w, 0);
+    ctx.scale((layer.mirrored ? -1 : 1) * (layer.widthScale ?? 1), 1);
     ctx.fillStyle = layer.fill;
     const style = layer.italic ? "italic " : "";
     const lines = (layer.uppercase ? layer.text.toUpperCase() : layer.text).split(/\n/);
     const lh = Math.max(1.2, layer.lineHeight ?? 1.2);
-    const innerW = Math.max(1, w - 8);
+    const innerW = Math.max(1, textWidth - 8);
     const innerH = Math.max(1, h - 8);
     let fontSize =
       (layer.fontSize * 0.35 * h) / Math.max(1, layer.transform.heightMm);
@@ -184,10 +192,10 @@ async function drawLayer(
     ctx.textBaseline = "middle";
     const tx =
       layer.align === "left"
-        ? (w - blockW) / 2
+        ? (textWidth - blockW) / 2
         : layer.align === "right"
-          ? (w + blockW) / 2
-          : w / 2;
+          ? (textWidth + blockW) / 2
+          : textWidth / 2;
     const lineHeight = fontSize * lh;
     const blockH = lineHeight * lines.length;
     let ty = h / 2 - blockH / 2 + lineHeight / 2;

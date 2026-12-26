@@ -87,7 +87,7 @@ export function transformForPlaceAt(layer: PrintLayer, preset: PlaceAtPreset): P
     transform.heightMm = Math.min(heightMm, box.heightMm);
     transform.xMm = x - transform.widthMm / 2;
     transform.yMm = y - transform.heightMm / 2;
-    return { pieceId: preset.pieceId, transform, fontSize, text };
+    return { pieceId: preset.pieceId, transform, fontSize, text, widthScale: 1 };
   }
 
   const ratio = layer.type === "image" && layer.naturalSize.w > 0 && layer.naturalSize.h > 0
@@ -99,5 +99,5 @@ export function transformForPlaceAt(layer: PrintLayer, preset: PlaceAtPreset): P
   transform.heightMm = transform.widthMm / ratio;
   transform.xMm = x - transform.widthMm / 2;
   transform.yMm = y - transform.heightMm / 2;
-  return { pieceId: preset.pieceId, transform };
+  return { pieceId: preset.pieceId, transform, ...(layer.type === "image" ? { crop: undefined } : {}) };
 }

@@ -106,6 +106,7 @@ type TextMeasureFields = Pick<
   | "letterSpacing"
   | "uppercase"
   | "italic"
+  | "widthScale"
 >;
 
 /**
@@ -148,6 +149,7 @@ export function fitTextTransformToContent(
     letterSpacing: layer.letterSpacing,
     italic: layer.italic,
   });
+  box.widthMm *= layer.widthScale ?? 1;
   const cx = layer.transform.xMm + layer.transform.widthMm / 2;
   const cy = layer.transform.yMm + layer.transform.heightMm / 2;
   return {

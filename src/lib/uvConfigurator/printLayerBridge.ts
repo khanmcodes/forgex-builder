@@ -69,7 +69,6 @@ export function printLayerToUvDecal(
     sheetRotation,
     rot,
     region,
-    mirrored: layer.type === "text" && Boolean(layer.mirrored),
   };
 }
 

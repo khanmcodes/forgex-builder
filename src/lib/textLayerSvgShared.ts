@@ -26,7 +26,8 @@ export function getTextLayerSvgLayout(
   const display = layer.uppercase ? layer.text.toUpperCase() : layer.text;
   const lines = display.length ? display.split(/\n/) : [" "];
   const lh = Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2);
-  const { fontMm, blockWidthMm } = fitTextInBoxMm(layer, widthMm, heightMm);
+  const layoutWidth = widthMm / (layer.widthScale ?? 1);
+  const { fontMm, blockWidthMm } = fitTextInBoxMm(layer, layoutWidth, heightMm);
   const lineHeight = fontMm * lh;
   const blockH = lineHeight * lines.length;
   const firstBaselineY =
@@ -38,10 +39,10 @@ export function getTextLayerSvgLayout(
     layer.align === "left" ? "start" : layer.align === "right" ? "end" : "middle";
   const x =
     layer.align === "left"
-      ? (widthMm - blockWidthMm) / 2
+      ? (layoutWidth - blockWidthMm) / 2
       : layer.align === "right"
-        ? (widthMm + blockWidthMm) / 2
-        : widthMm / 2;
+        ? (layoutWidth + blockWidthMm) / 2
+        : layoutWidth / 2;
 
   return {
     display,

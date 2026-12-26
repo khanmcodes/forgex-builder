@@ -1,3 +1,4 @@
+import { drawImageFrame } from "./printImageFrame";
 import type { PrintLayer } from "@/lib/designDocument";
 
 async function loadImageSource(src: string): Promise<HTMLImageElement | null> {
@@ -71,10 +72,9 @@ export async function createLayerDecalTexture(
   if (layer.type === "image") {
     const img = await loadImageSource(layer.src);
     if (!img) return null;
-    const scale = Math.min(sizeW / img.width, sizeH / img.height);
-    const w = img.width * scale;
-    const h = img.height * scale;
-    ctx.drawImage(img, (sizeW - w) / 2, (sizeH - h) / 2, w, h);
+    ctx.translate(layer.mirrored ? sizeW : 0, layer.flippedVertical ? sizeH : 0);
+    ctx.scale(layer.mirrored ? -1 : 1, layer.flippedVertical ? -1 : 1);
+    drawImageFrame(ctx, layer, img, sizeW, sizeH);
     return canvas;
   }
 
@@ -86,7 +86,8 @@ export async function createLayerDecalTexture(
     const lh = Math.max(1.2, layer.lineHeight ?? 1.2);
     const raw = layer.uppercase ? layer.text.toUpperCase() : layer.text;
     const lines = raw.split(/\n/);
-    const innerW = Math.max(8, sizeW - padX * 2);
+    const textWidth = sizeW / (layer.widthScale ?? 1);
+    const innerW = Math.max(8, textWidth - padX * 2);
     const style = layer.italic ? "italic " : "";
     const pxPerMm = sizeH / hMm;
     const applyFont = (px: number) => {
@@ -116,15 +117,16 @@ export async function createLayerDecalTexture(
       ctx.translate(sizeW, 0);
       ctx.scale(-1, 1);
     }
+    ctx.scale(layer.widthScale ?? 1, 1);
     const lineHeight = fs * lh;
     const blockH = lineHeight * lines.length;
     let y = sizeH / 2 - blockH / 2 + lineHeight / 2;
     const tx =
       layer.align === "left"
-        ? (sizeW - blockW) / 2
+        ? (textWidth - blockW) / 2
         : layer.align === "right"
-          ? (sizeW + blockW) / 2
-          : sizeW / 2;
+          ? (textWidth + blockW) / 2
+          : textWidth / 2;
     for (const line of lines) {
       ctx.fillText(line, tx, y);
       y += lineHeight;

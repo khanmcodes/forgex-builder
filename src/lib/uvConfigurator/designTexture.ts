@@ -1,3 +1,4 @@
+import { drawImageFrame } from "@/lib/printImageFrame";
 import * as THREE from "three";
 import type { PatternPieceId } from "@/lib/designDocument";
 import { adjustFabricColor } from "@/lib/fabricColor";
@@ -146,60 +147,6 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   return pending;
 }
 
-const logoStampCache = new Map<string, Promise<HTMLCanvasElement | null>>();
-
-function logoStampKey(src: string, targetW: number, targetH: number) {
-  return `${src.length}:${src.slice(0, 48)}:${Math.round(targetW)}x${Math.round(targetH)}`;
-}
-
-async function rasterizeLogoHighRes(
-  src: string,
-  targetW: number,
-  targetH: number,
-): Promise<HTMLCanvasElement | null> {
-  const key = logoStampKey(src, targetW, targetH);
-  const cached = logoStampCache.get(key);
-  if (cached) return cached;
-
-  const pending = (async () => {
-    const img = await loadImage(src);
-    if (!img) return null;
-    const w = Math.max(2048, img.naturalWidth);
-    const h = Math.max(2048, Math.round((img.naturalHeight / img.naturalWidth) * w));
-    const hi = document.createElement("canvas");
-    hi.width = w;
-    hi.height = h;
-    const hctx = hi.getContext("2d");
-    if (!hctx) return null;
-    hctx.drawImage(img, 0, 0, w, h);
-
-    const out = document.createElement("canvas");
-    out.width = Math.max(2, Math.round(targetW));
-    out.height = Math.max(2, Math.round(targetH));
-    const ctx = out.getContext("2d");
-    if (!ctx) return null;
-    let srcCanvas: HTMLCanvasElement = hi;
-    while (srcCanvas.width > out.width * 2 && srcCanvas.width > 4) {
-      const next = document.createElement("canvas");
-      next.width = Math.floor(srcCanvas.width / 2);
-      next.height = Math.floor(srcCanvas.height / 2);
-      const nctx = next.getContext("2d");
-      if (!nctx) break;
-      nctx.imageSmoothingEnabled = true;
-      nctx.imageSmoothingQuality = "high";
-      nctx.drawImage(srcCanvas, 0, 0, next.width, next.height);
-      srcCanvas = next;
-    }
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(srcCanvas, 0, 0, out.width, out.height);
-    return out;
-  })();
-
-  logoStampCache.set(key, pending);
-  return pending;
-}
-
 export type CompositeFabricOpts = {
   pieceColors?: PieceColors | null;
   colorMode?: "solid" | "gradient";
@@ -213,8 +160,8 @@ export function decalStampContentKey(decal: UvDecal, texSize: number): string {
   const { layer } = decal;
   const content = layer.type === "text"
     ? [layer.text, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
-       layer.lineHeight, layer.letterSpacing, layer.align, layer.uppercase, layer.italic]
-    : layer.type === "image" ? [layer.src] : [];
+       layer.lineHeight, layer.letterSpacing, layer.widthScale, layer.align, layer.uppercase, layer.italic]
+    : layer.type === "image" ? [layer.src, layer.crop, layer.cornerRadius] : [];
   return JSON.stringify([decal.id, decal.type, texSize, decal.w, decal.h,
     layer.transform.widthMm, layer.transform.heightMm, ...content]);
 }
@@ -243,7 +190,7 @@ export async function rasterizeDecalStamp(
 
     // Draw in pattern millimetres. Use the SVG's fitted font, baseline and
     // alignment, including for small type and rotated multiline artwork.
-    ctx.scale(stamp.width / widthMm, stamp.height / heightMm);
+    ctx.scale(stamp.width / widthMm * (layer.widthScale ?? 1), stamp.height / heightMm);
     ctx.font = `${layer.italic ? "italic " : ""}${layer.fontWeight} ${layout.fontMm}px ${layer.fontFamily}`;
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = layout.anchor === "middle" ? "center" : layout.anchor;
@@ -256,25 +203,19 @@ export async function rasterizeDecalStamp(
   }
 
   if (layer.type === "image") {
+    // Crop and corner drags produce many different frame sizes. Reuse the
+    // decoded source, and keep only the current frame in the decal stamp cache.
     const img = await loadImage(layer.src);
     if (!img) return null;
-    const { widthMm, heightMm } = layer.transform;
     const boxW = Math.max(2, Math.ceil((decal.w ?? decal.h) * texSize));
     const boxH = Math.max(2, Math.ceil(decal.h * texSize));
-    const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-    const fittedWidth = Math.min(widthMm, heightMm * aspect);
-    const drawW = fittedWidth * boxW / widthMm;
-    const drawH = fittedWidth / aspect * boxH / heightMm;
-    const logo = await rasterizeLogoHighRes(layer.src, drawW, drawH);
     const stamp = document.createElement("canvas");
     stamp.width = Math.max(2, Math.round(boxW));
     stamp.height = Math.max(2, Math.round(boxH));
     const ctx = stamp.getContext("2d");
     if (!ctx) return null;
-    const dx = (stamp.width - drawW) / 2;
-    const dy = (stamp.height - drawH) / 2;
-    if (logo) ctx.drawImage(logo, dx, dy, drawW, drawH);
-    else ctx.drawImage(img, dx, dy, drawW, drawH);
+    ctx.imageSmoothingQuality = "high";
+    drawImageFrame(ctx, layer, img, stamp.width, stamp.height);
     return stamp;
   }
 
@@ -328,7 +269,9 @@ export function blitDecalStamp(
   ctx.translate(centerX, centerY);
   ctx.rotate(decal.rot - decal.sheetRotation);
   ctx.globalAlpha *= opacity;
-  if (decal.mirrored) ctx.scale(-1, 1);
+  const { layer } = decal;
+  const flipY = layer.type === "image" && layer.flippedVertical;
+  if (layer.mirrored || flipY) ctx.scale(layer.mirrored ? -1 : 1, flipY ? -1 : 1);
   ctx.drawImage(stamp, -widthMm / 2, -heightMm / 2, widthMm, heightMm);
   ctx.restore();
 }

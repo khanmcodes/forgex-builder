@@ -47,9 +47,16 @@ export function TextLayerInlineEditor({
     layer.transform.xMm + layer.transform.widthMm / 2,
     layer.transform.yMm + layer.transform.heightMm / 2,
   );
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, []);
+
   if (!center) return null;
 
-  const widthPx = Math.max(24, layer.transform.widthMm * mmToPx);
+  const widthPx = Math.max(24, layer.transform.widthMm * mmToPx / (layer.widthScale ?? 1));
   const heightPx = Math.max(20, layer.transform.heightMm * mmToPx);
   const left =
     PATTERN_RULER_INSET_LEFT + pan.x + center.xMm * mmToPx - widthPx / 2;
@@ -58,13 +65,6 @@ export function TextLayerInlineEditor({
   const fontPx = Math.max(8, textFontSizeMm(layer.fontSize) * mmToPx);
   const padX = TEXT_PAD_X_MM * mmToPx;
   const padY = TEXT_PAD_Y_MM * mmToPx;
-
-  useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.focus();
-    el.select();
-  }, []);
 
   return (
     <textarea
@@ -114,7 +114,7 @@ export function TextLayerInlineEditor({
           : "normal",
         textAlign: layer.align,
         textTransform: layer.uppercase ? "uppercase" : "none",
-        transform: `rotate(${layer.transform.rotationDeg}deg)`,
+        transform: `rotate(${layer.transform.rotationDeg}deg) scaleX(${layer.widthScale ?? 1})`,
         transformOrigin: "center center",
         outline: "none",
         boxShadow: "0 0 0 3px color-mix(in srgb, var(--bb-accent) 25%, transparent)",
