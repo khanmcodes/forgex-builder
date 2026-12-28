@@ -63,7 +63,7 @@ export function TopHeader({
         <ForgexLogo className="sm:hidden" />
         <p className="sr-only">Layout</p>
         <div
-          className="flex gap-0.5 rounded-xl border border-bb-border bg-bb-surface p-0.5"
+          className="flex gap-0.5 rounded-lg border border-bb-border bg-bb-surface p-0.5"
           role="group"
           aria-label="Workspace layout"
         >
