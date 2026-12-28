@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
-import { SidebarRow, SidebarSlider } from "./ui/SidebarControls";
+import { SidebarRow, SidebarSelect, SidebarSlider } from "./ui/SidebarControls";
 import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
 import type {
@@ -300,14 +300,14 @@ function ShapeFields({
               strokeWidth: Math.max(0, Number(e.target.value)),
             })
           }
-          className="w-full max-w-[100px] rounded-lg border border-bb-border bg-bb-surface px-2.5 py-2 text-right text-[13px] text-bb-text outline-none"
+          className="w-full max-w-[100px] rounded-md border border-bb-border bg-bb-surface px-2.5 py-2 text-right text-[13px] text-bb-text outline-none"
         />
       </SidebarRow>
     </div>
   );
 }
 
-const fieldClass = "min-w-0 rounded-lg border border-bb-border bg-bb-surface text-[13px] text-bb-text transition-colors hover:border-bb-muted/50 focus-within:border-bb-accent focus-within:ring-2 focus-within:ring-bb-accent/15";
+const fieldClass = "min-w-0 rounded-md border border-bb-border bg-bb-surface text-[13px] text-bb-text transition-colors hover:border-bb-muted/50 focus-within:border-bb-accent focus-within:ring-2 focus-within:ring-bb-accent/15";
 const caption = "flex items-center gap-1.5 text-[11px] font-medium text-bb-muted";
 
 function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
@@ -384,7 +384,7 @@ function NumberField({ label, value, onChange, unit, step = 0.1, min = -Infinity
           className="h-full min-w-0 flex-1 bg-transparent outline-none"
         />
         {unit && <span className="text-[11px] text-bb-muted">{unit}</span>}
-        <div className="grid h-full w-6 shrink-0 overflow-hidden rounded-r-lg border-l border-bb-border">
+        <div className="grid h-full w-6 shrink-0 overflow-hidden rounded-r-md border-l border-bb-border">
           {[1, -1].map(dir => {
             const Arrow = dir === 1 ? ChevronUp : ChevronDown;
             return (
@@ -427,20 +427,27 @@ function TextStylePanel({ layer, updateLayer }: {
       <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-2">
         <label className="min-w-0 space-y-1">
           <span className={caption}><Type size={13} />Font family</span>
-          <select value={layer.fontFamily} onChange={e => fit({ fontFamily: e.target.value })}
-            style={{ fontFamily: layer.fontFamily }} className={cn(fieldClass, "h-9 w-full cursor-pointer truncate px-2 outline-none")}>
+          <SidebarSelect
+            value={layer.fontFamily}
+            onChange={fontFamily => fit({ fontFamily })}
+            style={{ fontFamily: layer.fontFamily }}
+            className="max-w-none"
+          >
             {FONT_FAMILIES.map(f => <option key={f.value} value={f.value} style={{fontFamily: f.value}}>{f.label}</option>)}
-          </select>
+          </SidebarSelect>
         </label>
         <NumberField label="Font size" value={layer.fontSize} min={1} step={1} onChange={fontSize => fit({fontSize})} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="min-w-0 space-y-1">
           <span className={caption}>Weight</span>
-          <select value={layer.fontWeight} onChange={e => fit({fontWeight: Number(e.target.value)})}
-            className={cn(fieldClass, "h-9 w-full cursor-pointer px-2 outline-none")}>
+          <SidebarSelect
+            value={layer.fontWeight}
+            onChange={value => fit({ fontWeight: Number(value) })}
+            className="max-w-none"
+          >
             {FONT_WEIGHTS.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
-          </select>
+          </SidebarSelect>
         </label>
         <div className="space-y-1">
           <span className={caption}>Style</span>

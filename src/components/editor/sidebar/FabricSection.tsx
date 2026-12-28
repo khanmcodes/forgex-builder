@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { hexEquals } from "@/lib/color";
-import { SidebarSegmented } from "./ui/SidebarControls";
+import { SidebarSegmented, SidebarSelect } from "./ui/SidebarControls";
 import { PIECE_COLOR_TARGETS, colorForPieceTarget, setPieceColorTarget, type PieceColorTarget, type PieceColors } from "@/lib/pieceColors";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { FabricGradientEditor } from "./FabricGradientEditor";
@@ -48,9 +48,14 @@ export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onC
     <h3 className="text-[14px] font-semibold text-bb-text">Fabric colour</h3>
     <label className="flex flex-col gap-1.5 text-[12px] text-bb-muted">
       Apply to
-      <select aria-label="Fabric target" value={target} onChange={e => setTarget(e.target.value as PieceColorTarget)} className="h-10 w-full rounded-lg border border-bb-border bg-bb-surface px-3 text-[13px] text-bb-text transition-colors hover:border-bb-muted/60 hover:bg-bb-surface-raised focus-visible:outline-2 focus-visible:outline-bb-accent">
+      <SidebarSelect
+        aria-label="Fabric target"
+        value={target}
+        onChange={value => setTarget(value as PieceColorTarget)}
+        className="max-w-none"
+      >
         {PIECE_COLOR_TARGETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-      </select>
+      </SidebarSelect>
     </label>
     {canGradient && <div className="flex items-center justify-between">
       <span className="text-[12px] text-bb-muted">Fill</span>
