@@ -12,7 +12,6 @@ import {
   pickScreenColor,
   rgbToHex,
 } from "@/lib/color";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -46,7 +45,7 @@ export function ColorWheelTrigger({
   return (
     <Dialog.Root open={open} onOpenChange={next => { setOpen(next); setSampling(false); }}>
       <Dialog.Trigger type="button" aria-label={`Open colour picker for ${title}`} data-tooltip={title}
-        className={cn("flex cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-bb-accent", children ? "rounded-lg" : "rounded-full", className)}
+        className={cn("flex items-center gap-3 text-left", children ? "bb-button bb-surface-button" : "bb-swatch", className)}
       >
         <span className={cn("block shrink-0 rounded-full border border-bb-border p-1", children ? "size-9" : "size-full")}
           style={{ background: "conic-gradient(red,yellow,lime,aqua,blue,magenta,red)" }}>
@@ -143,7 +142,7 @@ function ColorPickerPanel({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-md p-1 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
+          className="bb-button bb-quiet p-1"
           aria-label="Close"
         >
           <X className="h-4 w-4" />
@@ -155,11 +154,11 @@ function ColorPickerPanel({
 
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" size="icon-sm"
-              className="shrink-0 border-bb-border bg-bb-surface"
+            <button type="button"
+              className="bb-button bb-surface-button grid size-8 shrink-0 place-items-center"
               onClick={eyedropper} aria-label={native ? "Pick colour from screen" : "Pick colour from design"}>
               <Pipette className="h-4 w-4" />
-            </Button>
+            </button>
             <span
               className="h-9 w-9 shrink-0 rounded-full border border-bb-border"
               style={{ backgroundColor: hex }}
@@ -219,7 +218,7 @@ function ColorPickerPanel({
                   try { localStorage.setItem("forgex-swatches", JSON.stringify(next)); } catch { /* Session only. */ }
                 }
               }}
-              className="rounded-md p-1 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
+              className="bb-button bb-quiet p-1"
               aria-label="Save current colour"
             >
               <Plus className="h-4 w-4" />
@@ -231,19 +230,15 @@ function ColorPickerPanel({
                 key={color}
                 type="button"
                 onClick={() => { if (hex === color) onChange(color); else applyHex(color); }}
-                className={cn(
-                  "h-7 w-7 rounded-full border-2 transition-transform hover:scale-105",
-                  hex.toUpperCase() === color.toUpperCase()
-                    ? "border-bb-accent"
-                    : "border-transparent",
-                )}
+                aria-pressed={hex.toUpperCase() === color.toUpperCase()}
+                className="bb-swatch size-7 border-2 border-bb-border"
                 style={{ backgroundColor: color }}
                 aria-label={`Saved ${color}`}
               />
             ))}
           </div>
         </div>
-        <button type="button" onClick={onCancel} className="w-full rounded-lg bg-bb-accent py-2 text-sm font-medium text-white">Done</button>
+        <button type="button" onClick={onCancel} className="bb-button bb-primary w-full py-2 text-sm">Done</button>
       </div>
     </div>
   );
@@ -290,11 +285,11 @@ function DesignEyedropper({ onCancel, onPick }: {
         </div>
       </div>
       <Dialog.Title className="sr-only">Pick a colour from the pattern or 3D preview</Dialog.Title>
-      <Button type="button" variant="outline" className="absolute right-4 bottom-4"
+      <button type="button" className="bb-button bb-surface-button absolute right-4 bottom-4 px-3 py-2 text-[13px]"
         onClick={e => {
           e.stopPropagation();
           onCancel();
-        }}>Cancel</Button>
+        }}>Cancel</button>
     </div>
   );
 }

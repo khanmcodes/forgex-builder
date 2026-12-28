@@ -39,13 +39,8 @@ export function ColorSwatches({
           type="button"
           aria-label={`Color ${color}`}
           onClick={() => handleSelect(color)}
-          className={cn(
-            "rounded-full border-2 transition-transform hover:scale-105",
-            dot,
-            hexEquals(color, normalizedSelected)
-              ? "border-bb-accent"
-              : "border-transparent",
-          )}
+          aria-pressed={hexEquals(color, normalizedSelected)}
+          className={cn("bb-swatch border-2 border-bb-border", dot)}
           style={{ backgroundColor: color }}
         />
       ))}

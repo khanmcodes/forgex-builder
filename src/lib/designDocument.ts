@@ -50,8 +50,6 @@ export function imageFlipTransform(layer: ImagePrintLayer) {
 
 export type TextPrintLayer = PrintLayerBase & {
   type: "text";
-  /** Horizontal scaling from the side grips, independent of the font height. */
-  widthScale?: number;
   text: string;
   fontFamily: string;
   fontSize: number;

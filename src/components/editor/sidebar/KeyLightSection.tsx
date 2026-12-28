@@ -29,7 +29,7 @@ export function KeyLightSection({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between py-3 text-left"
+        className="bb-button flex w-full items-center justify-between px-2 py-3 text-left"
         aria-expanded={open}
       >
         <span className="text-[14px] font-semibold text-bb-text">Key light</span>

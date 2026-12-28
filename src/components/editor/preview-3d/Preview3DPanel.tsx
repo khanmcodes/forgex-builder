@@ -101,7 +101,7 @@ export function Preview3DPanel({
 
         <div className="absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]">
           <ViewToggles
-            previewView={previewView}
+            previewView={view360 ? null : previewView}
             onPreviewViewChange={onPreviewViewChange}
           />
         </div>
@@ -122,23 +122,18 @@ function ViewToggles({
   previewView,
   onPreviewViewChange,
 }: {
-  previewView: GarmentPreviewView;
+  previewView: GarmentPreviewView | null;
   onPreviewViewChange: (v: GarmentPreviewView) => void;
 }) {
   return (
-    <div role="group" aria-label="Preview angle" className="flex flex-wrap rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+    <div role="group" aria-label="Preview angle" className="flex flex-wrap gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
       {views.map((v) => (
         <button
           key={v.id}
           type="button"
           onClick={() => onPreviewViewChange(v.id)}
           aria-pressed={previewView === v.id}
-          className={cn(
-            "preview-view-button flex min-w-12 flex-col items-center gap-1 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bb-accent",
-            previewView === v.id
-              ? "bg-bb-surface-raised text-bb-text"
-              : "text-bb-muted hover:bg-bb-surface hover:text-bb-text",
-          )}
+          className="bb-button bb-quiet preview-view-button flex min-w-12 flex-col items-center gap-1 px-2.5 py-2 text-[11px]"
         >
           <PreviewPartIcon view={v.id} />
           {v.label}
@@ -169,8 +164,7 @@ function PreviewControls({
   onView360Change: () => void;
   onResetView: () => void;
 }) {
-  const buttonClass = "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium shadow-sm backdrop-blur-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bb-accent";
-  const neutralClass = "border-bb-border bg-white/90 text-bb-text hover:border-bb-muted/60 hover:bg-bb-surface-raised dark:border-white/10 dark:bg-black/45 dark:hover:border-white/30 dark:hover:bg-bb-surface-raised";
+  const buttonClass = "bb-button bb-surface-button bb-floating flex items-center gap-1.5 px-2.5 py-1.5 text-xs";
 
   return (
     <div className="absolute bottom-4 right-3 z-20 flex items-center gap-2">
@@ -179,12 +173,7 @@ function PreviewControls({
         aria-pressed={view360}
         data-tooltip={view360 ? "Stop rotation" : "Rotate the full garment"}
         onClick={onView360Change}
-        className={cn(
-          buttonClass,
-          view360
-            ? "border-bb-accent bg-bb-accent text-white hover:border-bb-accent-hover hover:bg-bb-accent-hover"
-            : neutralClass,
-        )}
+        className={buttonClass}
       >
         <HugeiconsIcon icon={RotateThreeDIcon} className="h-4 w-4" />
         360°
@@ -193,7 +182,7 @@ function PreviewControls({
         type="button"
         data-tooltip="Return to the front view"
         onClick={onResetView}
-        className={cn(buttonClass, neutralClass)}
+        className={buttonClass}
       >
         Reset view
       </button>

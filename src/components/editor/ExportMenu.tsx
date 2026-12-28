@@ -76,20 +76,17 @@ export function ExportMenu({
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
-      <div className="flex overflow-hidden rounded-md">
+      <div className="flex rounded-lg">
         <button
           type="button"
-          className="bg-bb-accent px-3 py-2 text-[13px] font-semibold text-white hover:bg-bb-accent-hover"
+          className="bb-button bb-primary rounded-r-none focus-visible:z-10 px-3 py-2 text-[13px]"
           onClick={() => setOpen((v) => !v)}
         >
           Export
         </button>
         <PopoverTrigger
           type="button"
-          className={cn(
-            "flex items-center border-l border-black/20 bg-bb-accent px-2 py-2 text-white",
-            "hover:bg-bb-accent-hover data-[popup-open]:bg-bb-accent-hover",
-          )}
+          className="bb-button bb-primary flex items-center rounded-l-none focus-visible:z-10 border-l border-black/20 px-2 py-2"
           aria-label="Export options"
         >
           <ChevronDown className="h-4 w-4" />
@@ -107,7 +104,7 @@ export function ExportMenu({
               <button
                 type="button"
                 className={cn(
-                  "flex w-full gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-bb-surface-raised",
+                  "bb-button flex w-full gap-3 px-2 py-2.5 text-left",
                   index < exportOptions.length - 1 && "border-b border-bb-border/80",
                 )}
                 onClick={() => {

@@ -1,5 +1,6 @@
 import type { ImagePrintLayer, PrintLayer, PrintTransform } from "@/lib/designDocument";
 import { imageFrame } from "./printImageFrame";
+import { measureTextLayerBoxMm } from "./textLayerMeasure";
 
 export type ResizeHandle = "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e";
 
@@ -87,13 +88,17 @@ export function resizePrintLayer(layer: PrintLayer, handle: ResizeHandle, dx: nu
     width = w * factor;
     height = h * factor;
   }
+  if (layer.type === "text") {
+    const fontSize = corner ? Math.max(1, layer.fontSize * width / w) : layer.fontSize;
+    const box = measureTextLayerBoxMm({ ...layer, fontSize }, width);
+    return {
+      fontSize,
+      transform: resizeFromAnchor(start, handle, box.widthMm, box.heightMm),
+    };
+  }
   const transform = resizeFromAnchor(start, handle, width, height);
   if (layer.type === "image" && !corner) {
     return { transform, crop: cropFromEdge(layer, handle, width, height) };
-  }
-  if (layer.type === "text") {
-    if (!corner) return { transform, widthScale: (layer.widthScale ?? 1) * width / w };
-    return { transform, fontSize: Math.max(1, layer.fontSize * width / w) };
   }
   return { transform };
 }

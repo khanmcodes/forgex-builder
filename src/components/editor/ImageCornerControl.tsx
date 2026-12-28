@@ -22,7 +22,7 @@ export function ImageCornerControl({ layer, onClose }: {
       onChange={(cornerRadius, recordHistory) => updateLayer(layer.id, { cornerRadius }, recordHistory)}
       action={onClose && (
         <button type="button" aria-label="Close corner settings" onClick={onClose}
-          className="grid size-5 place-items-center rounded-full hover:bg-white/15">
+          className="bb-button bb-quiet grid size-5 place-items-center">
           <X size={14} />
         </button>
       )}

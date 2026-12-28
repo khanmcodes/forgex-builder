@@ -46,7 +46,7 @@ export function SidebarSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full cursor-pointer appearance-none rounded-lg border border-bb-border bg-bb-surface py-2 pl-3 pr-9 text-[13px] text-bb-text outline-none hover:bg-bb-surface-raised focus:border-ring focus:ring-2 focus:ring-ring/30"
+        className="w-full cursor-pointer appearance-none rounded-lg border border-bb-border bg-bb-surface py-2 pl-3 pr-9 text-[13px] text-bb-text outline-none transition-colors hover:border-bb-muted/60 hover:bg-bb-surface-raised focus-visible:border-bb-accent focus-visible:ring-2 focus-visible:ring-bb-accent/20"
       >
         {options.map((opt) => (
           <option key={opt} value={opt}>
@@ -59,12 +59,6 @@ export function SidebarSelect({
   );
 }
 
-export const sidebarButtonState = cn(
-  "text-bb-muted transition-colors focus-visible:outline-2 focus-visible:outline-bb-accent",
-  "hover:bg-bb-surface-raised hover:text-bb-text",
-  "aria-pressed:bg-bb-accent/10 aria-pressed:text-bb-text aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-bb-accent/60",
-);
-
 export function SidebarSegmented({
   value,
   onChange,
@@ -75,14 +69,14 @@ export function SidebarSegmented({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="flex max-w-[172px] rounded-lg border border-bb-border bg-bb-surface p-0.5 text-[12px] font-medium">
+    <div className="flex max-w-[172px] gap-0.5 rounded-xl border border-bb-border bg-bb-surface p-0.5 text-[12px] font-medium">
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
           aria-pressed={value === opt.value}
-          className={cn("flex-1 rounded-md px-3 py-1.5 capitalize", sidebarButtonState)}
+          className="bb-button bb-quiet flex-1 px-3 py-1.5 capitalize"
         >
           {opt.label}
         </button>

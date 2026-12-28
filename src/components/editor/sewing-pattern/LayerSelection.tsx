@@ -23,7 +23,6 @@ type Gesture = {
 };
 
 const grips = ["nw", "ne", "se", "sw", "w", "e", "n", "s"] as const;
-const violet = "#8b45ff";
 
 function Action({ label, icon: Icon, pressed, onClick }: {
   label: string;
@@ -33,7 +32,7 @@ function Action({ label, icon: Icon, pressed, onClick }: {
 }) {
   return (
     <button type="button" aria-label={label} aria-pressed={pressed}
-      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-violet-500"
+      className="bb-button grid size-8 shrink-0 place-items-center"
       onClick={onClick}>
       <Icon size={17} strokeWidth={1.9} />
     </button>
@@ -163,7 +162,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
       <div className="absolute" style={{
         left: centerX, top: centerY, width, height,
         transform: `translate(-50%, -50%) rotate(${t.rotationDeg}deg)`,
-        outline: `2px solid ${violet}`,
+        outline: "2px solid var(--bb-accent)",
         boxShadow: "0 0 0 3px rgb(0 0 0 / 12%)",
       }}>
         {grips.map(grip => {
@@ -196,7 +195,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
               }}
               className={`group absolute grid size-6 -translate-x-1/2 -translate-y-1/2 touch-none place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-white ${dragging && dragging !== grip ? "pointer-events-none opacity-0" : "pointer-events-auto"}`}>
               <span style={{ width: corner ? 14 : horizontal ? 8 : length, height: corner ? 14 : horizontal ? length : 8 }}
-                className={`rounded-full border border-black/30 shadow-md transition-transform group-hover:scale-110 ${dragging === grip ? "bg-violet-500" : "bg-white"}`} />
+                className={`rounded-full border border-black/30 shadow-md transition-transform group-hover:scale-110 ${dragging === grip ? "bg-bb-accent" : "bg-white"}`} />
             </button>
           );
         })}
@@ -209,19 +208,19 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
             updateLayerTransform(layer.id, { rotationDeg: t.rotationDeg + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 15 : 1) });
           }}
           style={knobAbove ? { bottom: "calc(100% + 18px)" } : { top: "calc(100% + 18px)" }}
-          className={`pointer-events-auto absolute left-1/2 grid size-7 -translate-x-1/2 touch-none cursor-grab place-items-center rounded-full border border-black/20 bg-white text-zinc-900 shadow-md hover:text-violet-600 active:cursor-grabbing ${dragging && dragging !== "rotate" ? "opacity-0" : ""}`}>
+          className={`pointer-events-auto absolute left-1/2 grid size-7 -translate-x-1/2 touch-none cursor-grab place-items-center bb-button bb-surface-button rounded-full shadow-md active:cursor-grabbing ${dragging && dragging !== "rotate" ? "opacity-0" : ""}`}>
           <RotateCw size={15} strokeWidth={2} />
         </button>
       </div>
       {dragging ? (
-        <div className="absolute whitespace-nowrap rounded-lg bg-zinc-800 px-3 py-2 text-xs font-medium tabular-nums text-white shadow-lg"
+        <div className="absolute whitespace-nowrap rounded-lg border border-bb-border bg-bb-panel px-3 py-2 text-xs font-medium tabular-nums text-bb-text shadow-lg"
           style={{ left: Math.max(6, Math.min(centerX - 72, bounds.width - 158)), top: Math.max(6, centerY - halfHeight - 50) }}>
           {feedback}
         </div>
       ) : (
         <div ref={panel} className="pointer-events-auto absolute" style={{ left: toolbarLeft, top: toolbarTop, width: toolbarWidth }}>
           <div role="group" aria-label="Layer actions"
-            className="flex items-center gap-0.5 rounded-full border border-white/15 bg-[#24252c] p-1 text-white shadow-lg">
+            className="flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel p-1 text-bb-text shadow-lg">
             <Action label="Duplicate" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
             {layer.type === "image" && (
               <>
@@ -243,11 +242,11 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
             )}
             <Action label="Rotate 90° clockwise" icon={RotateCwSquare}
               onClick={() => updateLayerTransform(layer.id, { rotationDeg: t.rotationDeg + 90 })} />
-            <span className="mx-0.5 h-4 w-px bg-white/20" />
+            <span className="mx-0.5 h-4 w-px bg-bb-border" />
             <Action label="Delete" icon={Trash2} onClick={() => removeLayer(layer.id)} />
           </div>
           {corners && layer.type === "image" && (
-            <div className="dark absolute left-0 w-full rounded-xl border border-white/15 bg-[#24252c] p-3 text-xs text-white shadow-lg"
+            <div className="absolute left-0 w-full rounded-xl border border-bb-border bg-bb-panel p-3 text-xs text-bb-text shadow-lg"
               style={toolbarTop > centerY && toolbarTop > 90 ? {bottom: "calc(100% + 6px)"} : {top: "calc(100% + 6px)"}}>
               <ImageCornerControl layer={layer} onClose={() => setCorners(false)} />
             </div>

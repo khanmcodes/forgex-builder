@@ -63,7 +63,7 @@ export function TopHeader({
         <ForgexLogo className="sm:hidden" />
         <p className="sr-only">Layout</p>
         <div
-          className="flex rounded-md border border-bb-border bg-bb-surface p-0.5"
+          className="flex gap-0.5 rounded-xl border border-bb-border bg-bb-surface p-0.5"
           role="group"
           aria-label="Workspace layout"
         >
@@ -72,12 +72,8 @@ export function TopHeader({
               key={mode.id}
               type="button"
               onClick={() => onViewModeChange(mode.id)}
-              className={cn(
-                "rounded-[6px] px-3 py-1.5 text-[13px] font-medium transition-colors",
-                viewMode === mode.id
-                  ? "bg-bb-accent text-white shadow-sm"
-                  : "text-bb-muted hover:text-bb-text",
-              )}
+              aria-pressed={viewMode === mode.id}
+              className="bb-button bb-quiet px-3 py-1.5 text-[13px]"
             >
               {mode.label}
             </button>
@@ -86,7 +82,7 @@ export function TopHeader({
         <div className="hidden h-6 w-px bg-bb-border lg:block" />
         <button
           type="button"
-          className="flex rounded-md p-1.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text"
+          className="bb-button bb-quiet flex p-1.5"
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={toggleTheme}
         >
@@ -117,7 +113,7 @@ export function TopHeader({
         <ExportMenu onExportId={onExport} />
         <button
           type="button"
-          className="rounded-md border border-bb-border bg-bb-surface-raised px-3.5 py-2 text-[13px] font-medium text-bb-text hover:bg-bb-surface"
+          className="bb-button bb-surface-button px-3.5 py-2 text-[13px]"
         >
           Log in
         </button>
@@ -143,7 +139,7 @@ function IconButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="rounded-md p-2 text-bb-muted hover:bg-bb-surface hover:text-bb-text disabled:cursor-not-allowed disabled:opacity-35"
+      className="bb-button bb-quiet p-2"
     >
       {children}
     </button>

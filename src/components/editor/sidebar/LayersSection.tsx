@@ -37,7 +37,7 @@ export function LayersSection() {
           aria-label="Duplicate selected layer"
           onClick={onAdd}
           disabled={!selectedLayerId}
-          className="rounded p-0.5 text-bb-muted hover:bg-bb-surface hover:text-bb-text disabled:opacity-40"
+          className="bb-button bb-quiet p-1"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -130,10 +130,8 @@ function LayerRow({
         onDrop();
       }}
       className={cn(
-        "flex items-center gap-1.5 rounded-md border px-1.5 py-1.5 transition-[opacity,box-shadow,border-color]",
-        selected
-          ? "border-bb-accent/60 bg-bb-accent-muted/25"
-          : "border-bb-border-subtle bg-bb-surface",
+        "flex items-center gap-1.5 rounded-lg border px-1.5 py-1.5 transition-[opacity,box-shadow,border-color]",
+        "border-bb-border bg-bb-surface",
         hidden && "bg-bb-surface/60",
         isDragging && "opacity-45",
         isDropTarget && "border-bb-accent/50 ring-1 ring-bb-accent/35",
@@ -149,7 +147,7 @@ function LayerRow({
           onDragStart();
         }}
         onDragEnd={onDragEnd}
-        className="cursor-grab touch-none rounded p-0.5 text-bb-muted-dim hover:bg-bb-surface-raised hover:text-bb-muted active:cursor-grabbing"
+        className="bb-button bb-quiet cursor-grab touch-manipulation p-1 active:cursor-grabbing"
       >
         <GripVertical className="h-4 w-4" />
       </button>
@@ -158,12 +156,7 @@ function LayerRow({
         type="button"
         aria-label={layer.visible ? "Hide layer" : "Show layer"}
         onClick={onToggleVisible}
-        className={cn(
-          "shrink-0 rounded p-0.5 transition-colors",
-          hidden
-            ? "text-bb-muted-dim hover:text-bb-muted"
-            : "text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text",
-        )}
+        className="bb-button bb-quiet shrink-0 p-1"
       >
         {hidden ? (
           <EyeOff className="h-4 w-4" strokeWidth={1.75} />
@@ -178,7 +171,8 @@ function LayerRow({
         type="button"
         data-tooltip={title}
         onClick={onSelect}
-        className="min-w-0 flex-1 text-left"
+        aria-pressed={selected}
+        className="bb-button group min-w-0 flex-1 px-1.5 py-1 text-left"
       >
         <LayerCopy
           title={title}
@@ -267,16 +261,11 @@ function LayerCopy({
         <span className="shrink-0 rounded bg-bb-surface-raised px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-bb-muted">
           {kind}
         </span>
-        <p
-          className={cn(
-            "min-w-0 truncate text-[12px] font-medium",
-            hidden ? "text-bb-muted" : "text-bb-text",
-          )}
-        >
+        <p className="min-w-0 truncate text-xs font-medium">
           {title}
         </p>
       </div>
-      <p className="mt-0.5 truncate text-[11px] text-bb-muted-dim">{meta}</p>
+      <p className="mt-0.5 truncate text-[11px] text-bb-muted group-aria-pressed:text-white">{meta}</p>
     </div>
   );
 }

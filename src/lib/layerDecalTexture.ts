@@ -1,3 +1,4 @@
+import { drawTextLayer } from "./textLayerSvgShared";
 import { drawImageFrame } from "./printImageFrame";
 import type { PrintLayer } from "@/lib/designDocument";
 
@@ -79,58 +80,11 @@ export async function createLayerDecalTexture(
   }
 
   if (layer.type === "text") {
-    const hMm = Math.max(1, layer.transform.heightMm);
-    const padY = (2 / hMm) * sizeH;
-    const padX = (3 / Math.max(1, layer.transform.widthMm)) * sizeW;
-    const innerH = Math.max(8, sizeH - padY * 2);
-    const lh = Math.max(1.2, layer.lineHeight ?? 1.2);
-    const raw = layer.uppercase ? layer.text.toUpperCase() : layer.text;
-    const lines = raw.split(/\n/);
-    const textWidth = sizeW / (layer.widthScale ?? 1);
-    const innerW = Math.max(8, textWidth - padX * 2);
-    const style = layer.italic ? "italic " : "";
-    const pxPerMm = sizeH / hMm;
-    const applyFont = (px: number) => {
-      ctx.font = `${style}${layer.fontWeight} ${px}px ${layer.fontFamily}, sans-serif`;
-      if (layer.letterSpacing) {
-        try {
-          ctx.letterSpacing = `${layer.letterSpacing * pxPerMm}px`;
-        } catch {
-          /* unsupported */
-        }
-      }
-    };
-
-    // Shrink (never grow) so every line fits inside the box, both ways.
-    let fs = (layer.fontSize * 0.35 * sizeH) / hMm;
-    applyFont(fs);
-    const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
-    const scale = Math.min(1, innerW / widest, innerH / (fs * lh * lines.length));
-    fs = Math.max(4, fs * scale);
-    applyFont(fs);
-    const blockW = widest * scale;
-
-    ctx.fillStyle = layer.fill;
-    ctx.textAlign = layer.align ?? "center";
-    ctx.textBaseline = "middle";
     if (layer.mirrored) {
       ctx.translate(sizeW, 0);
       ctx.scale(-1, 1);
     }
-    ctx.scale(layer.widthScale ?? 1, 1);
-    const lineHeight = fs * lh;
-    const blockH = lineHeight * lines.length;
-    let y = sizeH / 2 - blockH / 2 + lineHeight / 2;
-    const tx =
-      layer.align === "left"
-        ? (textWidth - blockW) / 2
-        : layer.align === "right"
-          ? (textWidth + blockW) / 2
-          : textWidth / 2;
-    for (const line of lines) {
-      ctx.fillText(line, tx, y);
-      y += lineHeight;
-    }
+    drawTextLayer(ctx, layer, sizeW, sizeH);
     return canvas;
   }
 

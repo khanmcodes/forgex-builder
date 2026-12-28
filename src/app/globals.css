@@ -137,7 +137,7 @@
   --bb-switch-off: #676773;
   --bb-muted-dim: #6b6b73;
   --bb-accent: #ec0220;
-  --bb-accent-hover: #ff1a3a;
+  --bb-accent-hover: #d4011c;
   --bb-accent-muted: #5a0a14;
   --bb-text: #f4f4f5;
   --bb-fabric: #5a6b52;
@@ -332,6 +332,94 @@ body {
   }
 }
 
+@layer components {
+  /* Toolbars use transparent buttons. Standalone actions add a surface. */
+  .bb-button {
+    border-radius: 0.5rem;
+    color: var(--bb-text);
+    font-weight: 500;
+    transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms;
+  }
+
+  .bb-quiet {
+    color: var(--bb-muted);
+  }
+
+  .bb-surface-button {
+    border: 1px solid var(--bb-border);
+    background-color: var(--bb-panel);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  }
+
+  .bb-floating {
+    background-color: rgb(255 255 255 / 90%);
+    backdrop-filter: blur(12px);
+  }
+
+  .dark .bb-floating {
+    background-color: rgb(0 0 0 / 45%);
+    border-color: rgb(255 255 255 / 10%);
+  }
+
+  .bb-button:is([aria-pressed="true"], .bb-primary) {
+    color: white;
+    background-color: var(--bb-accent);
+    border-color: var(--bb-accent);
+  }
+
+  @media (hover: hover) {
+    .bb-button:enabled:hover {
+      color: var(--bb-text);
+      background-color: var(--bb-surface-raised);
+      border-color: color-mix(in srgb, var(--bb-muted) 60%, transparent);
+    }
+
+    .bb-button:not(.bb-surface-button):enabled:hover {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bb-muted) 30%, transparent);
+    }
+
+    .bb-button:is([aria-pressed="true"], .bb-primary, .bb-danger):enabled:hover {
+      color: white;
+      background-color: var(--bb-accent-hover);
+      border-color: var(--bb-accent-hover);
+      box-shadow: none;
+    }
+
+    .bb-swatch:enabled:hover {
+      scale: 1.08;
+    }
+  }
+
+  .bb-button:enabled:active {
+    filter: brightness(0.92);
+  }
+
+  .bb-button:is(:disabled, [data-disabled], [aria-disabled="true"]) {
+    opacity: 0.4;
+  }
+
+  .bb-swatch {
+    border-radius: 50%;
+    transition: scale 150ms, box-shadow 150ms;
+  }
+
+  .bb-swatch[aria-pressed="true"] {
+    border-color: var(--bb-panel);
+    box-shadow: 0 0 0 2px var(--bb-accent);
+  }
+
+  :is(.bb-button, .bb-swatch):focus-visible {
+    outline: 2px solid var(--bb-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bb-button, .bb-swatch {
+      transition: none;
+    }
+  }
+}
+
 /* SVG garment parts inherit the active light/dark theme. */
 .preview-view-button .part-icon {
   color: var(--bb-muted);
@@ -340,7 +428,7 @@ body {
 }
 
 .preview-view-button[aria-pressed="true"] .part-icon {
-  color: var(--bb-text);
-  --highlight: var(--bb-accent);
-  --base: var(--bb-panel);
+  color: white;
+  --highlight: white;
+  --base: rgb(0 0 0 / 25%);
 }

@@ -12,6 +12,7 @@ import {
   fitTextTransformToContent,
   TEXT_PAD_X_MM,
   TEXT_PAD_Y_MM,
+  TEXT_MIN_LINE_HEIGHT,
   textFontSizeMm,
 } from "@/lib/textLayerMeasure";
 
@@ -56,21 +57,16 @@ export function TextLayerInlineEditor({
 
   if (!center) return null;
 
-  const widthPx = Math.max(24, layer.transform.widthMm * mmToPx / (layer.widthScale ?? 1));
-  const heightPx = Math.max(20, layer.transform.heightMm * mmToPx);
-  const left =
-    PATTERN_RULER_INSET_LEFT + pan.x + center.xMm * mmToPx - widthPx / 2;
-  const top =
-    PATTERN_RULER_INSET_TOP + pan.y + center.yMm * mmToPx - heightPx / 2;
-  const fontPx = Math.max(8, textFontSizeMm(layer.fontSize) * mmToPx);
-  const padX = TEXT_PAD_X_MM * mmToPx;
-  const padY = TEXT_PAD_Y_MM * mmToPx;
+  // Lay out at pattern scale so zoom cannot change where words wrap.
+  const { widthMm, heightMm, rotationDeg } = layer.transform;
+  const left = PATTERN_RULER_INSET_LEFT + pan.x + center.xMm * mmToPx - widthMm / 2;
+  const top = PATTERN_RULER_INSET_TOP + pan.y + center.yMm * mmToPx - heightMm / 2;
 
   return (
     <textarea
       ref={textareaRef}
       value={layer.text}
-      rows={Math.max(1, (layer.text.match(/\n/g)?.length ?? 0) + 1)}
+      wrap="soft"
       spellCheck={false}
       aria-label="Edit text"
       onChange={(e) => onChange(e.target.value)}
@@ -93,33 +89,35 @@ export function TextLayerInlineEditor({
         position: "absolute",
         left,
         top,
-        width: widthPx,
-        height: heightPx,
+        boxSizing: "border-box",
+        width: widthMm,
+        height: heightMm,
         zIndex: 40,
         margin: 0,
-        padding: `${padY}px ${padX}px`,
-        border: "1.5px solid var(--bb-accent)",
+        padding: `${TEXT_PAD_Y_MM}px ${TEXT_PAD_X_MM}px`,
+        border: 0,
         borderRadius: 2,
         resize: "none",
         overflow: "hidden",
         background: "rgba(0,0,0,0.35)",
         color: layer.fill,
-        fontFamily: layer.fontFamily,
-        fontSize: fontPx,
+        fontFamily: `${layer.fontFamily}, sans-serif`,
+        fontSize: textFontSizeMm(layer.fontSize),
         fontWeight: layer.fontWeight,
         fontStyle: layer.italic ? "italic" : "normal",
-        lineHeight: Math.max(1.2, layer.lineHeight ?? 1.2),
+        lineHeight: Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? TEXT_MIN_LINE_HEIGHT),
         letterSpacing: layer.letterSpacing
-          ? `${layer.letterSpacing * mmToPx}px`
+          ? `${layer.letterSpacing}px`
           : "normal",
         textAlign: layer.align,
         textTransform: layer.uppercase ? "uppercase" : "none",
-        transform: `rotate(${layer.transform.rotationDeg}deg) scaleX(${layer.widthScale ?? 1})`,
+        transform: `rotate(${rotationDeg}deg) scale(${mmToPx})`,
         transformOrigin: "center center",
-        outline: "none",
+        outline: `${1.5 / mmToPx}px solid var(--bb-accent)`,
         boxShadow: "0 0 0 3px color-mix(in srgb, var(--bb-accent) 25%, transparent)",
         caretColor: layer.fill,
-        whiteSpace: "pre",
+        whiteSpace: "pre-wrap",
+        overflowWrap: "anywhere",
       }}
     />
   );

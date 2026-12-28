@@ -27,135 +27,105 @@ export const SVG_ALPHABETIC_FROM_CENTER = 0.35;
 /** Minimum line box vs font size so ascenders/descenders stay inside. */
 export const TEXT_MIN_LINE_HEIGHT = 1.2;
 
-/**
- * Measure the axis-aligned box (mm) that fits the text without clipping.
- * Off-DOM measure uses 1px = 1 pattern mm so W/H match SVG user units.
- */
-export function measureTextLayerBoxMm(opts: {
-  text: string;
-  fontFamily: string;
-  fontSize: number;
-  fontWeight: number;
-  lineHeight?: number;
-  letterSpacing?: number;
-  italic?: boolean;
-}): { widthMm: number; heightMm: number } {
-  const raw = opts.text.length ? opts.text : " ";
-  const lines = raw.split(/\n/);
-  const fsMm = textFontSizeMm(opts.fontSize);
-  const lh = Math.max(TEXT_MIN_LINE_HEIGHT, opts.lineHeight ?? 1.2);
-  const lineHeightMm = fsMm * lh;
+type TextMeasureFields = Pick<
+  TextPrintLayer,
+  "text" | "fontFamily" | "fontSize" | "fontWeight" | "lineHeight" | "letterSpacing" | "uppercase" | "italic"
+>;
 
-  let contentWidthMm = 0;
+export function setTextCanvasFont(
+  ctx: CanvasRenderingContext2D,
+  layer: TextMeasureFields,
+  fontMm: number,
+) {
+  ctx.font = `${layer.italic ? "italic " : ""}${layer.fontWeight} ${fontMm}px ${layer.fontFamily}, sans-serif`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${layer.letterSpacing ?? 0}px`;
+}
 
-  if (typeof document !== "undefined") {
-    // Prefer DOM measure — matches foreignObject / CSS text shaping.
-    const el = document.createElement("div");
-    el.style.cssText = [
-      "position:absolute",
-      "left:-99999px",
-      "top:0",
-      "visibility:hidden",
-      "pointer-events:none",
-      "white-space:pre",
-      "width:max-content",
-      "height:auto",
-      "margin:0",
-      "padding:0",
-      "border:0",
-      `font-family:${opts.fontFamily}, sans-serif`,
-      `font-size:${fsMm}px`,
-      `font-weight:${opts.fontWeight}`,
-      `font-style:${opts.italic ? "italic" : "normal"}`,
-      `line-height:${lh}`,
-      // Match SVG export: spacing is in pattern mm (same numeric units as font-size here).
-      opts.letterSpacing
-        ? `letter-spacing:${opts.letterSpacing}px`
-        : "letter-spacing:normal",
-    ].join(";");
-    el.textContent = raw;
-    document.body.appendChild(el);
-    const rect = el.getBoundingClientRect();
-    contentWidthMm = Math.max(rect.width, fsMm * 0.5);
-    document.body.removeChild(el);
-  } else {
-    // SSR fallback: ~0.55em average char width
-    const maxChars = Math.max(...lines.map((l) => Math.max(1, l.length)));
-    contentWidthMm = maxChars * fsMm * 0.55;
+let measurementContext: CanvasRenderingContext2D | null = null;
+
+function lineMeasurer(layer: TextMeasureFields, fontMm: number) {
+  // Measure at pattern scale so zoom and texture resolution never affect wrapping.
+  if (!measurementContext && typeof document !== "undefined") {
+    measurementContext = document.createElement("canvas").getContext("2d");
   }
+  const ctx = measurementContext;
+  const spacing = layer.letterSpacing ?? 0;
+  if (ctx) setTextCanvasFont(ctx, layer, fontMm);
 
-  const widthMm = Math.max(fsMm, contentWidthMm + TEXT_PAD_X_MM * 2);
-  const heightMm = Math.max(
-    fsMm + TEXT_PAD_Y_MM * 2,
-    lineHeightMm * lines.length + TEXT_PAD_Y_MM * 2,
-  );
-
-  return {
-    widthMm: Math.round(widthMm * 10) / 10,
-    heightMm: Math.round(heightMm * 10) / 10,
+  return (text: string) => {
+    if (!ctx) return Array.from(text).length * (fontMm * 0.55 + spacing);
+    const width = ctx.measureText(text).width;
+    return spacing && !("letterSpacing" in ctx) ? width + Array.from(text).length * spacing : width;
   };
 }
 
-type TextMeasureFields = Pick<
-  TextPrintLayer,
-  | "text"
-  | "fontFamily"
-  | "fontSize"
-  | "fontWeight"
-  | "lineHeight"
-  | "letterSpacing"
-  | "uppercase"
-  | "italic"
-  | "widthScale"
->;
+/** Keep hard breaks (including empty lines) and never write soft wraps back to the layer. */
+function wrapParagraph(text: string, limit: number, measure: (text: string) => number) {
+  if (!Number.isFinite(limit) || measure(text) <= limit) return [text];
+  const lines: string[] = [];
+  let line = "";
+  for (const match of text.matchAll(/(\s*)(\S+)/gu)) {
+    const [, spaces, word] = match;
+    const candidate = line + spaces + word;
+    if (measure(candidate) <= limit) {
+      line = candidate;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = word;
+    if (measure(word) <= limit) continue;
 
-/**
- * Largest font (mm) ≤ the requested size whose text block fits inside the
- * box, plus the block width so callers can centre it.
- */
-export function fitTextInBoxMm(
-  layer: TextMeasureFields,
-  widthMm: number,
-  heightMm: number,
-): { fontMm: number; blockWidthMm: number } {
-  const requested = textFontSizeMm(layer.fontSize);
-  const box = measureTextLayerBoxMm({
-    text: layer.uppercase ? layer.text.toUpperCase() : layer.text,
-    fontFamily: layer.fontFamily,
-    fontSize: layer.fontSize,
-    fontWeight: layer.fontWeight,
-    lineHeight: Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2),
-    letterSpacing: layer.letterSpacing,
-    italic: layer.italic,
-  });
-  const contentW = Math.max(1e-3, box.widthMm - TEXT_PAD_X_MM * 2);
-  const contentH = Math.max(1e-3, box.heightMm - TEXT_PAD_Y_MM * 2);
-  const innerW = Math.max(1e-3, widthMm - TEXT_PAD_X_MM * 2);
-  const innerH = Math.max(1e-3, heightMm - TEXT_PAD_Y_MM * 2);
-  const scale = Math.min(1, innerW / contentW, innerH / contentH);
-  return { fontMm: requested * scale, blockWidthMm: contentW * scale };
+    // Only split a word when it can't fit even on an empty line.
+    line = "";
+    const characters = typeof Intl.Segmenter === "function"
+      ? Array.from(new Intl.Segmenter().segment(word), part => part.segment)
+      : Array.from(word);
+    for (const segment of characters) {
+      if (line && measure(line + segment) > limit) {
+        lines.push(line);
+        line = "";
+      }
+      line += segment;
+    }
+  }
+  lines.push(line);
+  return lines;
 }
 
-/** Fit a text layer's transform box to its content, preserving centre. */
+/** No width means natural sizing for new layers and placement presets. */
+export function layoutTextMm(layer: TextMeasureFields, widthMm?: number) {
+  const display = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+  const fontMm = textFontSizeMm(layer.fontSize);
+  const lineHeight = fontMm * Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2);
+  const measure = lineMeasurer(layer, fontMm);
+  const limit = widthMm == null ? Infinity : Math.max(0, widthMm - TEXT_PAD_X_MM * 2);
+  const lines = display.split(/\r\n?|\n/).flatMap(line => wrapParagraph(line, limit, measure));
+  const blockWidthMm = lines.reduce((width, line) => Math.max(width, measure(line)), 0);
+  return { display, lines, fontMm, lineHeight, blockWidthMm };
+}
+
+export function measureTextLayerBoxMm(layer: TextMeasureFields, widthMm?: number) {
+  const { blockWidthMm, lines, fontMm, lineHeight } = layoutTextMm(layer, widthMm);
+  const paddedWidth = blockWidthMm + TEXT_PAD_X_MM * 2;
+  return {
+    // Leave room for at least one glyph even when dragged down to the minimum.
+    widthMm: widthMm == null
+      ? Math.ceil(Math.max(fontMm, paddedWidth) * 10) / 10
+      : Math.max(widthMm, paddedWidth),
+    heightMm: Math.ceil((lineHeight * lines.length + TEXT_PAD_Y_MM * 2) * 10) / 10,
+  };
+}
+
+/** Preserve the field width and centre while typing, styling or resizing. */
 export function fitTextTransformToContent(
   layer: TextMeasureFields & Pick<TextPrintLayer, "transform">,
-): { widthMm: number; heightMm: number; xMm: number; yMm: number } {
-  const box = measureTextLayerBoxMm({
-    text: layer.uppercase ? layer.text.toUpperCase() : layer.text,
-    fontFamily: layer.fontFamily,
-    fontSize: layer.fontSize,
-    fontWeight: layer.fontWeight,
-    lineHeight: Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2),
-    letterSpacing: layer.letterSpacing,
-    italic: layer.italic,
-  });
-  box.widthMm *= layer.widthScale ?? 1;
-  const cx = layer.transform.xMm + layer.transform.widthMm / 2;
-  const cy = layer.transform.yMm + layer.transform.heightMm / 2;
+  widthMm = layer.transform.widthMm,
+) {
+  const box = measureTextLayerBoxMm(layer, widthMm);
+  const t = layer.transform;
   return {
-    widthMm: box.widthMm,
-    heightMm: box.heightMm,
-    xMm: cx - box.widthMm / 2,
-    yMm: cy - box.heightMm / 2,
+    ...box,
+    xMm: t.xMm + (t.widthMm - box.widthMm) / 2,
+    yMm: t.yMm + (t.heightMm - box.heightMm) / 2,
   };
 }

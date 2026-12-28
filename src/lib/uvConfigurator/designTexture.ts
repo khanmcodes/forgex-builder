@@ -9,7 +9,7 @@ import {
   PIECE_COLOR_IDS,
   type PieceColors,
 } from "@/lib/pieceColors";
-import { getTextLayerSvgLayout } from "@/lib/textLayerSvgShared";
+import { drawTextLayer } from "@/lib/textLayerSvgShared";
 import { MM_PER_CM, PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
 import { buildPiecePath } from "@/components/editor/sewing-pattern/patternShapes";
 import { pieceUvWindowForGarment } from "./pieceUvWindowsFromSvg";
@@ -160,7 +160,7 @@ export function decalStampContentKey(decal: UvDecal, texSize: number): string {
   const { layer } = decal;
   const content = layer.type === "text"
     ? [layer.text, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
-       layer.lineHeight, layer.letterSpacing, layer.widthScale, layer.align, layer.uppercase, layer.italic]
+       layer.lineHeight, layer.letterSpacing, layer.align, layer.uppercase, layer.italic]
     : layer.type === "image" ? [layer.src, layer.crop, layer.cornerRadius] : [];
   return JSON.stringify([decal.id, decal.type, texSize, decal.w, decal.h,
     layer.transform.widthMm, layer.transform.heightMm, ...content]);
@@ -179,7 +179,6 @@ export async function rasterizeDecalStamp(
   const { layer } = decal;
   if (layer.type === "text") {
     const { widthMm, heightMm } = layer.transform;
-    const layout = getTextLayerSvgLayout(layer, widthMm, heightMm, layer.id);
     const stamp = document.createElement("canvas");
     // Supersample small text before rotating it into the atlas.
     const density = Math.min(4, texSize / Math.max(widthMm, heightMm));
@@ -188,17 +187,7 @@ export async function rasterizeDecalStamp(
     const ctx = stamp.getContext("2d");
     if (!ctx) return null;
 
-    // Draw in pattern millimetres. Use the SVG's fitted font, baseline and
-    // alignment, including for small type and rotated multiline artwork.
-    ctx.scale(stamp.width / widthMm * (layer.widthScale ?? 1), stamp.height / heightMm);
-    ctx.font = `${layer.italic ? "italic " : ""}${layer.fontWeight} ${layout.fontMm}px ${layer.fontFamily}`;
-    ctx.textBaseline = "alphabetic";
-    ctx.textAlign = layout.anchor === "middle" ? "center" : layout.anchor;
-    if (layer.letterSpacing) ctx.letterSpacing = `${layer.letterSpacing}px`;
-    ctx.fillStyle = layer.fill;
-    layout.lines.forEach((line, i) => {
-      ctx.fillText(line, layout.x, layout.firstBaselineY + i * layout.lineHeight);
-    });
+    drawTextLayer(ctx, layer, stamp.width, stamp.height);
     return stamp;
   }
 

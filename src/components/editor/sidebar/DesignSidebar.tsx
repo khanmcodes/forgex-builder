@@ -80,6 +80,7 @@ export function DesignSidebar({
             key={tab}
             type="button"
             onClick={() => onTabChange(tab)}
+            aria-pressed={activeTab === tab}
             className={cn(
               "relative flex-1 py-3 text-center text-[14px] font-medium capitalize",
               activeTab === tab

@@ -16,7 +16,7 @@ require.extensions['.ts'] = (module, filename) => module._compile(ts.transpile(
 const {resizePrintLayer} = require('@/lib/patternLayerGeometry.ts')
 const {imageFrame,drawImageFrame} = require('@/lib/printImageFrame.ts')
 const {standalonePrintLayerSvg} = require('@/lib/export/printLayerMarkup.ts')
-const {getTextLayerSvgLayout} = require('@/lib/textLayerSvgShared.ts')
+const {getTextLayerSvgLayout, drawTextLayer} = require('@/lib/textLayerSvgShared.ts')
 
 const transform = { xMm: 20, yMm: 80, widthMm: 160, heightMm: 80, rotationDeg: 0, opacity: 1 };
 const base = { id: 'test', visible: true, side: 'outside', pieceId: 'front', transform };
@@ -66,12 +66,47 @@ for (const rotationDeg of [0, 23, 90, -90, 156, 270]) {
   }
 }
 
-const stretched = drag(label, 'w', 40, 0);
-const font = l => getTextLayerSvgLayout(l, l.transform.widthMm, l.transform.heightMm, 'id').fontMm;
-close(font(stretched), font(label));
-close(stretched.widthScale, .75);
+const { fitTextTransformToContent, measureTextLayerBoxMm } = require('@/lib/textLayerMeasure.ts');
+const layout = l => getTextLayerSvgLayout(l, l.transform.widthMm, l.transform.heightMm, 'id');
+const name = { ...label, text: 'West Coast Team' };
+const narrow = drag(name, 'w', 40, 0);
+close(narrow.fontSize, name.fontSize);
+close(narrow.transform.widthMm, 120);
+close(narrow.transform.xMm + narrow.transform.widthMm, transform.xMm + transform.widthMm);
+assert.deepEqual(layout(narrow).lines, ['West', 'Coast', 'Team']);
+close(layout(narrow).fontMm, layout(name).fontMm);
+assert.equal(narrow.text, name.text);
+const field = fitTextTransformToContent(name, 120);
+close(field.widthMm, narrow.transform.widthMm);
+close(field.heightMm, narrow.transform.heightMm);
+const wider = drag(narrow, 'e', 130, 0);
+assert.deepEqual(layout(wider).lines, [name.text]);
+assert.ok(wider.transform.heightMm < narrow.transform.heightMm);
 close(drag(label, 'se', 80, 40).fontSize, 105);
-assert.ok(standalonePrintLayerSvg(stretched).includes('scale(0.75, 1)'));
+const edited = { ...narrow, text: 'West Coast\n\nTeam', uppercase: true };
+const editedBox = fitTextTransformToContent(edited);
+close(editedBox.widthMm, 120);
+assert.deepEqual(layout(edited).lines, ['WEST', 'COAST', '', 'TEAM']);
+close(layout({ ...narrow, align: 'left' }).x, 3);
+close(layout({ ...narrow, align: 'right' }).x, 117);
+const long = { ...narrow, text: 'UnbrokenLongWord' };
+assert.equal(layout(long).lines.join(''), long.text);
+assert.ok(layout(long).blockWidthMm <= 114);
+close(measureTextLayerBoxMm(narrow, 120).heightMm, narrow.transform.heightMm);
+const rotated = { ...name, transform: { ...transform, rotationDeg: 90 } };
+const turned = drag(rotated, 'e', 0, -40);
+assert.deepEqual(layout(turned).lines, layout(narrow).lines);
+fixedPoint(rotated.transform, -1, 0).forEach((v,i) => close(fixedPoint(turned.transform, -1, 0)[i], v));
+const wrappedSvg = standalonePrintLayerSvg(narrow);
+assert.equal((wrappedSvg.match(/<tspan /g) || []).length, 3);
+assert.doesNotMatch(wrappedSvg, /<text[^>]*transform=/);
+const painted = [];
+drawTextLayer({
+  save() {}, restore() {}, scale() {},
+  fillText(...args) { painted.push(args); },
+}, narrow, 480, narrow.transform.heightMm * 4);
+const { lines, x, firstBaselineY, lineHeight } = layout(narrow);
+assert.deepEqual(painted, lines.map((line,i) => [line, x, firstBaselineY + i * lineHeight]));
 
 const rounded = { ...drag(photo, 'w', 40, 0), cornerRadius: 25 };
 const svg = standalonePrintLayerSvg(rounded);

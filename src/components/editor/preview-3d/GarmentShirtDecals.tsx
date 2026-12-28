@@ -98,7 +98,6 @@ function LayerDecal({
               italic: layer.italic,
               uppercase: layer.uppercase,
               mirrored: layer.mirrored,
-              widthScale: layer.widthScale,
             }
           : {}),
         ...(layer.type === "image" ? { srcLen: layer.src.length, mirrored: layer.mirrored, flippedVertical: layer.flippedVertical, crop: layer.crop, radius: layer.cornerRadius } : {}),

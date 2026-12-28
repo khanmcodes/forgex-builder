@@ -68,11 +68,9 @@ export function ModelSelector({
       <PopoverTrigger
         type="button"
         className={cn(
+          "bb-button bb-surface-button",
           variant === "preview" &&
-            "flex max-w-[min(100%,260px)] items-center gap-2 rounded-xl border border-bb-border bg-white/90 px-1.5 py-1.5 shadow-lg backdrop-blur-md dark:border-white/10 dark:bg-black/55 dark:shadow-[0_8px_32px_rgba(0,0,0,0.45)]",
-          open &&
-            variant === "preview" &&
-            "border-bb-border bg-white dark:border-white/20 dark:bg-black/55",
+            "flex max-w-[min(100%,260px)] items-center gap-2 px-1.5 py-1.5",
           className,
         )}
         aria-label="Select garment model"
@@ -119,12 +117,8 @@ export function ModelSelector({
                 type="button"
                 aria-label="Grid view"
                 onClick={() => setLayout("grid")}
-                className={cn(
-                  "rounded-md p-1.5",
-                  layout === "grid"
-                    ? "bg-bb-accent text-white"
-                    : "text-bb-muted hover:text-bb-text",
-                )}
+                aria-pressed={layout === "grid"}
+                className="bb-button bb-quiet p-1.5"
               >
                 <LayoutGrid className="h-4 w-4" />
               </button>
@@ -132,12 +126,8 @@ export function ModelSelector({
                 type="button"
                 aria-label="List view"
                 onClick={() => setLayout("list")}
-                className={cn(
-                  "rounded-md p-1.5",
-                  layout === "list"
-                    ? "bg-bb-accent text-white"
-                    : "text-bb-muted hover:text-bb-text",
-                )}
+                aria-pressed={layout === "list"}
+                className="bb-button bb-quiet p-1.5"
               >
                 <List className="h-4 w-4" />
               </button>
@@ -233,12 +223,8 @@ function ModelCategoryFilters({
           key={c}
           type="button"
           onClick={() => onCategoryChange(c)}
-          className={cn(
-            "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
-            category === c
-              ? "border-bb-accent/40 bg-bb-accent-muted text-white"
-              : "border-bb-border bg-bb-surface text-bb-muted hover:text-bb-text",
-          )}
+          aria-pressed={category === c}
+          className="bb-button bb-surface-button px-3 py-1 text-xs"
         >
           {c}
         </button>
@@ -262,12 +248,10 @@ function ModelCard({
     <button
       type="button"
       onClick={onPick}
+      aria-pressed={selected}
       className={cn(
-        "relative overflow-hidden rounded-xl border text-left transition-colors",
+        "bb-button bb-surface-button group relative overflow-hidden text-left",
         layout === "list" ? "flex w-full gap-3 p-2" : "flex w-full min-w-0 flex-col",
-        selected
-          ? "border-bb-accent ring-1 ring-bb-accent/50"
-          : "border-bb-border hover:border-bb-muted-dim",
       )}
     >
       <div
@@ -309,10 +293,10 @@ function ModelCardLabels({
 }) {
   return (
     <div className={cn("min-w-0", layout === "grid" ? "px-2.5 pb-2.5 pt-2" : "py-1 pr-2")}>
-      <p className="truncate text-[11px] font-bold tracking-wide text-bb-text">
+      <p className="truncate text-[11px] font-bold tracking-wide text-bb-text group-aria-pressed:text-white">
         {model.name}
       </p>
-      <p className="truncate text-[10px] font-medium uppercase tracking-wider text-bb-muted">
+      <p className="truncate text-[10px] font-medium uppercase tracking-wider text-bb-muted group-aria-pressed:text-white">
         {model.subtitle}
       </p>
     </div>

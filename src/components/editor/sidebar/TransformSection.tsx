@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
-import { SidebarRow, SidebarSlider, sidebarButtonState } from "./ui/SidebarControls";
+import { SidebarRow, SidebarSlider } from "./ui/SidebarControls";
 import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
 import type {
@@ -64,14 +64,19 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
   const piece = PATTERN_PIECES.find(p => p.id === layer.pieceId)!;
   const patch = (change: Partial<PrintLayer["transform"]>) => updateLayerTransform(layer.id, change);
   const percentage = Math.round(t.opacity * 100);
-  const linked = layer.type !== "shape";
+  const linked = layer.type === "image";
 
   const resize = (axis: "widthMm" | "heightMm", cm: number) => {
     const mm = cm * MM_PER_CM;
     if (layer.type === "shape") return patch({ [axis]: mm });
     if (layer.type === "text") {
-      const fontSize = Math.max(1, Math.round(layer.fontSize * mm / t[axis] * 10) / 10);
-      const box = fitTextTransformToContent({ ...layer, fontSize });
+      if (axis === "widthMm") {
+        patch(fitTextTransformToContent(layer, mm));
+        return;
+      }
+      const ratio = mm / t.heightMm;
+      const fontSize = Math.max(1, Math.round(layer.fontSize * ratio * 10) / 10);
+      const box = fitTextTransformToContent({ ...layer, fontSize }, t.widthMm * ratio);
       updateLayer(layer.id, { fontSize, transform: { ...t, ...box } });
       return;
     }
@@ -91,7 +96,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
     <section data-keep-layer-selection className="-mt-2 min-w-0 space-y-3">
       <div className="sticky -top-4 z-10 -mx-1 flex items-center gap-0.5 border-b border-bb-border bg-bb-panel px-1 py-2">
         <button type="button" onClick={() => selectLayer(null)}
-          className="mr-auto flex items-center gap-1 whitespace-nowrap rounded-md py-1.5 text-xs text-bb-muted hover:text-bb-text">
+          className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
           <ArrowLeft size={14} /> Back to fabric
         </button>
         {layer.type === "image" && (
@@ -128,6 +133,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-bb-text">Transform</h3>
           {linked && <span className="flex items-center gap-1 text-[11px] text-bb-muted"><Link2 size={13} /> Proportional</span>}
+          {layer.type === "text" && <span className="text-[11px] text-bb-muted">Word wrap</span>}
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <NumberField icon={MoveHorizontal} label="Width" unit="cm" min={0.5}
@@ -193,12 +199,12 @@ function PlacementIcon({ preset }: { preset: PlaceAtPreset }) {
             : "M18 5C18 14 30 14 30 5L38 8L46 20L37 25L35 21V42H13V21L11 25L2 20L10 8Z"} />
         )}
       </g>
-      <g transform={`translate(${x} ${y})`} fill="var(--bb-accent)">
+      <g transform={`translate(${x} ${y})`} fill="var(--preset-mark, var(--bb-accent))">
         {mark === "panel" && <path d={pieceId === "back"
           ? "M-9-16Q0-12 9-16V16H-9Z"
           : "M-9-16C-7-9 7-9 9-16V16H-9Z"} />}
         {mark === "number" && <path fillRule="evenodd" d="M-8-4L-5-6H-3V6H-6V-2L-8-1ZM0-6H8V6H0ZM3-3V3H5V-3Z" />}
-        {mark === "name" && <path d="M-8 0Q0-4 8 0" stroke="var(--bb-accent)" strokeWidth="3.5" fill="none" />}
+        {mark === "name" && <path d="M-8 0Q0-4 8 0" stroke="var(--preset-mark, var(--bb-accent))" strokeWidth="3.5" fill="none" />}
         {mark === "logo" && <path d="M-4-4H4V0Q4 3 0 5Q-4 3-4 0Z" />}
         {mark === "text" && <path d="M-8-3H8V0H-8ZM-5 2H5V4H-5Z" />}
         {mark === "label" && <rect x="-4" y="-2" width="8" height="4" rx="1" />}
@@ -233,12 +239,7 @@ function PlaceAtPanel({
                 updateLayer(layer.id, transformForPlaceAt(layer, preset));
                 onPresetApplied(preset.pieceId);
               }}
-              className={cn(
-                "flex min-h-10 items-center gap-1.5 rounded-lg border px-1.5 py-0.5 text-left text-xs font-medium leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-bb-accent",
-                active
-                  ? "border-bb-accent bg-bb-accent/10 text-bb-text"
-                  : "border-bb-border bg-bb-surface text-bb-muted hover:border-bb-accent/40 hover:text-bb-text",
-              )}
+              className="bb-button bb-surface-button aria-pressed:[--preset-mark:white] flex min-h-10 items-center gap-1.5 px-1.5 py-0.5 text-left text-xs leading-tight"
             >
               <PlacementIcon preset={preset} />
               {preset.label}
@@ -275,7 +276,7 @@ function ShapeFields({
                   layer.fill === "transparent" ? "#FFFFFF" : "transparent",
               })
             }
-            className="rounded-md border border-bb-border px-2 py-1 text-[11px] text-bb-muted hover:text-bb-text"
+            className="bb-button bb-surface-button px-2 py-1 text-xs"
           >
             {layer.fill === "transparent" ? "Solid" : "No fill"}
           </button>
@@ -319,11 +320,7 @@ function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
   return (
     <button type="button" aria-label={label} aria-pressed={pressed}
       onClick={onClick}
-      className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-md",
-        sidebarButtonState,
-        danger && "hover:bg-bb-accent/10 hover:text-bb-accent",
-      )}
+      className={cn("bb-button bb-quiet grid size-8 shrink-0 place-items-center", danger && "bb-danger")}
     >
       <Icon size={16} aria-hidden="true" />
     </button>
@@ -394,7 +391,7 @@ function NumberField({ label, value, onChange, unit, step = 0.1, min = -Infinity
               <button key={dir} type="button" aria-label={`${dir === 1 ? "Increase" : "Decrease"} ${label}`}
                 disabled={dir === 1 ? value >= max : value <= min}
                 onClick={() => apply(shown + dir * step)}
-                className="grid place-items-center text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text disabled:opacity-30">
+                className="bb-button bb-quiet grid place-items-center rounded-none focus-visible:-outline-offset-2">
                 <Arrow size={13} />
               </button>
             );
@@ -420,7 +417,7 @@ function TextStylePanel({ layer, updateLayer }: {
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-bb-text">Text</h3>
         <ColorWheelTrigger title="Text colour" value={layer.fill} onApply={fill => updateLayer(layer.id, { fill })}
-          className="gap-1.5 text-xs font-medium text-bb-text [&>span:first-child]:size-6">
+          className="gap-1.5 px-2 py-1 text-xs [&>span:first-child]:size-6">
           <span className="font-mono text-[11px] uppercase">{layer.fill}</span>
         </ColorWheelTrigger>
       </div>

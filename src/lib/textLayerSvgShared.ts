@@ -1,8 +1,9 @@
 import type { TextPrintLayer } from "@/lib/designDocument";
 import {
-  fitTextInBoxMm,
+  layoutTextMm,
+  setTextCanvasFont,
+  TEXT_PAD_X_MM,
   SVG_ALPHABETIC_FROM_CENTER,
-  TEXT_MIN_LINE_HEIGHT,
 } from "@/lib/textLayerMeasure";
 
 export type TextLayerSvgLayout = {
@@ -23,12 +24,7 @@ export function getTextLayerSvgLayout(
   heightMm: number,
   clipId: string,
 ): TextLayerSvgLayout {
-  const display = layer.uppercase ? layer.text.toUpperCase() : layer.text;
-  const lines = display.length ? display.split(/\n/) : [" "];
-  const lh = Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2);
-  const layoutWidth = widthMm / (layer.widthScale ?? 1);
-  const { fontMm, blockWidthMm } = fitTextInBoxMm(layer, layoutWidth, heightMm);
-  const lineHeight = fontMm * lh;
+  const { display, lines, fontMm, blockWidthMm, lineHeight } = layoutTextMm(layer, widthMm);
   const blockH = lineHeight * lines.length;
   const firstBaselineY =
     heightMm / 2 -
@@ -37,12 +33,8 @@ export function getTextLayerSvgLayout(
     fontMm * SVG_ALPHABETIC_FROM_CENTER;
   const anchor =
     layer.align === "left" ? "start" : layer.align === "right" ? "end" : "middle";
-  const x =
-    layer.align === "left"
-      ? (layoutWidth - blockWidthMm) / 2
-      : layer.align === "right"
-        ? (layoutWidth + blockWidthMm) / 2
-        : layoutWidth / 2;
+  const inset = Math.max(0, Math.min(TEXT_PAD_X_MM, (widthMm - blockWidthMm) / 2));
+  const x = layer.align === "left" ? inset : layer.align === "right" ? widthMm - inset : widthMm / 2;
 
   return {
     display,
@@ -72,4 +64,25 @@ export function quoteFontFamily(fontFamily: string) {
   const cleaned = fontFamily.replace(/["']/g, "").trim() || "sans-serif";
   if (/sans-serif/i.test(cleaned)) return cleaned;
   return `${cleaned}, sans-serif`;
+}
+
+/** Use the pattern's line breaks and baseline for every canvas projection. */
+export function drawTextLayer(
+  ctx: CanvasRenderingContext2D,
+  layer: TextPrintLayer,
+  width: number,
+  height: number,
+) {
+  const { widthMm, heightMm } = layer.transform;
+  const layout = getTextLayerSvgLayout(layer, widthMm, heightMm, layer.id);
+  ctx.save();
+  ctx.scale(width / widthMm, height / heightMm);
+  setTextCanvasFont(ctx, layer, layout.fontMm);
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = layout.anchor === "middle" ? "center" : layout.anchor;
+  ctx.fillStyle = layer.fill;
+  layout.lines.forEach((line, index) => {
+    ctx.fillText(line, layout.x, layout.firstBaselineY + index * layout.lineHeight);
+  });
+  ctx.restore();
 }

@@ -58,7 +58,7 @@ export function ArtworkSection() {
           type="button"
           data-tooltip="Upload an image to the selected piece"
           onClick={() => fileRef.current?.click()}
-          className="flex items-center justify-center gap-2 rounded-md border border-bb-border bg-bb-surface py-2.5 text-[13px] font-medium text-bb-text hover:bg-bb-surface-raised"
+          className="bb-button bb-surface-button flex items-center justify-center gap-2 py-2.5 text-[13px]"
         >
           <ImageIcon className="h-4 w-4 text-bb-muted" strokeWidth={1.75} />
           Image
@@ -70,7 +70,7 @@ export function ArtworkSection() {
             addTextLayer({ pieceId: activePieceId });
             requestPatternTool("select");
           }}
-          className="flex items-center justify-center gap-2 rounded-md border border-bb-border bg-bb-surface py-2.5 text-[13px] font-medium text-bb-text hover:bg-bb-surface-raised"
+          className="bb-button bb-surface-button flex items-center justify-center gap-2 py-2.5 text-[13px]"
         >
           <Type className="h-4 w-4 text-bb-muted" strokeWidth={1.75} />
           Text

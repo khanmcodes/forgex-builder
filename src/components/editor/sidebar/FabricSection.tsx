@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { cn } from "@/lib/cn";
 import { hexEquals } from "@/lib/color";
 import { SidebarSegmented } from "./ui/SidebarControls";
 import { PIECE_COLOR_TARGETS, colorForPieceTarget, setPieceColorTarget, type PieceColorTarget, type PieceColors } from "@/lib/pieceColors";
@@ -49,7 +48,7 @@ export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onC
     <h3 className="text-[14px] font-semibold text-bb-text">Fabric colour</h3>
     <label className="flex flex-col gap-1.5 text-[12px] text-bb-muted">
       Apply to
-      <select aria-label="Fabric target" value={target} onChange={e => setTarget(e.target.value as PieceColorTarget)} className="h-10 w-full rounded-lg border border-bb-border bg-bb-surface px-3 text-[13px] text-bb-text">
+      <select aria-label="Fabric target" value={target} onChange={e => setTarget(e.target.value as PieceColorTarget)} className="h-10 w-full rounded-lg border border-bb-border bg-bb-surface px-3 text-[13px] text-bb-text transition-colors hover:border-bb-muted/60 hover:bg-bb-surface-raised focus-visible:outline-2 focus-visible:outline-bb-accent">
         {PIECE_COLOR_TARGETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select>
     </label>
@@ -62,7 +61,7 @@ export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onC
       <FabricGradientEditor key={target} gradient={gradient} onChange={updateGradient} selectedStopId={resolveGradientStopId(gradient, selectedStopId)} onSelectedStopIdChange={setSelectedStopId} />
     </> : <>
       <ColorWheelTrigger
-        className="w-full border border-bb-border bg-bb-surface p-2.5 hover:bg-bb-surface-raised"
+        className="w-full p-2.5"
         title={`${label} colour`} value={color} onApply={applyColor}
       >
         <span className="min-w-0 flex-1">
@@ -72,7 +71,7 @@ export function FabricSection({ pieceColors, onPieceColorsChange, colorMode, onC
         <span className="text-xs font-medium text-bb-text">Edit colour</span>
       </ColorWheelTrigger>
       <div className="grid grid-cols-6 gap-2 pb-3" aria-label="Fabric colour presets">
-        {KIT_FABRIC_SWATCHES.map(hex => <button key={hex} type="button" aria-label={`Color ${hex}`} aria-pressed={!mixed && hexEquals(color,hex)} onClick={() => applyColor(hex)} className={cn("aspect-square rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-bb-accent", !mixed && hexEquals(color,hex) ? "border-bb-accent ring-1 ring-bb-text/30" : "border-bb-border")} style={{backgroundColor:hex}} />)}
+        {KIT_FABRIC_SWATCHES.map(hex => <button key={hex} type="button" aria-label={`Color ${hex}`} aria-pressed={!mixed && hexEquals(color,hex)} onClick={() => applyColor(hex)} className="bb-swatch aspect-square border-2 border-bb-border" style={{backgroundColor:hex}} />)}
       </div>
     </>}
   </section>;

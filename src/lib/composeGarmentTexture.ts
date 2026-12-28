@@ -1,3 +1,4 @@
+import { drawTextLayer } from "./textLayerSvgShared";
 import { drawImageFrame } from "./printImageFrame";
 import { adjustFabricColor } from "@/lib/fabricColor";
 import {
@@ -171,38 +172,11 @@ async function drawLayer(
       drawImageFrame(ctx, layer, img, w, h);
     }
   } else if (layer.type === "text") {
-    const textWidth = w / (layer.widthScale ?? 1);
-    if (layer.mirrored) ctx.translate(w, 0);
-    ctx.scale((layer.mirrored ? -1 : 1) * (layer.widthScale ?? 1), 1);
-    ctx.fillStyle = layer.fill;
-    const style = layer.italic ? "italic " : "";
-    const lines = (layer.uppercase ? layer.text.toUpperCase() : layer.text).split(/\n/);
-    const lh = Math.max(1.2, layer.lineHeight ?? 1.2);
-    const innerW = Math.max(1, textWidth - 8);
-    const innerH = Math.max(1, h - 8);
-    let fontSize =
-      (layer.fontSize * 0.35 * h) / Math.max(1, layer.transform.heightMm);
-    ctx.font = `${style}${layer.fontWeight} ${fontSize}px ${layer.fontFamily}, sans-serif`;
-    const widest = Math.max(1, ...lines.map((l) => ctx.measureText(l).width));
-    const scale = Math.min(1, innerW / widest, innerH / (fontSize * lh * lines.length));
-    fontSize = Math.max(4, fontSize * scale);
-    ctx.font = `${style}${layer.fontWeight} ${fontSize}px ${layer.fontFamily}, sans-serif`;
-    const blockW = widest * scale;
-    ctx.textAlign = layer.align;
-    ctx.textBaseline = "middle";
-    const tx =
-      layer.align === "left"
-        ? (textWidth - blockW) / 2
-        : layer.align === "right"
-          ? (textWidth + blockW) / 2
-          : textWidth / 2;
-    const lineHeight = fontSize * lh;
-    const blockH = lineHeight * lines.length;
-    let ty = h / 2 - blockH / 2 + lineHeight / 2;
-    for (const line of lines) {
-      ctx.fillText(line, tx, ty);
-      ty += lineHeight;
+    if (layer.mirrored) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
     }
+    drawTextLayer(ctx, layer, w, h);
   } else if (layer.type === "shape") {
     if (layer.shapeKind === "rect") {
       if (layer.fill && layer.fill !== "transparent") {

@@ -56,7 +56,6 @@ function TextLayerSvg({
         }
       >
         <text
-          transform={layer.widthScale ? `scale(${layer.widthScale}, 1)` : undefined}
           xmlSpace="preserve"
           fontFamily={layer.fontFamily}
           fontSize={fontMm}
