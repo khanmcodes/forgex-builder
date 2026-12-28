@@ -32,7 +32,7 @@ function Action({ label, icon: Icon, pressed, onClick }: {
   onClick: () => void;
 }) {
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={pressed}
+    <button type="button" aria-label={label} aria-pressed={pressed}
       className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-violet-500"
       onClick={onClick}>
       <Icon size={17} strokeWidth={1.9} />
@@ -174,7 +174,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
           const side = grip.replace("n", "top ").replace("s", "bottom ").replace("w", "left").replace("e", "right").trim();
           const length = Math.min(26, (horizontal ? height : width) - 25);
           return (
-            <button type="button" key={grip} aria-label={`${action} from ${side}`} title={`${action} from ${side}`}
+            <button type="button" key={grip} aria-label={`${action} from ${side}`}
               data-grip={grip}
               onKeyDown={e => {
                 const direction = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1
@@ -200,7 +200,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
             </button>
           );
         })}
-        <button type="button" title="Free rotate · Shift snaps to 15°" aria-label="Free rotate"
+        <button type="button" data-tooltip="Free rotate · Shift snaps to 15°" aria-label="Free rotate"
           data-grip="rotate" onPointerDown={e => begin(e, "rotate")}
           onKeyDown={e => {
             if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;

@@ -56,6 +56,7 @@ export function ArtworkSection() {
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
+          data-tooltip="Upload an image to the selected piece"
           onClick={() => fileRef.current?.click()}
           className="flex items-center justify-center gap-2 rounded-md border border-bb-border bg-bb-surface py-2.5 text-[13px] font-medium text-bb-text hover:bg-bb-surface-raised"
         >
@@ -64,6 +65,7 @@ export function ArtworkSection() {
         </button>
         <button
           type="button"
+          data-tooltip="Add text to the selected piece"
           onClick={() => {
             addTextLayer({ pieceId: activePieceId });
             requestPatternTool("select");

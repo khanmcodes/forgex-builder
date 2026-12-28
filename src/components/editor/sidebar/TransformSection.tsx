@@ -119,7 +119,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
             <div className="size-9 shrink-0 rounded-lg border border-bb-border bg-bb-surface bg-contain bg-center bg-no-repeat"
               style={{ backgroundImage: `url(${JSON.stringify(layer.src)})` }} />
             <div className="min-w-0">
-              <p className="truncate text-[13px] font-medium text-bb-text" title={layer.name}>{layer.name}</p>
+              <p className="truncate text-[13px] font-medium text-bb-text" data-tooltip={layer.name}>{layer.name}</p>
               <span className={caption}>{layer.naturalSize.w} × {layer.naturalSize.h} px</span>
             </div>
           </div>
@@ -317,7 +317,7 @@ function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
   danger?: boolean;
 }) {
   return (
-    <button type="button" title={label} aria-label={label} aria-pressed={pressed}
+    <button type="button" aria-label={label} aria-pressed={pressed}
       onClick={onClick}
       className={cn(
         "grid size-8 shrink-0 place-items-center rounded-md",

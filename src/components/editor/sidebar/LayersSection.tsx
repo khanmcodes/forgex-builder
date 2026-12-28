@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye, EyeOff, GripVertical, Plus } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { useEditorDesign } from "../EditorDesignContext";
 import { layerKindLabel, type PrintLayer } from "@/lib/designDocument";
@@ -176,6 +176,7 @@ function LayerRow({
 
       <button
         type="button"
+        data-tooltip={title}
         onClick={onSelect}
         className="min-w-0 flex-1 text-left"
       >

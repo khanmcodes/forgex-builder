@@ -169,14 +169,21 @@ function PreviewControls({
   onView360Change: () => void;
   onResetView: () => void;
 }) {
+  const buttonClass = "flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[12px] font-medium shadow-sm backdrop-blur-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bb-accent";
+  const neutralClass = "border-bb-border bg-white/90 text-bb-text hover:border-bb-muted/60 hover:bg-bb-surface-raised dark:border-white/10 dark:bg-black/45 dark:hover:border-white/30 dark:hover:bg-bb-surface-raised";
+
   return (
     <div className="absolute bottom-4 right-3 z-20 flex items-center gap-2">
       <button
         type="button"
+        aria-pressed={view360}
+        data-tooltip={view360 ? "Stop rotation" : "Rotate the full garment"}
         onClick={onView360Change}
         className={cn(
-          "flex items-center gap-1.5 rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] font-medium shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:shadow-none",
-          view360 ? "text-bb-accent" : "text-bb-text",
+          buttonClass,
+          view360
+            ? "border-bb-accent bg-bb-accent text-white hover:border-bb-accent-hover hover:bg-bb-accent-hover"
+            : neutralClass,
         )}
       >
         <HugeiconsIcon icon={RotateThreeDIcon} className="h-4 w-4" />
@@ -184,8 +191,9 @@ function PreviewControls({
       </button>
       <button
         type="button"
+        data-tooltip="Return to the front view"
         onClick={onResetView}
-        className="rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] font-medium text-bb-text shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:shadow-none"
+        className={cn(buttonClass, neutralClass)}
       >
         Reset view
       </button>

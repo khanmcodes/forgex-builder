@@ -45,7 +45,7 @@ export function ColorWheelTrigger({
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={next => { setOpen(next); setSampling(false); }}>
-      <Dialog.Trigger type="button" aria-label={`Open colour picker for ${title}`} title={title}
+      <Dialog.Trigger type="button" aria-label={`Open colour picker for ${title}`} data-tooltip={title}
         className={cn("flex cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-bb-accent", children ? "rounded-lg" : "rounded-full", className)}
       >
         <span className={cn("block shrink-0 rounded-full border border-bb-border p-1", children ? "size-9" : "size-full")}

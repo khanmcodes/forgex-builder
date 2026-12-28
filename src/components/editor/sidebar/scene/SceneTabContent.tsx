@@ -126,6 +126,7 @@ export function SceneTabContent({
           />
         </SidebarRow>
 
+        <h4 className="pt-2 pb-1 text-[13px] font-medium text-bb-text">Backdrop colour</h4>
         <ColorSwatches
           className="mb-2 py-1"
           colors={backdropSwatches}

@@ -40,6 +40,7 @@ export function PatternFooter() {
       <button
         type="button"
         className="rounded-lg px-3 py-1 text-[12px] font-medium text-bb-text hover:bg-black/5 dark:hover:bg-bb-surface-raised"
+        data-tooltip="Fit all pattern pieces"
         onClick={fitToView}
       >
         Fit

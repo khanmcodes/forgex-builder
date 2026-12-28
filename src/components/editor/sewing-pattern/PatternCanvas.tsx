@@ -852,8 +852,9 @@ export function PatternCanvas({
           width={svgWidthPx}
           height={svgHeightPx}
           viewBox={svgMetrics.viewBox}
-          className="block"
+          className="group/sheet block"
           aria-label="Sewing pattern pieces"
+          data-selectable={activeTool === "select" && !isPanning ? "" : undefined}
         >
           <defs>
             <filter
@@ -1012,6 +1013,7 @@ function PatternPiece({
   return (
     <g filter="url(#pieceShadow)" pointerEvents="none">
       <path
+        className="group-data-selectable/sheet:pointer-events-auto group-data-selectable/sheet:cursor-pointer active:cursor-grabbing"
         d={path}
         fill={fabricFill}
         stroke={PIECE_STROKE}

@@ -308,6 +308,25 @@ body {
   * {
     @apply border-border outline-ring/50;
   }
+  /* Utilities and inline styles still take precedence for drag and resize handles. */
+  :where(
+    button, a[href], summary, select, [role="button"], [role="switch"],
+    [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"],
+    input:is([type="button"], [type="submit"], [type="reset"], [type="color"],
+      [type="file"], [type="checkbox"], [type="radio"], [type="range"]),
+    label:has(input:is([type="file"], [type="color"], [type="radio"], [type="checkbox"]))
+  ):not(:disabled, [aria-disabled="true"], [data-disabled], [inert], [inert] *) {
+    cursor: pointer;
+  }
+
+  :where(button, input, select, [role="button"], [role="switch"]):is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: not-allowed;
+  }
+
+  input[type="file"]::file-selector-button {
+    cursor: inherit;
+  }
+
   html {
     @apply font-sans;
   }

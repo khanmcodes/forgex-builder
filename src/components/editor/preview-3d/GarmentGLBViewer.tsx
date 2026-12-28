@@ -42,6 +42,7 @@ import {
 import {
   PREVIEW_BOUNDS_MARGIN,
   PREVIEW_CAMERA,
+  turntableDistance,
   PREVIEW_ORBIT,
   PREVIEW_TARGET_HEIGHT,
   PREVIEW_VIEW_AZIMUTH,
@@ -105,7 +106,7 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
     [props.glbUrl],
   );
   return (
-    <div className={cn("pointer-events-auto bg-transparent", props.className)}>
+    <div className={cn("pointer-events-auto cursor-grab bg-transparent active:cursor-grabbing", props.className)}>
       <Canvas
         className="h-full w-full !bg-transparent"
         style={{ background: "transparent" }}
@@ -907,28 +908,28 @@ function FramingDirector({
       const target = region.getCenter(new THREE.Vector3());
       const polar = !view360 && previewView === "collar" ? Math.PI / 3 : PREVIEW_CAMERA.polar;
       const azimuth = view360 ? controls.getAzimuthalAngle() : PREVIEW_VIEW_AZIMUTH[previewView];
-      const direction = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth);
-      const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
-      const up = new THREE.Vector3().crossVectors(direction, right).normalize();
       const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       const tanHorizontal = tanVertical * (size.width / Math.max(1, size.height));
-      // Fit all eight corners in camera space, with room for the floating controls.
       let distance = 0;
-      for (const x of [region.min.x, region.max.x]) {
-        for (const y of [region.min.y, region.max.y]) {
-          for (const z of [region.min.z, region.max.z]) {
-            const offset = new THREE.Vector3(x, y, z).sub(target);
-            const depth = offset.dot(direction);
-            distance = Math.max(distance,
-              depth + Math.abs(offset.dot(right)) / (tanHorizontal * 0.78),
-              depth + Math.abs(offset.dot(up)) / (tanVertical * 0.7));
+      if (view360) {
+        const { x, y, z } = whole.getSize(new THREE.Vector3());
+        distance = turntableDistance(x, y, z, polar, tanHorizontal, tanVertical);
+      } else {
+        const direction = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth);
+        const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+        const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+        // Fit all eight corners in camera space, with room for the floating controls.
+        for (const x of [region.min.x, region.max.x]) {
+          for (const y of [region.min.y, region.max.y]) {
+            for (const z of [region.min.z, region.max.z]) {
+              const offset = new THREE.Vector3(x, y, z).sub(target);
+              const depth = offset.dot(direction);
+              distance = Math.max(distance,
+                depth + Math.abs(offset.dot(right)) / (tanHorizontal * 0.78),
+                depth + Math.abs(offset.dot(up)) / (tanVertical * 0.7));
+            }
           }
         }
-      }
-      // Rotation needs room for the full width even when the shirt turns sideways.
-      if (view360) {
-        const radius = whole.getSize(new THREE.Vector3()).length() / 2;
-        distance = radius / Math.sin(Math.atan(Math.min(tanVertical * 0.7, tanHorizontal * 0.78)));
       }
       const startTarget = controls.target.clone();
       const startOrbit = new THREE.Spherical().setFromVector3(

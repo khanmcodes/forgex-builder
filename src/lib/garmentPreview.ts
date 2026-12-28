@@ -28,3 +28,23 @@ export const PREVIEW_ORBIT = {
   minDistance: 0.35,
   maxDistance: 28,
 } as const;
+
+/** Fit a full revolution around the garment's vertical axis at a fixed camera tilt. */
+export function turntableDistance(
+  width: number, height: number, depth: number,
+  polar: number, tanHorizontal: number, tanVertical: number,
+) {
+  // Only the horizontal footprint sweeps a circle. Including height in the
+  // radius reserves empty space above the shoulders and below the hem.
+  const radius = Math.hypot(width, depth) / 2;
+  const halfHeight = height / 2;
+  const tilt = Math.abs(Math.cos(polar));
+  const level = Math.sin(polar);
+  const horizontal = tanHorizontal * 0.9;
+  const vertical = tanVertical * 0.82;
+
+  // Maximize depth + projected extent / field of view over every azimuth.
+  const fitWidth = halfHeight * tilt + radius * Math.hypot(level, 1 / horizontal);
+  const fitHeight = halfHeight * (tilt + level / vertical) + radius * (level + tilt / vertical);
+  return Math.max(fitWidth, fitHeight);
+}
