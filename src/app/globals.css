@@ -74,6 +74,8 @@
   --bb-border: #d8d8de;
   --bb-border-subtle: #e4e4e9;
   --bb-muted: #5c5c66;
+  --bb-control-track: #c5c5ce;
+  --bb-switch-off: #747480;
   --bb-muted-dim: #8a8a94;
   --bb-accent: #ec0220;
   --bb-accent-hover: #d4011c;
@@ -131,6 +133,8 @@
   --bb-border: #2a2a2e;
   --bb-border-subtle: #222226;
   --bb-muted: #94949e;
+  --bb-control-track: #50505a;
+  --bb-switch-off: #676773;
   --bb-muted-dim: #6b6b73;
   --bb-accent: #ec0220;
   --bb-accent-hover: #ff1a3a;

@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Copy, Crop, FlipHorizontal2, FlipVertical2, RotateCw, RotateCwSquare,
-  Radius, Trash2, X, type LucideIcon,
+  StrokeLineJoinRound, Trash2, type LucideIcon,
 } from "lucide-react";
 import type { PrintLayer } from "@/lib/designDocument";
 import { resizePrintLayer, type ResizeHandle } from "@/lib/patternLayerGeometry";
 import type { PatternUnit } from "./patternData";
+import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
 
 type Grip = ResizeHandle | "rotate";
@@ -61,7 +62,6 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
   const [dragging, setDragging] = useState<Grip | null>(null);
   const [corners, setCorners] = useState(false);
   const [bounds, setBounds] = useState({ width: Infinity, height: Infinity });
-  const radiusDrag = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const t = layer.transform;
 
@@ -95,7 +95,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
   const height = Math.max(38, t.heightMm * pxPerMm);
   const radians = t.rotationDeg * Math.PI / 180;
   const halfHeight = (Math.abs(Math.sin(radians)) * width + Math.abs(Math.cos(radians)) * height) / 2;
-  const offset = height / 2 + 42;
+  const offset = height / 2 + 32;
   const fitsKnob = (direction: number) => {
     const x = centerX - direction * offset * Math.sin(radians);
     const y = centerY + direction * offset * Math.cos(radians);
@@ -103,7 +103,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
   };
   const knobAbove = !fitsKnob(1) && fitsKnob(-1);
   const knobY = (knobAbove ? -offset : offset) * Math.cos(radians);
-  const toolbarWidth = layer.type === "image" ? (layer.crop ? 253 : 219) : 151;
+  const toolbarWidth = layer.type === "image" ? (layer.crop ? 253 : 219) : 117;
   const toolbarLeft = Math.max(8, Math.min(centerX - toolbarWidth / 2, bounds.width - toolbarWidth - 8));
   const above = centerY + Math.min(-halfHeight - 62, knobY - 74);
   const below = centerY + Math.max(halfHeight + 20, knobY + 30);
@@ -208,9 +208,9 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
             e.stopPropagation();
             updateLayerTransform(layer.id, { rotationDeg: t.rotationDeg + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 15 : 1) });
           }}
-          style={knobAbove ? { bottom: "calc(100% + 24px)" } : { top: "calc(100% + 24px)" }}
-          className={`pointer-events-auto absolute left-1/2 grid size-9 -translate-x-1/2 touch-none cursor-grab place-items-center rounded-full border border-black/20 bg-white text-zinc-900 shadow-md hover:text-violet-600 active:cursor-grabbing ${dragging && dragging !== "rotate" ? "opacity-0" : ""}`}>
-          <RotateCw size={19} strokeWidth={2.2} />
+          style={knobAbove ? { bottom: "calc(100% + 18px)" } : { top: "calc(100% + 18px)" }}
+          className={`pointer-events-auto absolute left-1/2 grid size-7 -translate-x-1/2 touch-none cursor-grab place-items-center rounded-full border border-black/20 bg-white text-zinc-900 shadow-md hover:text-violet-600 active:cursor-grabbing ${dragging && dragging !== "rotate" ? "opacity-0" : ""}`}>
+          <RotateCw size={15} strokeWidth={2} />
         </button>
       </div>
       {dragging ? (
@@ -223,13 +223,13 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
           <div role="group" aria-label="Layer actions"
             className="flex items-center gap-0.5 rounded-full border border-white/15 bg-[#24252c] p-1 text-white shadow-lg">
             <Action label="Duplicate" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
-            <Action label="Flip horizontally" icon={FlipHorizontal2} pressed={!!layer.mirrored}
-              onClick={() => updateLayer(layer.id, {mirrored: !layer.mirrored})} />
             {layer.type === "image" && (
               <>
+                <Action label="Flip horizontally" icon={FlipHorizontal2} pressed={!!layer.mirrored}
+                  onClick={() => updateLayer(layer.id, {mirrored: !layer.mirrored})} />
                 <Action label="Flip vertically" icon={FlipVertical2} pressed={!!layer.flippedVertical}
                   onClick={() => updateLayer(layer.id, {flippedVertical: !layer.flippedVertical})} />
-                <Action label="Round corners" icon={Radius} pressed={corners} onClick={() => setCorners(!corners)} />
+                <Action label="Round corners" icon={StrokeLineJoinRound} pressed={corners} onClick={() => setCorners(!corners)} />
                 {layer.crop && <Action label="Reset crop" icon={Crop} onClick={() => {
                   const { w, h } = layer.naturalSize;
                   const ratio = w > 0 && h > 0 ? w / h : t.widthMm / t.heightMm;
@@ -247,21 +247,9 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
             <Action label="Delete" icon={Trash2} onClick={() => removeLayer(layer.id)} />
           </div>
           {corners && layer.type === "image" && (
-            <div className="absolute left-0 w-full rounded-xl border border-white/15 bg-[#24252c] p-3 text-xs text-white shadow-lg"
+            <div className="dark absolute left-0 w-full rounded-xl border border-white/15 bg-[#24252c] p-3 text-xs text-white shadow-lg"
               style={toolbarTop > centerY && toolbarTop > 90 ? {bottom: "calc(100% + 6px)"} : {top: "calc(100% + 6px)"}}>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <label htmlFor="image-corners">Corner radius</label>
-                <span className="ml-auto tabular-nums">{layer.cornerRadius ?? 0}%</span>
-                <button type="button" aria-label="Close corner settings" onClick={() => setCorners(false)}><X size={15} /></button>
-              </div>
-              <input id="image-corners" className="block w-full accent-violet-500" type="range" min={0} max={50}
-                value={layer.cornerRadius ?? 0} onPointerDown={() => { radiusDrag.current = false; }}
-                onChange={e => {
-                  updateLayer(layer.id, { cornerRadius: Number(e.target.value) }, !radiusDrag.current);
-                  radiusDrag.current = e.currentTarget.matches(":active");
-                }}
-                onPointerUp={() => { radiusDrag.current = false; }}
-                onBlur={() => { radiusDrag.current = false; }} />
+              <ImageCornerControl layer={layer} onClose={() => setCorners(false)} />
             </div>
           )}
         </div>

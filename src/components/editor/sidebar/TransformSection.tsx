@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, ArrowLeft,
   ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, Link2,
@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
-import { SidebarRow } from "./ui/SidebarControls";
+import { SidebarRow, SidebarSlider, sidebarButtonState } from "./ui/SidebarControls";
+import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
 import type {
   PrintLayer,
@@ -57,7 +58,6 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
     duplicateLayer,
     removeLayer,
   } = useEditorDesign();
-  const opacityDrag = useRef<"idle" | "start" | "dragging">("idle");
   if (!layer) return null;
 
   const t = layer.transform;
@@ -94,14 +94,13 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
           className="mr-auto flex items-center gap-1 whitespace-nowrap rounded-md py-1.5 text-xs text-bb-muted hover:text-bb-text">
           <ArrowLeft size={14} /> Back to fabric
         </button>
-        {linked && (
-          <ToolButton label={layer.type === "text" ? "Mirror text" : "Flip horizontally"}
-            icon={FlipHorizontal2} pressed={!!layer.mirrored}
-            onClick={() => updateLayer(layer.id, { mirrored: !layer.mirrored })} />
-        )}
         {layer.type === "image" && (
-          <ToolButton label="Flip vertically" icon={FlipVertical2} pressed={!!layer.flippedVertical}
-            onClick={() => updateLayer(layer.id, { flippedVertical: !layer.flippedVertical })} />
+          <>
+            <ToolButton label="Flip horizontally" icon={FlipHorizontal2} pressed={!!layer.mirrored}
+              onClick={() => updateLayer(layer.id, { mirrored: !layer.mirrored })} />
+            <ToolButton label="Flip vertically" icon={FlipVertical2} pressed={!!layer.flippedVertical}
+              onClick={() => updateLayer(layer.id, { flippedVertical: !layer.flippedVertical })} />
+          </>
         )}
         <span className="mx-1 h-4 w-px bg-bb-border" />
         <ToolButton label="Duplicate layer" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
@@ -125,6 +124,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
             </div>
           </div>
         )}
+        {layer.type === "image" && <ImageCornerControl layer={layer} />}
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-bb-text">Transform</h3>
           {linked && <span className="flex items-center gap-1 text-[11px] text-bb-muted"><Link2 size={13} /> Proportional</span>}
@@ -156,24 +156,21 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className={caption}>Opacity</span>
-          <input aria-label="Adjust opacity" type="range" min={0} max={100} value={percentage}
-            className="h-8 min-w-0 flex-1 cursor-pointer accent-bb-accent"
-            onPointerDown={() => { opacityDrag.current = "start"; }}
-            onChange={e => {
-              updateLayerTransform(layer.id, {opacity: Number(e.target.value) / 100}, opacityDrag.current !== "dragging");
-              if (opacityDrag.current === "start") opacityDrag.current = "dragging";
-            }}
-            onPointerUp={() => { opacityDrag.current = "idle"; }}
-            onPointerCancel={() => { opacityDrag.current = "idle"; }}
-            onBlur={() => { opacityDrag.current = "idle"; }}
-          />
-          <div className="w-24">
-            <NumberField label="Opacity" hideLabel unit="%" value={percentage} min={0} max={100} step={1}
-              onChange={v => patch({opacity: v / 100})} />
-          </div>
-        </div>
+        <SidebarSlider
+          label="Opacity"
+          min={0}
+          max={100}
+          step={1}
+          value={percentage}
+          format={v => `${v}%`}
+          onChange={(v, recordHistory) => updateLayerTransform(layer.id, { opacity: v / 100 }, recordHistory)}
+          valueControl={
+            <div className="w-24">
+              <NumberField label="Opacity" hideLabel unit="%" value={percentage} min={0} max={100} step={1}
+                onChange={v => patch({opacity: v / 100})} />
+            </div>
+          }
+        />
       </div>
     </section>
   );
@@ -323,9 +320,8 @@ function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
     <button type="button" title={label} aria-label={label} aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-bb-accent",
-        pressed ? "bg-bb-accent/10 text-bb-text ring-1 ring-inset ring-bb-accent/50"
-          : "text-bb-muted hover:bg-bb-surface-raised hover:text-bb-text",
+        "grid size-8 shrink-0 place-items-center rounded-md",
+        sidebarButtonState,
         danger && "hover:bg-bb-accent/10 hover:text-bb-accent",
       )}
     >
