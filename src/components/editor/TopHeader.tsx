@@ -43,13 +43,12 @@ export function TopHeader({
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-bb-border bg-bb-panel px-4">
-      <div className="flex min-w-0 items-center gap-4">
+    <header data-keep-layer-selection className="bb-editor-header flex h-14 shrink-0 items-center justify-between gap-4 border-b border-bb-border bg-bb-panel px-4">
+      <div className="bb-brand flex min-w-0 items-center gap-4">
         <div className="flex items-center gap-2.5">
           <ForgexLogo />
         </div>
-        <div className="hidden h-6 w-px bg-bb-border md:block" />
-        <div className="hidden min-w-0 flex-col leading-tight sm:flex">
+        <div className="bb-model-info hidden min-w-0 flex-col leading-tight sm:flex">
           <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">
             {model?.name ?? "T-SHIRT FLAT"}
           </span>
@@ -59,8 +58,7 @@ export function TopHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <ForgexLogo className="sm:hidden" />
+      <div className="bb-view-modes flex items-center gap-2">
         <p className="sr-only">Layout</p>
         <div
           className="flex gap-0.5 rounded-lg border border-bb-border bg-bb-surface p-0.5"
@@ -75,14 +73,19 @@ export function TopHeader({
               aria-pressed={viewMode === mode.id}
               className="bb-button bb-quiet px-3 py-1.5 text-[13px]"
             >
-              {mode.label}
+              {mode.id === "sewing" ? (
+                <><span className="max-lg:hidden">{mode.label}</span><span className="lg:hidden">Pattern</span></>
+              ) : mode.label}
             </button>
           ))}
         </div>
-        <div className="hidden h-6 w-px bg-bb-border lg:block" />
+
+      </div>
+
+      <div className="bb-header-actions flex items-center gap-1.5">
         <button
           type="button"
-          className="bb-button bb-quiet flex p-1.5"
+          className="bb-button bb-quiet grid size-9 place-items-center"
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           onClick={toggleTheme}
         >
@@ -92,28 +95,25 @@ export function TopHeader({
             <Moon className="h-5 w-5" />
           )}
         </button>
-      </div>
-
-      <div className="flex items-center gap-1.5">
         <IconButton label="Undo" disabled={!canUndo} onClick={onUndo}>
           <Undo2 className="h-5 w-5" />
         </IconButton>
         <IconButton label="Redo" disabled={!canRedo} onClick={onRedo}>
           <Redo2 className="h-5 w-5" />
         </IconButton>
-        <div className="mx-0.5 hidden h-6 w-px bg-bb-border sm:block" />
-        <IconButton
-          label={saveDisabled ? "Save (coming soon)" : "Save"}
-          disabled={saveDisabled}
-          onClick={saveDisabled ? undefined : onSave}
-        >
-          <Save className="h-5 w-5" />
-        </IconButton>
-        <div className="mx-0.5 hidden h-6 w-px bg-bb-border md:block" />
+        <div className="hidden lg:flex">
+          <IconButton
+            label={saveDisabled ? "Save (coming soon)" : "Save"}
+            disabled={saveDisabled}
+            onClick={saveDisabled ? undefined : onSave}
+          >
+            <Save className="h-5 w-5" />
+          </IconButton>
+        </div>
         <ExportMenu onExportId={onExport} />
         <button
           type="button"
-          className="bb-button bb-surface-button px-3.5 py-2 text-[13px]"
+          className="bb-button bb-surface-button hidden px-3.5 py-2 text-[13px] lg:block"
         >
           Log in
         </button>
@@ -139,7 +139,7 @@ function IconButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="bb-button bb-quiet p-2"
+      className="bb-button bb-quiet grid size-9 place-items-center"
     >
       {children}
     </button>

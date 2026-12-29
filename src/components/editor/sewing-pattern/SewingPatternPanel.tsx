@@ -45,8 +45,8 @@ function SewingPatternPanelInner({
   "patternMarkings" | "onPatternMarkingsChange"
 >) {
   return (
-    <section className={cn("flex min-h-0 flex-col bg-bb-panel", className)}>
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
+    <section className={cn("bb-sewing-panel flex min-h-0 flex-col bg-bb-panel", className)}>
+      <div className="bb-pane-title flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
         <div className="flex items-baseline gap-2">
           <h2 className="text-[14px] font-medium text-bb-text">
             Sewing pattern
@@ -55,7 +55,7 @@ function SewingPatternPanelInner({
         </div>
       </div>
 
-      <div className="relative isolate min-h-0 flex-1 overflow-hidden bg-bb-canvas">
+      <div className="bb-pattern-stage relative isolate min-h-0 flex-1 overflow-hidden bg-bb-canvas">
         <PatternRulers />
         <PatternToolbar />
         <PatternCanvas

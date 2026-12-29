@@ -54,7 +54,7 @@ export function Preview3DScene({
   uvCustomizePanels = null,
 }: Preview3DSceneProps) {
   return (
-    <div className="relative h-full w-full overflow-hidden bg-transparent">
+    <div className="bb-model-stage relative h-full w-full overflow-hidden bg-transparent">
       <PreviewBackdrop
         backdropColor={backdropColor}
         backdropBrightness={backdropBrightness}

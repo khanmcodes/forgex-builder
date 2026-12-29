@@ -879,6 +879,7 @@ function FramingDirector({
     let stopAnimation: (() => void) | undefined;
     // Wait for the model's world transforms and OrbitControls to mount.
     const frame = requestAnimationFrame(() => {
+      if (size.width < 1 || size.height < 1) return;
       const controls = controlsRef.current;
       if (!controls || !(camera instanceof THREE.PerspectiveCamera)) return;
       bounds.refresh();
@@ -918,15 +919,18 @@ function FramingDirector({
         const direction = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth);
         const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
         const up = new THREE.Vector3().crossVectors(direction, right).normalize();
-        // Fit all eight corners in camera space, with room for the floating controls.
+        // Compact panels reserve space outside the canvas for the angle and orbit controls.
+        const compactFrame = size.width < 560 || size.height < 436;
+        const fitWidth = tanHorizontal * (compactFrame ? 0.88 : 0.78);
+        const fitHeight = tanVertical * (compactFrame ? 0.84 : 0.7);
         for (const x of [region.min.x, region.max.x]) {
           for (const y of [region.min.y, region.max.y]) {
             for (const z of [region.min.z, region.max.z]) {
               const offset = new THREE.Vector3(x, y, z).sub(target);
               const depth = offset.dot(direction);
               distance = Math.max(distance,
-                depth + Math.abs(offset.dot(right)) / (tanHorizontal * 0.78),
-                depth + Math.abs(offset.dot(up)) / (tanVertical * 0.7));
+                depth + Math.abs(offset.dot(right)) / fitWidth,
+                depth + Math.abs(offset.dot(up)) / fitHeight);
             }
           }
         }

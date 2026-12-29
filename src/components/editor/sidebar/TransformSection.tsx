@@ -94,7 +94,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
 
   return (
     <section data-keep-layer-selection className="-mt-2 min-w-0 space-y-3">
-      <div className="sticky -top-4 z-10 -mx-1 flex items-center gap-0.5 border-b border-bb-border bg-bb-panel px-1 py-2">
+      <div className="bb-layer-actions sticky -top-4 z-10 -mx-1 flex items-center gap-0.5 border-b border-bb-border bg-bb-panel px-1 py-2">
         <button type="button" onClick={() => selectLayer(null)}
           className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
           <ArrowLeft size={14} /> Back to fabric

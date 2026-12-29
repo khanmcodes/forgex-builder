@@ -76,7 +76,7 @@ export function ExportMenu({
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
-      <div className="flex rounded-lg">
+      <div className="bb-export flex rounded-lg">
         <button
           type="button"
           className="bb-button bb-primary rounded-r-none focus-visible:z-10 px-3 py-2 text-[13px]"
@@ -96,7 +96,7 @@ export function ExportMenu({
         align="end"
         side="bottom"
         sideOffset={8}
-        className="w-[min(400px,calc(100vw-1rem))] gap-0 rounded-xl border-bb-border bg-bb-panel p-1 shadow-xl ring-bb-border"
+        className="w-[min(400px,calc(100vw-1rem))] max-h-[min(var(--available-height),calc(100dvh-4rem))] gap-0 overflow-y-auto overscroll-contain rounded-xl border-bb-border bg-bb-panel p-1 shadow-xl ring-bb-border"
       >
         <ul className="flex flex-col">
           {exportOptions.map((option, index) => (

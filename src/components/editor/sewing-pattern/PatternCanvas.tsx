@@ -11,7 +11,6 @@ import {
 } from "./patternData";
 import { buildPiecePath } from "./patternShapes";
 import {
-  PATTERN_ZOOM_DEFAULT,
   usePatternViewport,
   type PatternTool,
 } from "./PatternViewportContext";
@@ -92,7 +91,6 @@ export function PatternCanvas({
   const moveOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const {
-    zoom,
     pan,
     setPan,
     unit,
@@ -138,11 +136,8 @@ export function PatternCanvas({
   const pinchRef = useRef<{
     startDist: number;
     startZoom: number;
+    midpoint: { x: number; y: number };
   } | null>(null);
-  const zoomLiveRef = useRef(zoom);
-  useEffect(() => {
-    zoomLiveRef.current = zoom;
-  }, [zoom]);
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingPlaceRef = useRef<{ xMm: number; yMm: number; pieceId: PatternPieceId } | null>(
     null,
@@ -249,7 +244,7 @@ export function PatternCanvas({
       e.stopPropagation();
 
       // Multi-touch: let the viewport pinch handler own the gesture.
-      if (e.pointerType === "touch" && pointersRef.current.size >= 1) {
+      if (e.pointerType === "touch" && pointersRef.current.size > 1) {
         return;
       }
 
@@ -574,34 +569,14 @@ export function PatternCanvas({
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    let cancelled = false;
-    const alignDefault = () => {
-      if (cancelled) return;
-      const { width, height } = el.getBoundingClientRect();
-      if (width < 10 || height < 10) {
-        requestAnimationFrame(alignDefault);
-        return;
-      }
-      syncLayoutAtDisplayZoom(PATTERN_ZOOM_DEFAULT);
-    };
-    alignDefault();
-    return () => {
-      cancelled = true;
-    };
-    // Re-center when sheet size changes (row gaps / piece layout).
-  }, [syncLayoutAtDisplayZoom, svgMetrics.heightMm, svgMetrics.widthMm, viewportRef]);
-
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const onResize = () => {
-      if (zoom !== PATTERN_ZOOM_DEFAULT) return;
-      syncLayoutAtDisplayZoom(PATTERN_ZOOM_DEFAULT);
-    };
-    const ro = new ResizeObserver(onResize);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [zoom, syncLayoutAtDisplayZoom, viewportRef]);
+    // Observe the actual canvas, including when the inspector opens or rotates.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width < 10 || entry.contentRect.height < 10) return;
+      syncLayoutAtDisplayZoom(getViewportLive().zoom);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [getViewportLive, syncLayoutAtDisplayZoom, viewportRef]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -640,7 +615,10 @@ export function PatternCanvas({
     ) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType !== "touch" || (e.target as Element).closest("[data-selection-controls]")) return;
+      if (e.pointerType !== "touch" || (e.target as Element).closest("[data-selection-controls], textarea")) return;
+      // The native listener runs before React's delegated sheet pointerdown.
+      // Count this finger here, and reserve only the second one for pinch.
+      if (pointersRef.current.size >= 2) return;
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointersRef.current.size === 2) {
         dragRef.current = null;
@@ -648,7 +626,8 @@ export function PatternCanvas({
         const pts = [...pointersRef.current.values()];
         pinchRef.current = {
           startDist: Math.max(1, distOf(pts[0], pts[1])),
-          startZoom: zoomLiveRef.current,
+          startZoom: getViewportLive().zoom,
+          midpoint: midOf(pts[0], pts[1]),
         };
       }
     };
@@ -664,7 +643,10 @@ export function PatternCanvas({
       const mid = midOf(pts[0], pts[1]);
       const ratio = dist / pinchRef.current.startDist;
       const nextZoom = Math.round(pinchRef.current.startZoom * ratio);
-      setZoomAnchored(nextZoom, { clientX: mid.x, clientY: mid.y });
+      const previous = pinchRef.current.midpoint;
+      setZoomAnchored(nextZoom, { clientX: previous.x, clientY: previous.y });
+      setPan(pan => ({ x: pan.x + mid.x - previous.x, y: pan.y + mid.y - previous.y }));
+      pinchRef.current.midpoint = mid;
     };
 
     const onPointerUp = (e: PointerEvent) => {
@@ -685,7 +667,7 @@ export function PatternCanvas({
       el.removeEventListener("pointerup", onPointerUp);
       el.removeEventListener("pointercancel", onPointerUp);
     };
-  }, [setZoomAnchored, viewportRef]);
+  }, [getViewportLive, setPan, setZoomAnchored, viewportRef]);
 
   const onFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -718,7 +700,7 @@ export function PatternCanvas({
   const onViewportPointerDown = useCallback(
     (e: React.PointerEvent) => {
       // Click/drag on the dotted chrome (outside the pattern sheet).
-      if (e.target !== e.currentTarget) return;
+      if (e.target !== e.currentTarget || pointersRef.current.size > 1) return;
       if (activeTool !== "select") return;
       lastTextTapRef.current = null;
       moveOriginRef.current = null;
@@ -750,7 +732,7 @@ export function PatternCanvas({
     <div
       ref={setViewportNode}
       className={cn(
-        "bb-pattern-dots absolute inset-0 overflow-hidden overscroll-none outline-none touch-none",
+        "bb-pattern-viewport bb-pattern-dots absolute inset-0 overflow-hidden overscroll-none outline-none touch-none",
         cursorsReady &&
           activeTool === "select" &&
           !selectedIsText &&
@@ -761,6 +743,9 @@ export function PatternCanvas({
           "cursor-default",
       )}
       onPointerDown={onViewportPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => onPointerUp()}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -839,10 +824,6 @@ export function PatternCanvas({
           transform: `translate(${liveViewport.pan.x}px, ${liveViewport.pan.y}px) scale(${liveViewport.renderScale})`,
         }}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={() => onPointerUp()}
-        onPointerCancel={() => onPointerUp()}
         onDoubleClick={onDoubleClick}
       >
         {activeTool !== "select" && (
@@ -967,11 +948,11 @@ export function PatternCanvas({
 function PlacementHint({ activeTool }: { activeTool: PatternTool }) {
   const message =
     activeTool === "text"
-      ? "Click a piece to place text · drag to move after"
-      : "Click a piece to place an image · or drop a file onto the pattern";
+      ? "Tap a piece to add text"
+      : "Choose a piece for your image";
   return (
     <div
-      className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-lg border border-bb-accent/40 bg-white px-3 py-1.5 text-[12px] text-bb-text shadow-md dark:bg-bb-surface/95"
+      className="bb-placement-hint pointer-events-none absolute left-1/2 top-14 z-30 w-max max-w-[85%] -translate-x-1/2 text-center rounded-lg border border-bb-accent/40 bg-white px-3 py-1.5 text-[12px] text-bb-text shadow-md dark:bg-bb-surface/95"
       aria-live="polite"
     >
       {message}

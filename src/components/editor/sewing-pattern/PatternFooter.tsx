@@ -15,7 +15,7 @@ export function PatternFooter() {
   } = usePatternViewport();
 
   return (
-    <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+    <div className="bb-pattern-zoom absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
       <button
         type="button"
         className="bb-button bb-quiet p-1.5"

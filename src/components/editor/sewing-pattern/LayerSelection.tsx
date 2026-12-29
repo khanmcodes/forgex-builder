@@ -102,11 +102,13 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
   };
   const knobAbove = !fitsKnob(1) && fitsKnob(-1);
   const knobY = (knobAbove ? -offset : offset) * Math.cos(radians);
-  const toolbarWidth = layer.type === "image" ? (layer.crop ? 253 : 219) : 117;
+  const actionWidth = layer.type === "image" ? (layer.crop ? 253 : 219) : 117;
+  const toolbarWidth = Math.min(actionWidth, Math.max(0, bounds.width - 16));
   const toolbarLeft = Math.max(8, Math.min(centerX - toolbarWidth / 2, bounds.width - toolbarWidth - 8));
   const above = centerY + Math.min(-halfHeight - 62, knobY - 74);
   const below = centerY + Math.max(halfHeight + 20, knobY + 30);
-  const toolbarTop = above < 8 && below + 48 < bounds.height ? below : Math.max(8, above);
+  const preferredTop = above < 8 && below + 48 < bounds.height ? below : above;
+  const toolbarTop = Math.max(8, Math.min(preferredTop, bounds.height - 50));
   if (!dragging && (centerY + halfHeight < 0 || centerY - halfHeight > bounds.height)) return null;
   const angleAt = (e: ReactPointerEvent) => {
     const rect = viewport.current!.getBoundingClientRect();
@@ -169,6 +171,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
           const corner = grip.length === 2;
           const horizontal = grip === "w" || grip === "e";
           if (!corner && !horizontal && layer.type !== "image") return null;
+          const shortEdge = !corner && (horizontal ? height : width) < 56;
           const action = corner ? "Resize" : layer.type === "image" ? "Crop" : "Adjust width";
           const side = grip.replace("n", "top ").replace("s", "bottom ").replace("w", "left").replace("e", "right").trim();
           const length = Math.min(26, (horizontal ? height : width) - 25);
@@ -191,6 +194,9 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
               style={{
                 left: grip.includes("w") ? 0 : grip.includes("e") ? "100%" : "50%",
                 top: grip.includes("n") ? 0 : grip.includes("s") ? "100%" : "50%",
+                // Move short edge handles away from the corners to keep all touch targets usable.
+                marginLeft: shortEdge && horizontal ? (grip === "w" ? -16 : 16) : 0,
+                marginTop: shortEdge && !horizontal ? (grip === "n" ? -16 : 16) : 0,
                 cursor: resizeCursor(grip, t.rotationDeg),
               }}
               className={`group absolute grid size-6 -translate-x-1/2 -translate-y-1/2 touch-none place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-white ${dragging && dragging !== grip ? "pointer-events-none opacity-0" : "pointer-events-auto"}`}>
@@ -220,7 +226,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
       ) : (
         <div ref={panel} className="pointer-events-auto absolute" style={{ left: toolbarLeft, top: toolbarTop, width: toolbarWidth }}>
           <div role="group" aria-label="Layer actions"
-            className="flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel p-1 text-bb-text shadow-lg">
+            className="flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel p-1 text-bb-text shadow-lg [&>button]:min-w-0 [&>button]:shrink">
             <Action label="Duplicate" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
             {layer.type === "image" && (
               <>

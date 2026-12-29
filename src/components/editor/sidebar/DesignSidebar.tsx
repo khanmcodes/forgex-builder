@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronUp, X } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
 import { useRef, useLayoutEffect } from "react";
 import { cn } from "@/lib/cn";
@@ -16,6 +17,9 @@ import { SceneTabContent } from "./scene/SceneTabContent";
 type DesignSidebarProps = {
   onPresetApplied: (pieceId: PlaceAtPreset["pieceId"]) => void;
   className?: string;
+  compact: boolean;
+  open: boolean;
+  onClose: () => void;
   activeTab: "design" | "scene";
   onTabChange: (tab: "design" | "scene") => void;
   fabricColor: string;
@@ -42,6 +46,9 @@ type DesignSidebarProps = {
 export function DesignSidebar({
   onPresetApplied,
   className,
+  compact,
+  open,
+  onClose,
   activeTab,
   onTabChange,
   fabricColor,
@@ -65,38 +72,48 @@ export function DesignSidebar({
   onRestoreFactory,
 }: DesignSidebarProps) {
   const {selectedLayerId, layers} = useEditorDesign();
+  const expanded = !compact || open;
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { scroll.current?.scrollTo(0, 0); }, [activeTab, selectedLayerId]);
   return (
-    <aside data-keep-layer-selection
+    <aside aria-label="Editor settings" data-keep-layer-selection
       className={cn(
         "flex min-h-0 flex-col border-l border-bb-border bg-bb-panel",
         className,
       )}
     >
-      <div className="flex shrink-0 border-b border-bb-border">
+      <div className="bb-inspector-tabs flex shrink-0 border-b border-bb-border">
         {(["design", "scene"] as const).map((tab) => (
           <button
             key={tab}
             type="button"
-            onClick={() => onTabChange(tab)}
-            aria-pressed={activeTab === tab}
+            aria-controls="editor-settings"
+            aria-expanded={compact ? expanded && activeTab === tab : undefined}
+            onClick={() => compact && open && activeTab === tab ? onClose() : onTabChange(tab)}
+            aria-pressed={expanded && activeTab === tab}
             className={cn(
               "relative flex-1 py-3 text-center text-[14px] font-medium capitalize",
-              activeTab === tab
+              expanded && activeTab === tab
                 ? "text-bb-text"
                 : "text-bb-muted hover:text-bb-text",
             )}
           >
             {tab}
-            {activeTab === tab && (
+            {!expanded && <ChevronUp size={15} aria-hidden="true" />}
+            {expanded && activeTab === tab && (
               <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-bb-accent" />
             )}
           </button>
         ))}
+        {compact && open && (
+          <button type="button" aria-label="Collapse settings" onClick={onClose}
+            className="bb-button bb-quiet grid w-11 place-items-center">
+            <X size={18} />
+          </button>
+        )}
       </div>
 
-      <div ref={scroll} className="bb-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div id="editor-settings" hidden={!expanded} ref={scroll} className="bb-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
         {activeTab === "design" ? (
           <div className="flex flex-col gap-4">
             <TransformSection key={selectedLayerId} onPresetApplied={onPresetApplied} />

@@ -70,14 +70,14 @@ export function Preview3DPanel({
   return (
     <section
       data-keep-layer-selection
-      className={cn("flex min-h-0 flex-col bg-bb-panel", className)}
+      className={cn("bb-preview-panel flex min-h-0 flex-col bg-bb-panel", className)}
     >
-      <div className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
+      <div className="bb-pane-title flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
         <h2 className="text-[14px] font-semibold text-bb-text">3D Preview</h2>
       </div>
 
       <div
-        className="relative min-h-0 flex-1 overflow-hidden"
+        className="bb-preview-stage relative min-h-0 flex-1 overflow-hidden"
         style={{ backgroundColor: backdropColor }}
       >
         <Preview3DSceneBridge
@@ -99,7 +99,7 @@ export function Preview3DPanel({
           uvCustomizePanels={uvCustomizePanels}
         />
 
-        <div className="absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]">
+        <div className="bb-preview-angles absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]">
           <ViewToggles
             previewView={view360 ? null : previewView}
             onPreviewViewChange={onPreviewViewChange}
@@ -126,7 +126,7 @@ function ViewToggles({
   onPreviewViewChange: (v: GarmentPreviewView) => void;
 }) {
   return (
-    <div role="group" aria-label="Preview angle" className="flex flex-wrap gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+    <div role="group" aria-label="Preview angle" className="flex gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
       {views.map((v) => (
         <button
           key={v.id}
@@ -145,7 +145,7 @@ function ViewToggles({
 
 function LivePreviewBadge() {
   return (
-    <div className="absolute bottom-4 left-3 z-20 flex items-center gap-1.5 rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] text-bb-text shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:text-white/90 dark:shadow-none">
+    <div className="bb-live-badge absolute bottom-4 left-3 z-20 flex items-center gap-1.5 rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] text-bb-text shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:text-white/90 dark:shadow-none">
       <span className="relative flex h-2 w-2">
         <span className="bb-pulse-dot absolute inline-flex h-full w-full rounded-full bg-bb-accent opacity-75" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-bb-accent" />
@@ -167,7 +167,7 @@ function PreviewControls({
   const buttonClass = "bb-button bb-surface-button bb-floating flex items-center gap-1.5 px-2.5 py-1.5 text-xs";
 
   return (
-    <div className="absolute bottom-4 right-3 z-20 flex items-center gap-2">
+    <div className="bb-preview-controls absolute bottom-4 right-3 z-20 flex items-center gap-2">
       <button
         type="button"
         aria-pressed={view360}

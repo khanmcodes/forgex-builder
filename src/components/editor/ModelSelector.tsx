@@ -102,7 +102,7 @@ export function ModelSelector({
         align="end"
         side="bottom"
         sideOffset={10}
-        className="!gap-0 flex max-h-[min(560px,82vh)] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border-bb-border bg-bb-panel p-0 shadow-2xl ring-bb-border"
+        className="!gap-0 flex max-h-[min(560px,var(--available-height),calc(100dvh-1rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border-bb-border bg-bb-panel p-0 shadow-2xl ring-bb-border"
       >
         <div className="shrink-0 border-b border-bb-border px-4 pb-3 pt-4">
           <div className="mb-3 flex items-center justify-between gap-2">

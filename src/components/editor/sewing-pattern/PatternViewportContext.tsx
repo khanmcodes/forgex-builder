@@ -31,9 +31,19 @@ export function clampPatternZoom(z: number) {
   return Math.max(PATTERN_ZOOM_MIN, Math.min(PATTERN_ZOOM_MAX, Math.round(z)));
 }
 
-const VIEWPORT_PAD = 40;
 const RULER_INSET_LEFT = 28;
 const RULER_INSET_TOP = 24;
+
+// Compact panes already reserve separate space for the toolbars.
+function viewportArea(width: number, height: number) {
+  const compact = width < 560 || height < 400;
+  const padding = compact ? 12 : 40;
+  return {
+    width: Math.max(1, width - RULER_INSET_LEFT - padding),
+    height: Math.max(1, height - RULER_INSET_TOP - padding),
+    fit: compact ? 0.94 : PATTERN_DEFAULT_FIT_SCALE,
+  };
+}
 
 /** Zoom % that fits the full pattern SVG in the viewport (internal). */
 export function computeFitBaselineZoom(
@@ -43,13 +53,12 @@ export function computeFitBaselineZoom(
   const metrics = patternSvgMetrics();
   const contentW = (metrics.widthMm / MM_PER_CM) * PX_PER_CM;
   const contentH = (metrics.heightMm / MM_PER_CM) * PX_PER_CM;
-  const areaW = viewportWidth - RULER_INSET_LEFT - VIEWPORT_PAD;
-  const areaH = viewportHeight - RULER_INSET_TOP - VIEWPORT_PAD;
-  if (areaW <= 0 || areaH <= 0 || contentW <= 0 || contentH <= 0) {
+  const area = viewportArea(viewportWidth, viewportHeight);
+  if (contentW <= 0 || contentH <= 0) {
     return 100;
   }
-  const scale = Math.min(areaW / contentW, areaH / contentH);
-  return Math.max(1, scale * 100 * PATTERN_DEFAULT_FIT_SCALE);
+  const scale = Math.min(area.width / contentW, area.height / contentH);
+  return Math.max(1, scale * 100 * area.fit);
 }
 
 export function displayZoomToRenderPercent(
@@ -72,14 +81,13 @@ export function computePatternPan(
   const metrics = patternSvgMetrics();
   const contentW = (metrics.widthMm / MM_PER_CM) * PX_PER_CM;
   const contentH = (metrics.heightMm / MM_PER_CM) * PX_PER_CM;
-  const areaW = viewportWidth - RULER_INSET_LEFT - VIEWPORT_PAD;
-  const areaH = viewportHeight - RULER_INSET_TOP - VIEWPORT_PAD;
+  const area = viewportArea(viewportWidth, viewportHeight);
   const z = renderZoomPercent / 100;
   const scaledW = contentW * z;
   const scaledH = contentH * z;
   return {
-    x: (areaW - scaledW) / 2,
-    y: (areaH - scaledH) / 2,
+    x: (area.width - scaledW) / 2,
+    y: (area.height - scaledH) / 2,
   };
 }
 
@@ -155,6 +163,7 @@ export function PatternViewportProvider({
   );
   const [activeTool, setActiveTool] = useState<PatternTool>("select");
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const lastSize = useRef<{ width: number; height: number } | null>(null);
   const sheetElRef = useRef<HTMLElement | null>(null);
   const viewportChromeRef = useRef<HTMLElement | null>(null);
   const zoomRef = useRef(zoom);
@@ -242,12 +251,13 @@ export function PatternViewportProvider({
 
       if (el && oldScale > 0 && newScale > 0) {
         const rect = el.getBoundingClientRect();
+        const area = viewportArea(rect.width, rect.height);
         const centerX = anchor
-          ? anchor.clientX - rect.left
-          : rect.width / 2;
+          ? anchor.clientX - rect.left - RULER_INSET_LEFT
+          : area.width / 2;
         const centerY = anchor
-          ? anchor.clientY - rect.top
-          : rect.height / 2;
+          ? anchor.clientY - rect.top - RULER_INSET_TOP
+          : area.height / 2;
         const { x: px, y: py } = panRef.current;
         panRef.current = {
           x: centerX - ((centerX - px) / oldScale) * newScale,
@@ -287,13 +297,24 @@ export function PatternViewportProvider({
       if (!el) return;
       const { width, height } = el.getBoundingClientRect();
       if (width < 10 || height < 10) return;
+      const previous = lastSize.current;
+      const previousFit = fitBaselineRef.current;
+      lastSize.current = { width, height };
       const baseline = computeFitBaselineZoom(width, height);
       setFitBaselineZoom(baseline);
       fitBaselineRef.current = baseline;
       const clamped = clampPatternZoom(displayZoom);
       zoomRef.current = clamped;
       const renderZ = displayZoomToRenderPercent(clamped, baseline);
-      panRef.current = computePatternPan(width, height, renderZ);
+      const centered = computePatternPan(width, height, renderZ);
+      if (previous && previousFit > 0) {
+        // Keep the same point on the sheet under the centre after a resize.
+        const oldCenter = computePatternPan(previous.width, previous.height, renderZ * previousFit / baseline);
+        const ratio = baseline / previousFit;
+        centered.x += (panRef.current.x - oldCenter.x) * ratio;
+        centered.y += (panRef.current.y - oldCenter.y) * ratio;
+      }
+      panRef.current = centered;
       applyDomTransform();
       setZoom(clamped);
       setPanState({ ...panRef.current });
@@ -302,8 +323,7 @@ export function PatternViewportProvider({
   );
 
   const fitToView = useCallback(() => {
-    zoomRef.current = PATTERN_ZOOM_DEFAULT;
-    setZoom(PATTERN_ZOOM_DEFAULT);
+    lastSize.current = null;
     syncLayoutAtDisplayZoom(PATTERN_ZOOM_DEFAULT);
   }, [syncLayoutAtDisplayZoom]);
 

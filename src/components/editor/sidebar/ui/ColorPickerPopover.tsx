@@ -58,7 +58,7 @@ export function ColorWheelTrigger({
         <Dialog.Popup data-keep-layer-selection
           className={sampling
             ? "fixed inset-0 z-50 text-bb-text"
-            : "fixed right-2 top-1/2 z-50 max-h-[90dvh] w-[min(320px,92vw)] -translate-y-1/2 overflow-auto rounded-xl border border-bb-border bg-bb-panel text-bb-text shadow-xl"}>
+            : "fixed right-2 top-[calc(var(--editor-offset,0px)+var(--editor-height,100dvh)/2)] z-50 max-h-[calc(var(--editor-height,100dvh)-1.5rem)] w-[min(320px,92vw)] -translate-y-1/2 overflow-auto overscroll-contain max-sm:right-1/2 max-sm:translate-x-1/2 rounded-xl border border-bb-border bg-bb-panel text-bb-text shadow-xl"}>
           {open && (
             <ColorPickerPanel sampling={sampling} setSampling={setSampling} title={title} initialHex={normalizeHex(value)}
               onCancel={() => setOpen(false)} onChange={onApply} />

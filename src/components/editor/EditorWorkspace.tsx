@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { GarmentPreviewView } from "@/lib/garmentPreview";
 import type { PlaceAtPreset } from "@/lib/placeAtPresets";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
@@ -70,6 +70,19 @@ function isThemeLinkedBackdrop(hex: string) {
   return THEME_LINKED_BACKDROPS.has(normalizeHex(hex).toUpperCase());
 }
 
+// Compact layouts share the stage with a collapsible inspector.
+const compactQuery = "(max-width: 699px), (max-width: 959px) and (max-height: 639px)";
+
+function subscribeToLayout(notify: () => void) {
+  const query = window.matchMedia(compactQuery);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
+function isCompactLayout() {
+  return window.matchMedia(compactQuery).matches;
+}
+
 export function EditorWorkspace() {
   return (
     <EditorDesignProvider>
@@ -112,6 +125,54 @@ function EditorWorkspaceInner() {
 
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [designTab, setDesignTab] = useState<"design" | "scene">("design");
+  const compact = useSyncExternalStore(subscribeToLayout, isCompactLayout, () => false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+
+  // Safari can resize only the visual viewport while the keyboard is open.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const syncKeyboard = () => {
+      const keyboard = viewport.scale === 1 && window.innerHeight - viewport.height > 100;
+      root.toggleAttribute("data-keyboard", keyboard);
+      if (keyboard) {
+        root.style.setProperty("--editor-height", viewport.height + "px");
+        root.style.setProperty("--editor-offset", viewport.offsetTop + "px");
+      } else {
+        root.style.removeProperty("--editor-height");
+        root.style.removeProperty("--editor-offset");
+      }
+    };
+    syncKeyboard();
+    viewport.addEventListener("resize", syncKeyboard);
+    viewport.addEventListener("scroll", syncKeyboard);
+    return () => {
+      viewport.removeEventListener("resize", syncKeyboard);
+      viewport.removeEventListener("scroll", syncKeyboard);
+      root.removeAttribute("data-keyboard");
+      root.style.removeProperty("--editor-height");
+      root.style.removeProperty("--editor-offset");
+    };
+  }, []);
+
+  // On a phone, keep one full canvas beside the tools. Closing them restores Split.
+  const toolsView = designTab === "scene" || !selectedLayerId ? "3d" : "sewing";
+  const visibleMode = compact && toolsOpen && viewMode === "split" ? toolsView : viewMode;
+
+  function changeView(mode: ViewMode) {
+    setViewMode(mode);
+    if (mode === "split") setToolsOpen(false);
+  }
+
+  function changeTab(tab: typeof designTab) {
+    setDesignTab(tab);
+    if (compact) {
+      setToolsOpen(true);
+      if (tab === "scene" && viewMode === "sewing") setViewMode("3d");
+    }
+  }
+
   const [previewView, setPreviewView] = useState<GarmentPreviewView>("front");
   const [resetToken, setResetToken] = useState(0);
   const [fabricColor, setFabricColorRaw] = useState(DEFAULT_FABRIC_COLOR);
@@ -165,7 +226,7 @@ function EditorWorkspaceInner() {
     setColorMode(mode);
   }, []);
 
-  const [backdropColor, setBackdropColor] = useState(DARK_BACKDROP);
+  const [customBackdrop, setCustomBackdrop] = useState(DARK_BACKDROP);
   /** When true, theme toggles drive the studio backdrop colour. */
   const [backdropFollowsTheme, setBackdropFollowsTheme] = useState(true);
   const [backdropBrightness, setBackdropBrightness] = useState(1);
@@ -179,14 +240,11 @@ function EditorWorkspaceInner() {
   const [view360, setView360] = useState(false);
   const { theme } = useTheme();
 
-  useEffect(() => {
-    if (!backdropFollowsTheme) return;
-    setBackdropColor(backdropForTheme(theme));
-  }, [theme, backdropFollowsTheme]);
+  const backdropColor = backdropFollowsTheme ? backdropForTheme(theme) : customBackdrop;
 
   const onBackdropColorChange = useCallback((color: string) => {
     setBackdropFollowsTheme(false);
-    setBackdropColor(normalizeHex(color));
+    setCustomBackdrop(normalizeHex(color));
   }, []);
 
   const patchPreviewScene = useCallback((partial: Partial<PreviewSceneState>) => {
@@ -210,6 +268,10 @@ function EditorWorkspaceInner() {
 
   const onPresetApplied = (pieceId: PlaceAtPreset["pieceId"]) => {
     setActivePieceId(pieceId);
+    if (compact) {
+      setViewMode("3d");
+      setToolsOpen(false);
+    }
     selectPreviewView(pieceId === "sleeve-left" ? "left" : pieceId === "sleeve-right" ? "right" : pieceId);
   };
 
@@ -228,9 +290,7 @@ function EditorWorkspaceInner() {
       setFabricGradient(d.fabricGradient);
       const linked = isThemeLinkedBackdrop(d.backdropColor);
       setBackdropFollowsTheme(linked);
-      setBackdropColor(
-        linked ? backdropForTheme(theme) : normalizeHex(d.backdropColor),
-      );
+      setCustomBackdrop(normalizeHex(d.backdropColor));
       setBackdropBrightness(d.backdropBrightness);
       setBackdropContrast(d.backdropContrast);
       setStudioBackdrop(d.studioBackdrop);
@@ -241,7 +301,7 @@ function EditorWorkspaceInner() {
         setUvCustomizeSaved(d.uvCustomizePanels);
       }
     },
-    [setView360Synced, theme],
+    [setView360Synced],
   );
 
   const onSaveDefaults = useCallback(() => {
@@ -283,6 +343,9 @@ function EditorWorkspaceInner() {
     applyDefaults(factoryDefaults());
   }, [applyDefaults]);
 
+  const [turntableOverlay, setTurntableOverlay] =
+    useState<TurntableExportOverlayState | null>(null);
+
   const onExport = useCallback(
     async (exportId: string) => {
       const model = getModelById(selectedModelId);
@@ -321,21 +384,20 @@ function EditorWorkspaceInner() {
     ],
   );
 
-  const [turntableOverlay, setTurntableOverlay] =
-    useState<TurntableExportOverlayState | null>(null);
-
-  const showSewing = viewMode === "sewing" || viewMode === "split";
-  const show3d = viewMode === "3d" || viewMode === "split";
+  const showSewing = visibleMode === "sewing" || visibleMode === "split";
+  const show3d = visibleMode === "3d" || visibleMode === "split";
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text"
+      className="bb-editor flex min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text"
+      data-compact={compact || undefined}
+      data-tools-open={(compact && toolsOpen) || undefined}
       onPointerDown={onWorkspacePointerDown}
     >
       <TurntableExportOverlay state={turntableOverlay} />
       <TopHeader
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        viewMode={visibleMode}
+        onViewModeChange={changeView}
         selectedModelId={selectedModelId}
         canUndo={canUndo}
         canRedo={canRedo}
@@ -344,15 +406,12 @@ function EditorWorkspaceInner() {
         saveDisabled
         onExport={onExport}
       />
-      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
-        <div className="flex h-full min-h-0 min-w-[1260px]">
-          {showSewing && (
+      <div className="bb-workspace">
+        <div className="bb-stage" data-mode={visibleMode}>
+          {/* Keep the pattern tool, units and viewport when a phone switches to 3D. */}
+          <Activity mode={showSewing ? "visible" : "hidden"}>
             <SewingPatternPanel
-              className={
-                viewMode === "sewing"
-                  ? "min-w-0 flex-1"
-                  : "min-w-0 w-[44%] max-w-[54%] shrink-0 border-r border-bb-border"
-              }
+              className="min-w-0 flex-1"
               fabricColor={fabricColor}
               pieceColors={pieceColors}
               colorMode={colorMode}
@@ -360,14 +419,10 @@ function EditorWorkspaceInner() {
               patternMarkings={previewScene.patternMarkings}
               onPatternMarkingsChange={setPatternMarkings}
             />
-          )}
+          </Activity>
           {show3d && (
             <Preview3DPanel
-              className={
-                viewMode === "3d"
-                  ? "min-w-0 flex-1"
-                  : "min-w-0 flex-1 border-r border-bb-border"
-              }
+              className="min-w-0 flex-1"
               previewView={previewView}
               resetToken={resetToken}
               onPreviewViewChange={selectPreviewView}
@@ -393,32 +448,35 @@ function EditorWorkspaceInner() {
               uvCustomizePanels={uvCustomizePanels}
             />
           )}
-          <DesignSidebar
-            onPresetApplied={onPresetApplied}
-            className="w-[332px] shrink-0"
-            activeTab={designTab}
-            onTabChange={setDesignTab}
-            fabricColor={fabricColor}
-            onFabricColorChange={setFabricColor}
-            pieceColors={pieceColors}
-            onPieceColorsChange={setPieceColors}
-            colorMode={colorMode}
-            onColorModeChange={handleColorModeChange}
-            fabricGradient={fabricGradient}
-            onFabricGradientChange={setFabricGradient}
-            backdropColor={backdropColor}
-            onBackdropColorChange={onBackdropColorChange}
-            studioBackdrop={studioBackdrop}
-            onStudioBackdropChange={setStudioBackdrop}
-            previewScene={previewScene}
-            onPreviewScenePatch={patchPreviewScene}
-            view360={view360}
-            onView360Change={setView360Synced}
-            onSaveDefaults={onSaveDefaults}
-            onRestoreDefaults={onRestoreDefaults}
-            onRestoreFactory={onRestoreFactory}
-          />
         </div>
+        <DesignSidebar
+          onPresetApplied={onPresetApplied}
+          className="bb-inspector"
+          compact={compact}
+          open={toolsOpen}
+          onClose={() => setToolsOpen(false)}
+          activeTab={designTab}
+          onTabChange={changeTab}
+          fabricColor={fabricColor}
+          onFabricColorChange={setFabricColor}
+          pieceColors={pieceColors}
+          onPieceColorsChange={setPieceColors}
+          colorMode={colorMode}
+          onColorModeChange={handleColorModeChange}
+          fabricGradient={fabricGradient}
+          onFabricGradientChange={setFabricGradient}
+          backdropColor={backdropColor}
+          onBackdropColorChange={onBackdropColorChange}
+          studioBackdrop={studioBackdrop}
+          onStudioBackdropChange={setStudioBackdrop}
+          previewScene={previewScene}
+          onPreviewScenePatch={patchPreviewScene}
+          view360={view360}
+          onView360Change={setView360Synced}
+          onSaveDefaults={onSaveDefaults}
+          onRestoreDefaults={onRestoreDefaults}
+          onRestoreFactory={onRestoreFactory}
+        />
       </div>
     </div>
   );

@@ -17,7 +17,7 @@ export function PatternToolbar() {
 
   return (
     <>
-      <div className="absolute left-9 top-9 z-20 flex flex-col gap-1 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+      <div className="bb-pattern-tools absolute left-9 top-9 z-20 flex flex-col gap-1 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
         {tools.map(({ id, icon: Icon, label }) => (
           <button
             key={id}
@@ -31,7 +31,7 @@ export function PatternToolbar() {
           </button>
         ))}
       </div>
-      <div className="absolute bottom-4 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+      <div className="bb-pattern-units absolute bottom-4 left-3 z-20 flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
         {units.map((u) => (
           <button
             key={u}
