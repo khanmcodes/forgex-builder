@@ -14,10 +14,7 @@ export function DefaultSettingsSection({
   onFactory,
 }: DefaultSettingsSectionProps) {
   return (
-    <section className="mt-1 rounded-lg border border-bb-border bg-bb-surface/80 p-3.5">
-      <h4 className="mb-2.5 text-[13px] font-semibold text-bb-text">
-        Default settings
-      </h4>
+    <section className="space-y-2">
       <button
         type="button"
         onClick={onRestore}

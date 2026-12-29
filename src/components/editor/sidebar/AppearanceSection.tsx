@@ -13,7 +13,7 @@ type AppearanceSectionProps = {
 
 export function AppearanceSection({ scene, onPatch }: AppearanceSectionProps) {
   return (
-    <section className="border-t border-bb-border pt-1">
+    <section className="pt-2">
       <SidebarRow label="Material">
         <SidebarSelect
           value={scene.material}

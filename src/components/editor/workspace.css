@@ -29,33 +29,173 @@
 }
 
 .bb-stage {
-  gap: 1px;
   background: var(--bb-border);
   container: stage / size;
 }
 
 .bb-stage > section {
+  position: relative;
   container-type: size;
 }
 
+/* The divider takes one pixel. Flex distributes the rest by garment view,
+   so the chosen size follows the sewing pattern when the panes swap. */
+.bb-stage[data-mode="split"] .bb-sewing-panel { flex: var(--pattern-share) 1 0px; }
+.bb-stage[data-mode="split"] .bb-preview-panel { flex: calc(100 - var(--pattern-share)) 1 0px; }
+.bb-stage:not([data-reversed]) .bb-preview-panel,
+.bb-stage[data-reversed] .bb-sewing-panel { order: 2; }
+
+.bb-pane-divider {
+  position: relative;
+  order: 1;
+  flex: 0 0 1px;
+  align-self: stretch;
+  z-index: 45;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+  background: var(--bb-border);
+  outline: none;
+}
+
+/* Extend the grab area into both panes without consuming canvas space. */
+.bb-pane-divider::before, .bb-pane-divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 -7px;
+}
+.bb-pane-divider::after {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 10px;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--bb-muted);
+  border: 3px solid var(--bb-panel);
+  box-shadow: 0 0 0 1px var(--bb-border), 0 1px 4px rgb(0 0 0 / 12%);
+}
+.bb-pane-divider[aria-orientation="horizontal"] { cursor: row-resize; }
+.bb-pane-divider[aria-orientation="horizontal"]::before { inset: -7px 0; }
+.bb-pane-divider[aria-orientation="horizontal"]::after { width: 46px; height: 10px; }
+.bb-pane-divider:is(:hover, :focus-visible, :active),
+.bb-pane-divider:is(:hover, :focus-visible, :active)::after { background: var(--bb-accent); }
+.bb-pane-divider:focus-visible::after { outline: 2px solid var(--bb-accent); }
+
+@media (pointer: coarse) {
+  .bb-pane-divider[aria-orientation="vertical"]::before { inset-inline: -11px; }
+  .bb-pane-divider[aria-orientation="horizontal"]::before { inset-block: -11px; }
+}
+
+.bb-pane-grip { cursor: grab; }
+.bb-pane-grip svg {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.bb-pane-title:has(.bb-pane-grip):is(:hover, :focus-within) .bb-pane-grip svg,
+.bb-pane-grip[data-dragging] svg {
+  opacity: 1;
+  transform: translateX(0);
+}
+.bb-pane-title:has(.bb-pane-grip):is(:hover, :focus-within) h2,
+.bb-pane-title:has(.bb-pane-grip[data-dragging]) h2 { margin-left: 24px; }
+.bb-pane-grip:active { cursor: grabbing; }
+.bb-pane-grip:focus-visible { outline: 2px solid var(--bb-accent); outline-offset: -2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bb-pane-grip svg { transition: opacity 180ms ease, transform 180ms ease; }
+  .bb-pane-title h2 { transition: margin-left 180ms ease; }
+}
+@media (hover: none) {
+  .bb-pane-grip svg { opacity: 1; transform: none; }
+  .bb-pane-title:has(.bb-pane-grip) h2 { margin-left: 24px; }
+}
+
+.bb-stage > section:has([data-drop-ready]) ~ section::after,
+.bb-stage > section:has(~ section [data-drop-ready])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  border: 2px solid var(--bb-accent);
+  background: color-mix(in srgb, var(--bb-accent) 6%, transparent);
+}
+
 .bb-inspector {
-  flex: 0 0 clamp(300px, 25vw, 364px);
+  --rail-width: 74px;
+  --settings-width: clamp(252px, 18.5vw, 284px);
+  --panel-motion: 210ms cubic-bezier(0.22, 0.75, 0.25, 1);
+  width: calc(var(--rail-width) + 1px);
+  overflow: clip;
+  flex: none;
   min-width: 0;
+  border-right: 1px solid var(--bb-border);
+}
+
+:where(.bb-editor[data-tools-open]) .bb-inspector {
+  width: calc(var(--rail-width) + var(--settings-width) + 1px);
+}
+
+.bb-tool-rail {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--rail-width);
+  gap: 4px;
+  padding: 8px 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bb-tool-rail button {
+  flex: none;
+  min-height: 62px;
+}
+
+.bb-tool-rail button[aria-expanded="true"] {
+  color: var(--bb-text);
+  background-color: color-mix(in srgb, var(--bb-accent) 7%, var(--bb-panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bb-accent) 18%, transparent);
+}
+.bb-tool-rail button[aria-expanded="true"] svg {
+  color: var(--bb-accent);
+  stroke-width: 2.2;
+}
+
+/* Reveal a fixed-width panel so fields keep their layout throughout the slide. */
+#editor-settings {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--settings-width);
+  border-left: 1px solid var(--bb-border);
   container-type: inline-size;
 }
 
-#editor-settings {
-  scroll-padding-block: 4rem 2rem;
+#editor-settings[inert] {
+  opacity: 0;
+  transform: translateX(-10px);
+  pointer-events: none;
 }
 
-@media (min-width: 960px) {
-  .bb-stage[data-mode="split"] .bb-sewing-panel {
-    flex: 1.15;
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .bb-inspector { transition: width var(--panel-motion); }
+  #editor-settings { transition: opacity 150ms ease, transform var(--panel-motion); }
+}
+
+.bb-settings-body {
+  scroll-padding-block: 4rem 2rem;
+  overscroll-behavior-y: contain;
+}
+
+@media (max-height: 420px) {
+  .bb-tool-rail { gap: 2px; padding-block: 3px; }
+  .bb-tool-rail button { min-height: 44px; gap: 1px; }
+  .bb-tool-rail svg { width: 18px; height: 18px; }
 }
 
 /* Tablets have room for a fixed inspector but fit two taller views vertically. */
-@media (700px <= width < 960px), (min-height: 950px) and (orientation: portrait) {
+@media (700px <= width < 1060px), (min-height: 950px) and (orientation: portrait) {
   .bb-stage[data-mode="split"] {
     flex-direction: column;
   }
@@ -116,37 +256,44 @@
   .bb-brand img { max-height: 36px; }
 }
 
-/* Phone tools open in the layout, so neither canvas sits behind a sheet. */
-.bb-editor[data-compact] .bb-inspector-tabs button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding-block: 8px;
-}
-
-.bb-editor[data-compact] #editor-settings {
-  scrollbar-gutter: stable;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
+/* In portrait the rail docks below the garment, with settings above it. */
 @media (max-width: 699px), (max-width: 959px) and (max-height: 639px) {
-  /* Keep the canvas visible while React detects the compact layout. */
-  .bb-editor:not([data-tools-open]) #editor-settings { display: none; }
-  .bb-workspace { flex-direction: column; }
+  .bb-editor:not([data-compact]) #editor-settings { display: none; }
+  :where(.bb-editor:not([data-compact])) .bb-inspector { width: calc(var(--rail-width) + 1px); }
+  .bb-editor[data-tools-open] .bb-inspector { max-height: 100%; }
   .bb-stage[data-mode="split"] { flex-direction: column; }
-  .bb-inspector {
-    flex: none;
-    border-left: 0;
-    border-top: 1px solid var(--bb-border);
-    max-height: 100%;
-  }
-  .bb-editor[data-tools-open] .bb-inspector { height: clamp(200px, 46%, 400px); }
 }
 
-/* Short landscape screens keep their vertical space for the garment. */
+@media (max-width: 499px), (max-width: 699px) and (min-height: 640px) {
+  .bb-workspace, .bb-inspector { flex-direction: column-reverse; }
+  .bb-inspector {
+    width: 100%;
+    height: 58px;
+    border-right: 0;
+    border-top: 1px solid var(--bb-border);
+  }
+  .bb-editor[data-compact][data-tools-open] .bb-inspector { height: clamp(210px, 48%, 420px); }
+  @media (prefers-reduced-motion: no-preference) {
+    .bb-inspector { transition-property: height; }
+  }
+  #editor-settings[inert] { transform: translateY(10px); }
+  .bb-tool-rail {
+    flex-direction: row;
+    width: 100%;
+    padding: 4px;
+    gap: 2px;
+  }
+  .bb-tool-rail button { flex: 1; min-width: 0; min-height: 49px; gap: 2px; }
+  #editor-settings {
+    flex: 1;
+    width: 100%;
+    border-left: 0;
+    border-bottom: 1px solid var(--bb-border);
+  }
+  #editor-settings header { height: 36px; }
+}
+
+/* Short landscape screens keep a narrow rail beside the canvas. */
 @media (500px <= width < 960px) and (max-height: 639px) {
   .bb-editor-header {
     display: flex;
@@ -154,32 +301,37 @@
     height: 46px;
   }
   .bb-view-modes button { min-height: 30px; padding-inline: 8px; }
-  .bb-inspector-tabs { min-height: 44px; }
-  .bb-workspace, .bb-stage[data-mode="split"] { flex-direction: row; }
-  .bb-inspector {
-    width: 58px;
-    border-top: 0;
-    border-left: 1px solid var(--bb-border);
-  }
-  .bb-editor[data-tools-open] .bb-inspector {
-    width: clamp(284px, 36vw, 324px);
-    height: 100%;
-  }
-  .bb-editor[data-compact]:not([data-tools-open]) .bb-inspector-tabs {
-    flex-direction: column;
-    padding: 4px;
-    gap: 4px;
-    border: 0;
-  }
-  .bb-editor[data-compact]:not([data-tools-open]) .bb-inspector-tabs button {
-    flex-direction: column;
-    border-radius: 8px;
-    font-size: 12px;
-    background: var(--bb-surface);
-  }
-  .bb-editor[data-compact]:not([data-tools-open]) .bb-inspector-tabs svg {
-    rotate: -90deg;
-  }
+  .bb-stage[data-mode="split"] { flex-direction: row; }
+  .bb-inspector { --rail-width: 68px; --settings-width: clamp(250px, 29vw, 268px); }
+  .bb-tool-rail { padding-inline: 3px; }
+  .bb-tool-rail button { min-height: clamp(44px, 16dvh, 58px); }
+}
+
+/* One floating dock stays inside the grid. The viewport reserves its
+   bottom 64px for the dock and a gap beneath the last pattern labels. */
+.bb-pattern-zoom { width: max-content; }
+.bb-pattern-zoom button { min-width: 34px; height: 34px; padding-inline: 8px; }
+.bb-pattern-unit-select { display: none; }
+
+@container (width < 380px) {
+  .bb-pattern-units { display: none; }
+  .bb-pattern-unit-select { display: block; width: 52px; padding-inline: 4px; }
+  .bb-pattern-zoom { gap: 0; }
+  .bb-pattern-zoom button { min-width: 32px; padding-inline: 6px; }
+}
+
+@container (width < 285px) {
+  .bb-pattern-zoom { padding: 2px; bottom: 10px; }
+  .bb-pattern-zoom button { min-width: 29px; padding-inline: 4px; }
+  .bb-pattern-zoom > span { min-width: 38px; }
+  .bb-pattern-zoom > div { margin-inline: 2px; }
+  .bb-pattern-unit-select { width: 44px; padding-inline: 0; }
+}
+
+@container (width < 220px) {
+  .bb-pattern-zoom button { min-width: 26px; padding-inline: 2px; }
+  .bb-pattern-zoom > div { display: none; }
+  .bb-pattern-zoom > span { min-width: 34px; font-size: 11px; }
 }
 
 /* The same width can be a phone, a tablet split pane or a desktop single view. */
@@ -187,23 +339,7 @@
   .bb-pane-title { height: 34px; padding-inline: 12px; }
   .bb-pane-title h2 { font-size: 13px; }
 
-  .bb-pattern-tools, .bb-pattern-units, .bb-pattern-zoom {
-    gap: 2px;
-    border-radius: 10px;
-    padding: 2px;
-  }
-  .bb-pattern-tools {
-    left: 6px;
-    flex-direction: row;
-  }
-  .bb-pattern-tools button { width: 36px; height: 36px; }
-  .bb-pattern-units { right: 6px; bottom: auto; left: auto; }
-  .bb-pattern-units button { padding: 0 7px; height: 36px; }
-  .bb-pattern-zoom button { min-width: 36px; height: 34px; padding: 0 6px; }
-  .bb-pattern-stage { margin-block: 50px 48px; overflow: visible; }
   .bb-pattern-viewport { isolation: isolate; }
-  .bb-pattern-tools, .bb-pattern-units { top: -46px; }
-  .bb-pattern-zoom { bottom: -44px; }
   .bb-placement-hint { top: 26px; width: max-content; font-size: 11px; }
 
   .bb-preview-angles {
@@ -228,15 +364,19 @@
   }
 }
 
+@container (width < 245px) {
+  .bb-pane-title span { display: none; }
+
+}
+
 @container (width < 342px) {
   .bb-live-badge { display: none; }
   .bb-preview-controls { left: 6px; justify-content: center; }
-  .bb-pattern-tools button { width: 32px; }
-  .bb-pattern-units button { padding-inline: 5px; }
 }
 
 @container (height < 425px) {
   .bb-pane-title { display: none; }
+  .bb-stage[data-mode="split"] .bb-pane-title { display: flex; height: 26px; }
   .bb-preview-angles .preview-view-button { flex-direction: row; justify-content: center; gap: 3px; height: 34px; }
   .bb-preview-stage .bb-model-stage { inset-block: 46px 44px; }
 }
@@ -248,7 +388,7 @@
 }
 
 @container (width < 324px) {
-  #editor-settings { padding-inline: 10px; }
+  .bb-settings-body { padding-inline: 10px; }
   .bb-layer-actions button { width: 28px; }
   .bb-layer-actions button:first-child { width: auto; padding-inline: 2px; }
 }
@@ -257,7 +397,7 @@
   .bb-editor :is(input, textarea, select), [role="dialog"] :is(input, textarea, select) {
     font-size: 16px;
   }
-  .bb-inspector-tabs button, .bb-inspector .bb-surface-button { min-height: 38px; }
+  .bb-inspector .bb-surface-button { min-height: 38px; }
   .bb-inspector input, .bb-inspector textarea { scroll-margin-block: 12px; }
   .bb-view-modes button { min-height: 34px; }
   .bb-stage canvas { touch-action: none; }
@@ -276,21 +416,55 @@ html[data-keyboard] .bb-editor[data-tools-open] .bb-inspector:has(textarea:focus
 }
 
 @container (width < 285px) {
-  .bb-pattern-tools { left: 2px; gap: 0; }
-  .bb-pattern-tools button { width: 30px; }
-  .bb-pattern-units { right: 2px; }
-  .bb-pattern-units button { padding-inline: 3px; }
-  .bb-pattern-zoom { gap: 0; }
-  .bb-pattern-zoom button { min-width: 29px; padding-inline: 4px; }
   .bb-preview-controls button { padding-inline: 6px; }
 }
 
+/* Keep the model clear of its angle controls in a short stacked split. */
+@container (height < 270px) and (width < 520px) {
+  .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset-block: 48px 41px; }
+}
+
 @container (height < 270px) and (width >= 520px) {
-  .bb-pattern-stage { margin-top: 0; }
-  .bb-pattern-tools { top: auto; bottom: -44px; }
-  .bb-pattern-units { top: auto; bottom: -44px; }
   .bb-preview-angles { right: auto; max-width: calc(100% - 189px); }
   .bb-preview-controls { top: 6px; bottom: auto; }
   .bb-preview-stage .bb-model-stage { bottom: 0; }
   .bb-live-badge { display: none; }
+}
+
+/* Keep the angle tools in one compact vertical rail at every pane size. */
+.bb-preview-stage .bb-preview-angles {
+  inset: 8px 8px auto auto;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 60px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bb-preview-angles > div { flex-direction: column; width: max-content; }
+.bb-preview-angles .preview-view-button {
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-width: 54px;
+  height: auto;
+  min-height: 50px;
+  gap: 3px;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.bb-preview-angles .preview-view-button .part-icon { width: 19px; height: 19px; }
+.bb-preview-stage .bb-model-stage,
+.bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage {
+  inset-block: 0 44px;
+}
+
+/* Keep the garment centred between the preview edges. */
+.bb-preview-stage .bb-model-stage,
+.bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset: 0; }
+
+.bb-section-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; }
+.bb-section-reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .bb-section-reveal { transition: grid-template-rows 220ms ease, opacity 180ms ease; }
 }

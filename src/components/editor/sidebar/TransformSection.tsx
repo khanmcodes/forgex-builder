@@ -1,9 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
+import { textBackgroundRadius } from "@/lib/designDocument";
+
+import { SidebarSection } from "./ui/SidebarSection";
+import { useId, useRef, useState } from "react";
 import {
-  AlignCenter, AlignCenterHorizontal, AlignCenterVertical, ArrowLeft,
-  ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, Link2,
+  AlignCenter, AlignCenterHorizontal, AlignCenterVertical, Check,
+  Plus, ImagePlus, ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, Link2,
   MoveHorizontal, MoveVertical, Trash2, Type, ArrowUpDown, ArrowLeftRight,
   type LucideIcon,
   AlignLeft,
@@ -16,7 +19,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
-import { SidebarRow, SidebarSelect, SidebarSlider } from "./ui/SidebarControls";
+import { SidebarRow, SidebarSelect, SidebarSlider, SidebarToggle } from "./ui/SidebarControls";
 import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
 import type {
@@ -56,8 +59,13 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
     updateLayer,
     updateLayerTransform,
     duplicateLayer,
+    syncSleeve,
+    addTextLayer,
+    pasteImageFromClipboard,
+    setActivePieceId,
     removeLayer,
   } = useEditorDesign();
+  const addFile = useRef<HTMLInputElement>(null);
   if (!layer) return null;
 
   const t = layer.transform;
@@ -94,10 +102,16 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
 
   return (
     <section data-keep-layer-selection className="-mt-2 min-w-0 space-y-3">
+      <input ref={addFile} hidden type="file" accept="image/*"
+        onChange={async event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) await pasteImageFromClipboard(file);
+        }} />
       <div className="bb-layer-actions sticky -top-4 z-10 -mx-1 flex items-center gap-0.5 border-b border-bb-border bg-bb-panel px-1 py-2">
         <button type="button" onClick={() => selectLayer(null)}
           className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
-          <ArrowLeft size={14} /> Back to fabric
+          <Check size={14} /> Done
         </button>
         {layer.type === "image" && (
           <>
@@ -108,17 +122,33 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
           </>
         )}
         <span className="mx-1 h-4 w-px bg-bb-border" />
+        {layer.type !== "shape" && <ToolButton label={layer.type === "text" ? "Add text" : "Add image"}
+          icon={layer.type === "text" ? Plus : ImagePlus}
+          onClick={() => {
+            const pieceId = layer.type === "text" && layer.pieceId === "neck-rib" ? "front" : layer.pieceId;
+            setActivePieceId(pieceId);
+            if (layer.type === "text") addTextLayer({ pieceId, text: "Your text" });
+            else addFile.current?.click();
+          }} />}
         <ToolButton label="Duplicate layer" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
         <ToolButton label="Delete layer" icon={Trash2} danger onClick={() => removeLayer(layer.id)} />
       </div>
 
-      {layer.type !== "shape" && (
-        <PlaceAtPanel layer={layer} updateLayer={updateLayer} onPresetApplied={onPresetApplied} />
+      {layer.type !== "shape" && ["sleeve-left", "sleeve-right"].includes(layer.pieceId) && (
+        <button type="button" aria-pressed={!!layer.sleeveSyncId}
+          className="bb-button bb-surface-button flex w-full items-center justify-center gap-2 py-2 text-xs"
+          onClick={() => syncSleeve(layer.id)}>
+          <Link2 size={15} /> {layer.sleeveSyncId ? "Unlink mirrored sleeves" : "Mirror to other sleeve"}
+        </button>
       )}
-      {layer.type === "text" && <TextStylePanel layer={layer} updateLayer={updateLayer} />}
-      {layer.type === "shape" && <ShapeFields layer={layer} updateLayer={updateLayer} />}
+      {layer.type !== "shape" && (
+        <SidebarSection title="Placement presets" open><PlaceAtPanel layer={layer} updateLayer={updateLayer} onPresetApplied={onPresetApplied} /></SidebarSection>
+      )}
+      {layer.type === "text" && <SidebarSection title="Text"><TextStylePanel layer={layer} updateLayer={updateLayer} /></SidebarSection>}
+      {layer.type !== "shape" && <LayerAppearance layer={layer} updateLayer={updateLayer} />}
+      {layer.type === "shape" && <SidebarSection title="Shape"><ShapeFields layer={layer} updateLayer={updateLayer} /></SidebarSection>}
 
-      <div className="space-y-3 border-t border-bb-border pt-3">
+      <SidebarSection title="Transform">
         {layer.type === "image" && (
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="size-9 shrink-0 rounded-lg border border-bb-border bg-bb-surface bg-contain bg-center bg-no-repeat"
@@ -131,7 +161,6 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
         )}
         {layer.type === "image" && <ImageCornerControl layer={layer} />}
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-bb-text">Transform</h3>
           {linked && <span className="flex items-center gap-1 text-[11px] text-bb-muted"><Link2 size={13} /> Proportional</span>}
           {layer.type === "text" && <span className="text-[11px] text-bb-muted">Word wrap</span>}
         </div>
@@ -177,7 +206,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
             </div>
           }
         />
-      </div>
+      </SidebarSection>
     </section>
   );
 }
@@ -223,7 +252,6 @@ function PlaceAtPanel({
 }) {
   return (
     <div className="space-y-2">
-      <h4 className="text-[13px] font-semibold text-bb-text">Placement presets</h4>
       <div className="grid grid-cols-2 gap-1.5 [&>button:last-child:nth-child(odd)]:col-span-2">
         {presetsForLayer(layer).map(preset => {
           const center = presetCenter(preset);
@@ -259,7 +287,7 @@ function ShapeFields({
   updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
 }) {
   return (
-    <div className="space-y-1 border-t border-bb-border pt-3">
+    <div className="space-y-1">
       <SidebarRow label="Fill" className="py-2">
         <div className="flex items-center gap-2">
           <input
@@ -402,6 +430,74 @@ function NumberField({ label, value, onChange, unit, step = 0.1, min = -Infinity
   );
 }
 
+function LayerAppearance({ layer, updateLayer }: {
+  layer: Exclude<PrintLayer, ShapePrintLayer>;
+  updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
+}) {
+  const colors = [
+    { key: "backgroundColor" as const, label: "Background", value: layer.backgroundColor },
+    ...(layer.type === "text"
+      ? [{ key: "outlineColor" as const, label: "Outline", value: layer.outlineColor }]
+      : []),
+  ];
+
+  return (
+    <>
+      {colors.map(({ key, label, value }) => (
+        <SidebarSection key={key} title={label}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-bb-muted">Enable {label.toLowerCase()}</span>
+            <SidebarToggle label={`Enable ${label.toLowerCase()}`} checked={!!value}
+              onChange={enabled => updateLayer(layer.id, {
+                [key]: enabled ? "#FFFFFF" : undefined,
+                ...(key === "outlineColor" && layer.type === "text" && enabled
+                  ? { outlineWidth: layer.outlineWidth ?? 2 } : {}),
+              })} />
+          </div>
+          <fieldset disabled={!value} className="min-w-0 space-y-3 disabled:opacity-40">
+            <div inert={!value}>
+              <ColorWheelTrigger title={label} value={value ?? "#FFFFFF"}
+                onApply={color => updateLayer(layer.id, { [key]: color })}
+                className="gap-1.5 px-2 py-1 text-xs [&>span:first-child]:size-6">
+                <span>Change color</span>
+              </ColorWheelTrigger>
+            </div>
+          {key === "backgroundColor" && (
+            <>
+              <SidebarSlider label="Opacity" min={0} max={100} step={1}
+                value={Math.round((layer.backgroundOpacity ?? 1) * 100)}
+                format={v => `${v}%`}
+                onChange={(v, record) => updateLayer(layer.id, { backgroundOpacity: v / 100 }, record)} />
+              {layer.type === "text" && (
+                <>
+                  <NumberField label="Padding" unit="mm" min={0} max={30} step={5}
+                    value={layer.backgroundPadding ?? 0}
+                    onChange={backgroundPadding => {
+                      const styled = { ...layer, backgroundPadding };
+                      updateLayer(layer.id, { backgroundPadding,
+                        transform: { ...layer.transform, ...fitTextTransformToContent(styled) } });
+                    }} />
+                  <SidebarSlider label="Corner radius" min={0}
+                    max={100} step={1}
+                    value={layer.backgroundRadiusPercent ?? textBackgroundRadius(layer) * 200 / Math.min(layer.transform.widthMm, layer.transform.heightMm)}
+                    format={v => `${Math.round(v)}%`}
+                    onChange={(backgroundRadiusPercent, record) => updateLayer(layer.id, { backgroundRadiusPercent }, record)} />
+                </>
+              )}
+            </>
+          )}
+          {key === "outlineColor" && layer.type === "text" && (
+            <NumberField label="Outline width" unit="mm" min={0} step={1}
+              value={layer.outlineWidth ?? 2}
+              onChange={outlineWidth => updateLayer(layer.id, { outlineWidth })} />
+          )}
+          </fieldset>
+        </SidebarSection>
+      ))}
+    </>
+  );
+}
+
 function TextStylePanel({ layer, updateLayer }: {
   layer: TextPrintLayer;
   updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
@@ -413,9 +509,9 @@ function TextStylePanel({ layer, updateLayer }: {
   const bold = layer.fontWeight >= 700;
 
   return (
-    <div className="space-y-3 border-t border-bb-border pt-3">
+    <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-bb-text">Text</h3>
+        <span className="text-xs text-bb-muted">Color</span>
         <ColorWheelTrigger title="Text colour" value={layer.fill} onApply={fill => updateLayer(layer.id, { fill })}
           className="gap-1.5 px-2 py-1 text-xs [&>span:first-child]:size-6">
           <span className="font-mono text-[11px] uppercase">{layer.fill}</span>

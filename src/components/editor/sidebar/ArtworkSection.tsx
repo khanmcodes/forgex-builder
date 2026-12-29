@@ -1,81 +1,76 @@
 "use client";
 
-import { useRef } from "react";
-import { ImageIcon, Type } from "lucide-react";
+import { useRef, useState } from "react";
+import { ImagePlus, Plus } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
 import { requestPatternTool } from "../sewing-pattern/patternToolBridge";
+import { PATTERN_PIECES } from "../sewing-pattern/patternData";
+import { SidebarSelect } from "./ui/SidebarControls";
 
-export function ArtworkSection() {
-  const { addImageLayer, addTextLayer, activePieceId, selectedLayer } =
-    useEditorDesign();
+export function ArtworkSection({ tool }: { tool: "text" | "image" }) {
+  const { addTextLayer, pasteImageFromClipboard, activePieceId, setActivePieceId } = useEditorDesign();
+  const [text, setText] = useState("Your text");
+  const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const selectionLabel =
-    selectedLayer?.type === "text"
-      ? "«Text»"
-      : selectedLayer?.type === "image"
-        ? "«Image»"
-        : selectedLayer?.type === "shape"
-          ? "«Shape»"
-          : null;
+  const isText = tool === "text";
+  const targetPiece = isText && activePieceId === "neck-rib" ? "front" : activePieceId;
+  const Icon = isText ? Plus : ImagePlus;
 
-  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || !file.type.startsWith("image/")) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result);
-      const img = new Image();
-      img.onload = () => {
-        addImageLayer({
-          src,
-          naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
-          name: file.name || "Image",
-          pieceId: activePieceId,
-        });
-        requestPatternTool("select");
-      };
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
-  };
+  function addArtwork() {
+    if (isText) {
+      addTextLayer({ pieceId: targetPiece, text });
+      requestPatternTool("select");
+    } else {
+      fileRef.current?.click();
+    }
+  }
 
   return (
-    <section>
-      <h3 className="mb-0.5 text-[14px] font-semibold text-bb-text">Artwork</h3>
-      <p className="mb-2.5 text-[12px] leading-snug text-bb-muted">
-        {selectionLabel ?? "Add text or an image on the active pattern piece."}
-      </p>
+    <section className="space-y-3">
+      <label className="flex flex-col gap-1.5 text-xs text-bb-muted">
+        Add to
+        <SidebarSelect className="max-w-none" value={targetPiece}
+          onChange={value => setActivePieceId(value as typeof activePieceId)}>
+          {PATTERN_PIECES.filter(piece => !isText || piece.id !== "neck-rib").map(piece => <option key={piece.id} value={piece.id}>{piece.label}</option>)}
+        </SidebarSelect>
+      </label>
       <input
+        hidden
         ref={fileRef}
         type="file"
         accept="image/*"
-        className="hidden"
-        onChange={onFileChange}
+        onChange={async event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file && await pasteImageFromClipboard(file)) requestPatternTool("select");
+        }}
       />
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          data-tooltip="Upload an image to the selected piece"
-          onClick={() => fileRef.current?.click()}
-          className="bb-button bb-surface-button flex items-center justify-center gap-2 py-2.5 text-[13px]"
-        >
-          <ImageIcon className="h-4 w-4 text-bb-muted" strokeWidth={1.75} />
-          Image
-        </button>
-        <button
-          type="button"
-          data-tooltip="Add text to the selected piece"
-          onClick={() => {
-            addTextLayer({ pieceId: activePieceId });
-            requestPatternTool("select");
+      {isText ? (
+        <label className="flex flex-col gap-1.5 text-xs text-bb-muted">Text
+          <input aria-label="New text" value={text} onChange={event => setText(event.target.value)}
+            className="h-10 w-full rounded-md border border-bb-border bg-bb-surface px-3 text-sm text-bb-text" />
+        </label>
+      ) : (
+        <button type="button" onClick={() => fileRef.current?.click()}
+          onDragOver={event => { event.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={async event => {
+            event.preventDefault();
+            setDragOver(false);
+            const file = [...event.dataTransfer.files].find(file => file.type.startsWith("image/"));
+            if (file && await pasteImageFromClipboard(file)) requestPatternTool("select");
           }}
-          className="bb-button bb-surface-button flex items-center justify-center gap-2 py-2.5 text-[13px]"
-        >
-          <Type className="h-4 w-4 text-bb-muted" strokeWidth={1.75} />
-          Text
+          className={`bb-button flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-sm ${dragOver ? "border-bb-accent bg-bb-surface-raised" : "border-bb-border bg-bb-surface"}`}>
+          <ImagePlus size={24} />
+          <span>Drop your image here</span>
+          <span className="text-xs text-bb-muted">or click to browse</span>
         </button>
-      </div>
+      )}
+      <button type="button" onClick={addArtwork}
+        className="bb-button bb-primary flex min-h-10 w-full items-center justify-center gap-2 text-[13px]">
+        <Icon size={17} />
+        {isText ? "Add text" : "Upload image"}
+      </button>
     </section>
   );
 }

@@ -21,9 +21,9 @@ import { registerPatternToolController } from "./patternToolBridge";
 export type PatternTool = "select" | "image" | "text";
 
 /** User-facing zoom UI (100 = default framed view of the pattern). */
-export const PATTERN_ZOOM_MIN = 80;
+export const PATTERN_ZOOM_MIN = 100;
 export const PATTERN_ZOOM_MAX = 500;
-export const PATTERN_ZOOM_DEFAULT = 100;
+export const PATTERN_ZOOM_DEFAULT = PATTERN_ZOOM_MIN;
 /** At 100% UI zoom, show the pattern 15% smaller than a tight fit. */
 export const PATTERN_DEFAULT_FIT_SCALE = 0.85;
 
@@ -34,14 +34,16 @@ export function clampPatternZoom(z: number) {
 const RULER_INSET_LEFT = 28;
 const RULER_INSET_TOP = 24;
 
-// Compact panes already reserve separate space for the toolbars.
+// The floating controls occupy the bottom of the dotted canvas at every size.
+export const PATTERN_DOCK_SPACE = 64;
+
 function viewportArea(width: number, height: number) {
-  const compact = width < 560 || height < 400;
-  const padding = compact ? 12 : 40;
+  // Interpolate the framing so the sheet never jumps at a divider breakpoint.
+  const room = Math.max(0, Math.min(1, (width - 480) / 240, (height - 320) / 240));
   return {
-    width: Math.max(1, width - RULER_INSET_LEFT - padding),
-    height: Math.max(1, height - RULER_INSET_TOP - padding),
-    fit: compact ? 0.94 : PATTERN_DEFAULT_FIT_SCALE,
+    width: Math.max(1, width - RULER_INSET_LEFT - 12 - 28 * room),
+    height: Math.max(1, height - RULER_INSET_TOP - PATTERN_DOCK_SPACE),
+    fit: 0.94 + (PATTERN_DEFAULT_FIT_SCALE - 0.94) * room,
   };
 }
 
@@ -91,6 +93,15 @@ export function computePatternPan(
   };
 }
 
+// The centred offset is half the available travel on each axis.
+// Keep a fitting axis centred and stop an overflowing axis at either sheet edge.
+function boundedPan(pan: PanState, width: number, height: number, renderZoom: number) {
+  const center = computePatternPan(width, height, renderZoom);
+  const limit = (offset: number, middle: number) =>
+    middle >= 0 ? middle : Math.max(2 * middle, Math.min(0, offset));
+  return { x: limit(pan.x, center.x), y: limit(pan.y, center.y) };
+}
+
 export type ZoomAnchorPoint = { clientX: number; clientY: number };
 
 type PanState = { x: number; y: number };
@@ -98,6 +109,10 @@ type PanState = { x: number; y: number };
 type PatternViewportContextValue = {
   zoom: number;
   setZoomAnchored: (
+    z: number | ((prev: number) => number),
+    anchor?: ZoomAnchorPoint,
+  ) => void;
+  smoothZoomAnchored: (
     z: number | ((prev: number) => number),
     anchor?: ZoomAnchorPoint,
   ) => void;
@@ -171,6 +186,14 @@ export function PatternViewportProvider({
   const fitBaselineRef = useRef(fitBaselineZoom);
   const commitRafRef = useRef(0);
   const pendingCommitRef = useRef(false);
+  const zoomAnimation = useRef(0);
+  const zoomTarget = useRef<number | null>(null);
+
+  const cancelZoomAnimation = useCallback(() => {
+    cancelAnimationFrame(zoomAnimation.current);
+    zoomAnimation.current = 0;
+    zoomTarget.current = null;
+  }, []);
 
   useEffect(() => {
     zoomRef.current = zoom;
@@ -186,8 +209,12 @@ export function PatternViewportProvider({
 
   const applyDomTransform = useCallback(() => {
     const sheet = sheetElRef.current;
-    const scale =
-      displayZoomToRenderPercent(zoomRef.current, fitBaselineRef.current) / 100;
+    const renderZoom = displayZoomToRenderPercent(zoomRef.current, fitBaselineRef.current);
+    const scale = renderZoom / 100;
+    const size = lastSize.current;
+    if (size) {
+      panRef.current = boundedPan(panRef.current, size.width, size.height, renderZoom);
+    }
     const { x, y } = panRef.current;
     if (sheet) {
       sheet.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
@@ -224,13 +251,14 @@ export function PatternViewportProvider({
 
   const setPan = useCallback(
     (next: PanState | ((prev: PanState) => PanState)) => {
+      cancelZoomAnimation();
       const resolved =
         typeof next === "function" ? next(panRef.current) : next;
       panRef.current = resolved;
       applyDomTransform();
       scheduleCommit();
     },
-    [applyDomTransform, scheduleCommit],
+    [applyDomTransform, scheduleCommit, cancelZoomAnimation],
   );
 
   const setZoomAnchored = useCallback(
@@ -242,7 +270,7 @@ export function PatternViewportProvider({
       const currentZoom = zoomRef.current;
       const resolved =
         typeof next === "function" ? next(currentZoom) : next;
-      const clamped = clampPatternZoom(resolved);
+      const clamped = Math.max(PATTERN_ZOOM_MIN, Math.min(PATTERN_ZOOM_MAX, resolved));
       if (clamped === currentZoom) return;
 
       const baseline = fitBaselineRef.current;
@@ -272,6 +300,31 @@ export function PatternViewportProvider({
     [applyDomTransform, scheduleCommit],
   );
 
+  const smoothZoomAnchored = useCallback((
+    next: number | ((prev: number) => number),
+    anchor?: ZoomAnchorPoint,
+  ) => {
+    const base = zoomTarget.current ?? zoomRef.current;
+    const target = clampPatternZoom(typeof next === "function" ? next(base) : next);
+    cancelZoomAnimation();
+    zoomTarget.current = target;
+    const start = zoomRef.current;
+    const began = performance.now();
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
+    const tick = (now: number) => {
+      const progress = duration ? Math.min(1, (now - began) / duration) : 1;
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setZoomAnchored(start + (target - start) * eased, anchor);
+      if (progress < 1) zoomAnimation.current = requestAnimationFrame(tick);
+      else {
+        zoomAnimation.current = 0;
+        zoomTarget.current = null;
+        flushViewport();
+      }
+    };
+    zoomAnimation.current = requestAnimationFrame(tick);
+  }, [cancelZoomAnimation, setZoomAnchored, flushViewport]);
+
   const getViewportLive = useCallback(() => {
     const renderScale =
       displayZoomToRenderPercent(zoomRef.current, fitBaselineRef.current) / 100;
@@ -297,6 +350,7 @@ export function PatternViewportProvider({
       if (!el) return;
       const { width, height } = el.getBoundingClientRect();
       if (width < 10 || height < 10) return;
+      cancelZoomAnimation();
       const previous = lastSize.current;
       const previousFit = fitBaselineRef.current;
       lastSize.current = { width, height };
@@ -319,7 +373,7 @@ export function PatternViewportProvider({
       setZoom(clamped);
       setPanState({ ...panRef.current });
     },
-    [applyDomTransform],
+    [applyDomTransform, cancelZoomAnimation],
   );
 
   const fitToView = useCallback(() => {
@@ -337,6 +391,7 @@ export function PatternViewportProvider({
   useEffect(() => {
     return () => {
       if (commitRafRef.current) cancelAnimationFrame(commitRafRef.current);
+      cancelAnimationFrame(zoomAnimation.current);
     };
   }, []);
 
@@ -344,6 +399,7 @@ export function PatternViewportProvider({
     () => ({
       zoom,
       setZoomAnchored,
+      smoothZoomAnchored,
       renderZoomPercent,
       pan,
       setPan,
@@ -373,6 +429,7 @@ export function PatternViewportProvider({
       fitToView,
       syncLayoutAtDisplayZoom,
       setZoomAnchored,
+      smoothZoomAnchored,
       setPan,
       getViewportLive,
       registerSheetElement,

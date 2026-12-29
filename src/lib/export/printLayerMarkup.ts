@@ -1,3 +1,4 @@
+import { textBackgroundRadius } from "@/lib/designDocument";
 import { imageFrame } from "@/lib/printImageFrame";
 import {
   imageFlipTransform,
@@ -39,7 +40,7 @@ function textLayerMarkup(layer: TextPrintLayer, widthMm: number, heightMm: numbe
     ? ` transform="translate(${widthMm}, 0) scale(-1, 1)"`
     : "";
 
-  return `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${widthMm}" height="${heightMm}"/></clipPath></defs><g clip-path="url(#${clipId})"${mirror}><text xml:space="preserve" font-family="${quoteFontFamily(layer.fontFamily)}" font-size="${layout.fontMm}" font-weight="${layer.fontWeight}" font-style="${layer.italic ? "italic" : "normal"}" fill="${esc(layer.fill)}" text-anchor="${layout.anchor}" dominant-baseline="alphabetic"${letterSpacingAttr}>${tspans}</text></g>`;
+  return `<defs><clipPath id="${clipId}"><rect x="0" y="0" width="${widthMm}" height="${heightMm}"/></clipPath></defs><g clip-path="url(#${clipId})"${mirror}>${layer.backgroundColor ? `<rect width="${widthMm}" height="${heightMm}" fill="${esc(layer.backgroundColor)}" fill-opacity="${layer.backgroundOpacity ?? 1}" rx="${textBackgroundRadius(layer)}"/>` : ""}<text stroke="${esc(layer.outlineColor ?? "none")}" stroke-width="${layer.outlineColor ? layer.outlineWidth ?? 0.6 : 0}" stroke-linejoin="round" paint-order="stroke fill" xml:space="preserve" font-family="${quoteFontFamily(layer.fontFamily)}" font-size="${layout.fontMm}" font-weight="${layer.fontWeight}" font-style="${layer.italic ? "italic" : "normal"}" fill="${esc(layer.fill)}" text-anchor="${layout.anchor}" dominant-baseline="alphabetic"${letterSpacingAttr}>${tspans}</text></g>`;
 }
 
 function singleLayerMarkup(layer: PrintLayer): string {
@@ -55,7 +56,7 @@ function singleLayerMarkup(layer: PrintLayer): string {
     const frame = imageFrame(layer);
     const clip = `image-frame-${esc(layer.id)}`;
     // Both href + xlink:href for Illustrator / older SVG viewers.
-    inner = `<defs><clipPath id="${clip}"><rect width="${widthMm}" height="${heightMm}" rx="${frame.radius}"/></clipPath></defs><g clip-path="url(#${clip})"><image${flip ? ` transform="${flip}"` : ""} href="${src}" xlink:href="${src}" x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" preserveAspectRatio="xMidYMid meet"/></g>`;
+    inner = `<defs><clipPath id="${clip}"><rect width="${widthMm}" height="${heightMm}" rx="${frame.radius}"/></clipPath></defs><g clip-path="url(#${clip})">${layer.backgroundColor ? `<rect width="${widthMm}" height="${heightMm}" fill="${esc(layer.backgroundColor)}" fill-opacity="${layer.backgroundOpacity ?? 1}" rx="0"/>` : ""}<image${flip ? ` transform="${flip}"` : ""} href="${src}" xlink:href="${src}" x="${frame.x}" y="${frame.y}" width="${frame.width}" height="${frame.height}" preserveAspectRatio="xMidYMid meet"/></g>`;
   } else if (layer.type === "text") {
     inner = textLayerMarkup(layer, widthMm, heightMm);
   } else if (layer.type === "shape" && layer.shapeKind === "rect") {

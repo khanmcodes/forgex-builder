@@ -23,7 +23,7 @@ export const PIECE_COLOR_IDS: PatternPieceId[] = [
 ];
 
 /** Body panels that receive the fabric gradient in gradient mode. */
-export const GRADIENT_PIECE_IDS: PatternPieceId[] = ["front", "back"];
+export const GRADIENT_PIECE_IDS: PatternPieceId[] = [...PIECE_COLOR_IDS];
 
 /** Accents that stay solid (and independently editable) in gradient mode. */
 export const SOLID_ACCENT_PIECE_IDS: PatternPieceId[] = [

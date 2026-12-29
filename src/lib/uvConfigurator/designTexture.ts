@@ -159,9 +159,9 @@ export type CompositeFabricOpts = {
 export function decalStampContentKey(decal: UvDecal, texSize: number): string {
   const { layer } = decal;
   const content = layer.type === "text"
-    ? [layer.text, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
+    ? [layer.text, layer.backgroundColor, layer.backgroundOpacity, layer.backgroundPadding, layer.backgroundRadius, layer.backgroundRadiusPercent, layer.outlineColor, layer.outlineWidth, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
        layer.lineHeight, layer.letterSpacing, layer.align, layer.uppercase, layer.italic]
-    : layer.type === "image" ? [layer.src, layer.crop, layer.cornerRadius] : [];
+    : layer.type === "image" ? [layer.src, layer.backgroundColor, layer.backgroundOpacity, layer.crop, layer.cornerRadius] : [];
   return JSON.stringify([decal.id, decal.type, texSize, decal.w, decal.h,
     layer.transform.widthMm, layer.transform.heightMm, ...content]);
 }

@@ -1,3 +1,4 @@
+import { textBackgroundRadius } from "@/lib/designDocument";
 import type { TextPrintLayer } from "@/lib/designDocument";
 import {
   layoutTextMm,
@@ -33,7 +34,7 @@ export function getTextLayerSvgLayout(
     fontMm * SVG_ALPHABETIC_FROM_CENTER;
   const anchor =
     layer.align === "left" ? "start" : layer.align === "right" ? "end" : "middle";
-  const inset = Math.max(0, Math.min(TEXT_PAD_X_MM, (widthMm - blockWidthMm) / 2));
+  const inset = Math.max(0, Math.min(TEXT_PAD_X_MM + (layer.backgroundPadding ?? 0), (widthMm - blockWidthMm) / 2));
   const x = layer.align === "left" ? inset : layer.align === "right" ? widthMm - inset : widthMm / 2;
 
   return {
@@ -77,11 +78,26 @@ export function drawTextLayer(
   const layout = getTextLayerSvgLayout(layer, widthMm, heightMm, layer.id);
   ctx.save();
   ctx.scale(width / widthMm, height / heightMm);
+  if (layer.backgroundColor) {
+    ctx.save();
+    ctx.globalAlpha *= layer.backgroundOpacity ?? 1;
+    ctx.fillStyle = layer.backgroundColor;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, widthMm, heightMm, textBackgroundRadius(layer));
+    ctx.fill();
+    ctx.restore();
+  }
   setTextCanvasFont(ctx, layer, layout.fontMm);
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = layout.anchor === "middle" ? "center" : layout.anchor;
   ctx.fillStyle = layer.fill;
   layout.lines.forEach((line, index) => {
+    if (layer.outlineColor) {
+      ctx.strokeStyle = layer.outlineColor;
+      ctx.lineWidth = layer.outlineWidth ?? 0.6;
+      ctx.lineJoin = "round";
+      ctx.strokeText(line, layout.x, layout.firstBaselineY + index * layout.lineHeight);
+    }
     ctx.fillText(line, layout.x, layout.firstBaselineY + index * layout.lineHeight);
   });
   ctx.restore();

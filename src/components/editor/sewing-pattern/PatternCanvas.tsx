@@ -49,6 +49,7 @@ import {
 } from "@/lib/pieceColors";
 
 type PatternCanvasProps = {
+  focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   fabricColor: string;
   pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
@@ -61,6 +62,7 @@ const CENTER_LINE = "var(--bb-piece-guide)";
 const subscribeToHydration = () => () => {};
 
 export function PatternCanvas({
+  focusLayerRequest,
   fabricColor,
   pieceColors,
   colorMode,
@@ -91,7 +93,6 @@ export function PatternCanvas({
   const moveOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const {
-    pan,
     setPan,
     unit,
     showAnnotations,
@@ -99,7 +100,7 @@ export function PatternCanvas({
     pxPerCm,
     viewportRef,
     setZoomAnchored,
-    renderZoomPercent,
+    smoothZoomAnchored,
     syncLayoutAtDisplayZoom,
     getViewportLive,
     registerSheetElement,
@@ -118,6 +119,7 @@ export function PatternCanvas({
     | {
         kind: "move";
         layerId: string;
+        partner?: PrintLayer;
         /** Pointer offset from layer top-left in global pattern mm. */
         grabDx: number;
         grabDy: number;
@@ -142,13 +144,72 @@ export function PatternCanvas({
   const pendingPlaceRef = useRef<{ xMm: number; yMm: number; pieceId: PatternPieceId } | null>(
     null,
   );
-  const scale = renderZoomPercent / 100;
   // Prefer live refs so a React commit can't overwrite a newer DOM transform.
   const liveViewport = getViewportLive();
 
   const svgMetrics = useMemo(() => patternSvgMetrics(), []);
   const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
+
+  const lastFocusedRequest = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusLayerRequest || lastFocusedRequest.current === focusLayerRequest.token) return;
+    const layer = layers.find(item => item.id === focusLayerRequest.id);
+    if (!layer) return;
+    let frame = 0;
+    let stopped = false;
+    const el = viewportRef.current;
+    if (!el) return;
+    const stop = () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      flushViewport();
+    };
+    frame = requestAnimationFrame(() => {
+      if (el.clientWidth < 10 || el.clientHeight < 10) return;
+      lastFocusedRequest.current = focusLayerRequest.token;
+      if (focusLayerRequest.onlyIfZoomed && getViewportLive().zoom <= 100) return;
+      const center = pieceLocalToGlobalMm(layer.pieceId,
+        layer.transform.xMm + layer.transform.widthMm / 2,
+        layer.transform.yMm + layer.transform.heightMm / 2);
+      if (!center) return;
+      syncLayoutAtDisplayZoom(getViewportLive().zoom);
+      const start = getViewportLive();
+      const availableW = Math.max(1, el.clientWidth - PATTERN_RULER_INSET_LEFT - 24);
+      const availableH = Math.max(1, el.clientHeight - PATTERN_RULER_INSET_TOP - 64);
+      const zoom = 150;
+      const endScale = start.renderScale * zoom / start.zoom;
+      const [minX, minY] = svgMetrics.viewBox.split(/\s+/).map(Number);
+      const target = {
+        x: availableW / 2 - (center.xMm - minX) * pxPerCm / MM_PER_CM * endScale,
+        y: availableH / 2 - (center.yMm - minY) * pxPerCm / MM_PER_CM * endScale,
+      };
+      const began = performance.now();
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
+      const animate = (now: number) => {
+        if (stopped) return;
+        const progress = duration ? Math.min(1, (now - began) / duration) : 1;
+        const eased = progress * progress * (3 - 2 * progress);
+        setZoomAnchored(start.zoom + (zoom - start.zoom) * eased);
+        setPan({
+          x: start.pan.x + (target.x - start.pan.x) * eased,
+          y: start.pan.y + (target.y - start.pan.y) * eased,
+        });
+        if (progress < 1) frame = requestAnimationFrame(animate);
+        else flushViewport();
+      };
+      frame = requestAnimationFrame(animate);
+    });
+    el.addEventListener("pointerdown", stop, { once: true });
+    el.addEventListener("wheel", stop, { once: true });
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      el.removeEventListener("pointerdown", stop);
+      el.removeEventListener("wheel", stop);
+    };
+  }, [focusLayerRequest, layers, viewportRef, svgMetrics, pxPerCm, syncLayoutAtDisplayZoom,
+    getViewportLive, setZoomAnchored, setPan, flushViewport]);
 
   const patternPointFromEvent = useCallback(
     (clientX: number, clientY: number) => {
@@ -269,6 +330,9 @@ export function PatternCanvas({
           dragRef.current = {
             kind: "move",
             layerId: layer.id,
+            partner: layer.sleeveSyncId
+              ? layers.find(other => other.id !== layer.id && other.sleeveSyncId === layer.sleeveSyncId)
+              : undefined,
             grabDx: globalTopLeft ? pt.xMm - globalTopLeft.xMm : 0,
             grabDy: globalTopLeft ? pt.yMm - globalTopLeft.yMm : 0,
             widthMm: layer.transform.widthMm,
@@ -318,6 +382,7 @@ export function PatternCanvas({
     [
       activeTool,
       addTextLayer,
+      layers,
       beginPanDrag,
       hitTestLayer,
       patternPointFromEvent,
@@ -381,6 +446,10 @@ export function PatternCanvas({
             { pieceId: targetPiece, transform },
             false,
           );
+          if (drag.partner && layer.sleeveSyncId) {
+            updateLayer(drag.partner.id, { transform: { ...drag.partner.transform } }, false);
+            drag.partner = undefined;
+          }
         } else {
           updateLayerTransform(
             drag.layerId,
@@ -586,7 +655,7 @@ export function PatternCanvas({
       // Trackpad pinch (and ctrl/meta+wheel) → zoom; otherwise pan the view.
       if (e.ctrlKey || e.metaKey) {
         const delta = e.deltaY > 0 ? -10 : 10;
-        setZoomAnchored((z) => z + delta, {
+        smoothZoomAnchored((z) => z + delta, {
           clientX: e.clientX,
           clientY: e.clientY,
         });
@@ -597,7 +666,7 @@ export function PatternCanvas({
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [selectedIsText, setPan, setZoomAnchored, viewportRef]);
+  }, [selectedIsText, setPan, smoothZoomAnchored, viewportRef]);
 
   // Pinch-to-zoom via two simultaneous touch pointers.
   useEffect(() => {
@@ -853,7 +922,7 @@ export function PatternCanvas({
                 floodOpacity="0.22"
               />
             </filter>
-            {colorMode === "gradient" && ["front", "back"].map(id => {
+            {colorMode === "gradient" && PATTERN_PIECES.map(({ id }) => {
               const gradient = gradientForPiece(fabricGradient, id);
               if (!gradient) return null;
               return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2="100%" gradientUnits="objectBoundingBox">
@@ -911,8 +980,8 @@ export function PatternCanvas({
         <TextLayerInlineEditor
           key={editingTextLayer.id}
           layer={editingTextLayer}
-          pan={pan}
-          scale={scale}
+          pan={liveViewport.pan}
+          scale={liveViewport.renderScale}
           pxPerCm={pxPerCm}
           onChange={(text) => {
             updateLayer(

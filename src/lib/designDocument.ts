@@ -19,6 +19,9 @@ export type PrintTransform = {
 };
 
 export type PrintLayerBase = {
+  backgroundColor?: string;
+  backgroundOpacity?: number;
+  sleeveSyncId?: string;
   id: string;
   name: string;
   side: PrintSide;
@@ -50,6 +53,11 @@ export function imageFlipTransform(layer: ImagePrintLayer) {
 
 export type TextPrintLayer = PrintLayerBase & {
   type: "text";
+  backgroundPadding?: number;
+  backgroundRadius?: number;
+  backgroundRadiusPercent?: number;
+  outlineColor?: string;
+  outlineWidth?: number;
   text: string;
   fontFamily: string;
   fontSize: number;
@@ -200,4 +208,12 @@ export const PATTERN_PIECE_IDS = PATTERN_PIECES.map(
 
 export function isPatternPieceId(id: string): id is PatternPieceId {
   return PATTERN_PIECE_IDS.includes(id as PatternPieceId);
+}
+
+// Older documents store the radius in millimetres.
+export function textBackgroundRadius(layer: TextPrintLayer): number {
+  const half = Math.min(layer.transform.widthMm, layer.transform.heightMm) / 2;
+  return layer.backgroundRadiusPercent == null
+    ? Math.min(half, layer.backgroundRadius ?? 0)
+    : Math.max(0, Math.min(100, layer.backgroundRadiusPercent)) * half / 100;
 }

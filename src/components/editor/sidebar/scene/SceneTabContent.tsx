@@ -1,4 +1,5 @@
 "use client";
+import { SidebarSection } from "../ui/SidebarSection";
 import { KeyLightSection } from "../KeyLightSection";
 import {
   SidebarRow,
@@ -66,9 +67,8 @@ export function SceneTabContent({
   };
 
   return (
-    <div className="flex flex-col gap-1 pb-2">
-      <section>
-        <h3 className="pb-2 text-[14px] font-semibold text-bb-text">Backdrop</h3>
+    <div className="flex flex-col gap-3 pb-2">
+      <SidebarSection title="Backdrop" open>
 
         <SidebarRow label="Studio HDRI">
           <SidebarToggle
@@ -134,18 +134,17 @@ export function SceneTabContent({
           onSelect={onBackdropColorChange}
           pickerTitle="Backdrop colour"
         />
-      </section>
-      <KeyLightSection
+      </SidebarSection>
+      <SidebarSection title="Lighting"><KeyLightSection
         side={scene.keyLightSide}
         height={scene.keyLightHeight}
         power={scene.keyLightPower}
         onSideChange={(keyLightSide) => onPatch({ keyLightSide })}
         onHeightChange={(keyLightHeight) => onPatch({ keyLightHeight })}
         onPowerChange={(keyLightPower) => onPatch({ keyLightPower })}
-      />
+      /></SidebarSection>
 
-      <section className="border-t border-bb-border pt-2">
-        <h3 className="pb-2 text-[14px] font-semibold text-bb-text">Details</h3>
+      <SidebarSection title="Rotation">
 
         <SidebarRow label="Auto-rotate 3D">
           <SidebarToggle
@@ -154,15 +153,15 @@ export function SceneTabContent({
             onChange={setAutoRotate}
           />
         </SidebarRow>
-      </section>
+      </SidebarSection>
 
-      <div className="mt-3 border-t border-bb-border pt-3">
+      <SidebarSection title="Defaults">
         <DefaultSettingsSection
           onSave={onSaveDefaults}
           onRestore={onRestoreDefaults}
           onFactory={onRestoreFactory}
         />
-      </div>
+      </SidebarSection>
     </div>
   );
 }

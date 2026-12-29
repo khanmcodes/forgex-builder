@@ -29,7 +29,6 @@ import {
   auditGarmentMeshes,
   detachMeshMaterials,
   garmentHasDedicatedPieceMeshes,
-  resolveMeshPieceId,
 } from "@/lib/garmentMeshRegistry";
 import {
   resolveMeshFabricTint,
@@ -841,23 +840,6 @@ function PreviewExportRegistrar() {
   return null;
 }
 
-// Fractional regions also support GLBs exported as one combined shirt mesh.
-const PART_REGIONS: Record<GarmentPreviewView, [number, number, number, number]> = {
-  front: [0.2, 0.8, 0, 1],
-  back: [0.2, 0.8, 0, 1],
-  right: [0, 0.3, 0.5, 1],
-  left: [0.7, 1, 0.5, 1],
-  collar: [0.36, 0.64, 0.8, 1],
-};
-
-const VIEW_PIECES = {
-  front: "front",
-  back: "back",
-  right: "sleeve-right",
-  left: "sleeve-left",
-  collar: "neck-rib",
-} as const;
-
 function FramingDirector({
   glbUrl,
   resetToken,
@@ -886,55 +868,13 @@ function FramingDirector({
       const whole = bounds.getSize().box.clone();
       if (whole.isEmpty()) return;
       const region = whole.clone();
-      if (!view360) {
-        const piece = new THREE.Box3();
-        scene.updateMatrixWorld(true);
-        scene.traverse((object) => {
-          if (object instanceof THREE.Mesh && resolveMeshPieceId(object) === VIEW_PIECES[previewView]) {
-            piece.expandByObject(object);
-          }
-        });
-        if (!piece.isEmpty()) {
-          region.copy(piece);
-        } else {
-          const [xMin, xMax, yMin, yMax] = PART_REGIONS[previewView];
-          const extent = whole.getSize(new THREE.Vector3());
-          region.min.x = whole.min.x + extent.x * xMin;
-          region.max.x = whole.min.x + extent.x * xMax;
-          region.min.y = whole.min.y + extent.y * yMin;
-          region.max.y = whole.min.y + extent.y * yMax;
-        }
-      }
-
       const target = region.getCenter(new THREE.Vector3());
-      const polar = !view360 && previewView === "collar" ? Math.PI / 3 : PREVIEW_CAMERA.polar;
+      const polar = PREVIEW_CAMERA.polar;
       const azimuth = view360 ? controls.getAzimuthalAngle() : PREVIEW_VIEW_AZIMUTH[previewView];
       const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       const tanHorizontal = tanVertical * (size.width / Math.max(1, size.height));
-      let distance = 0;
-      if (view360) {
-        const { x, y, z } = whole.getSize(new THREE.Vector3());
-        distance = turntableDistance(x, y, z, polar, tanHorizontal, tanVertical);
-      } else {
-        const direction = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth);
-        const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
-        const up = new THREE.Vector3().crossVectors(direction, right).normalize();
-        // Compact panels reserve space outside the canvas for the angle and orbit controls.
-        const compactFrame = size.width < 560 || size.height < 436;
-        const fitWidth = tanHorizontal * (compactFrame ? 0.88 : 0.78);
-        const fitHeight = tanVertical * (compactFrame ? 0.84 : 0.7);
-        for (const x of [region.min.x, region.max.x]) {
-          for (const y of [region.min.y, region.max.y]) {
-            for (const z of [region.min.z, region.max.z]) {
-              const offset = new THREE.Vector3(x, y, z).sub(target);
-              const depth = offset.dot(direction);
-              distance = Math.max(distance,
-                depth + Math.abs(offset.dot(right)) / fitWidth,
-                depth + Math.abs(offset.dot(up)) / fitHeight);
-            }
-          }
-        }
-      }
+      const { x, y, z } = whole.getSize(new THREE.Vector3());
+      const distance = turntableDistance(x, y, z, polar, tanHorizontal, tanVertical);
       const startTarget = controls.target.clone();
       const startOrbit = new THREE.Spherical().setFromVector3(
         camera.position.clone().sub(startTarget),

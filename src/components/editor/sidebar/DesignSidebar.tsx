@@ -1,29 +1,40 @@
 "use client";
 
-import { ChevronUp, X } from "lucide-react";
+import { Blend, Box, ImageIcon, PaintBucket, Type, X } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
 import { useRef, useLayoutEffect } from "react";
 import { cn } from "@/lib/cn";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
+import type { PrintLayer } from "@/lib/designDocument";
 import type { PieceColors } from "@/lib/pieceColors";
 import type { PlaceAtPreset } from "@/lib/placeAtPresets";
+import { SidebarAccordion, SidebarSection } from "./ui/SidebarSection";
 import { TransformSection } from "./TransformSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
+import { ArtworkSection } from "./ArtworkSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { SceneTabContent } from "./scene/SceneTabContent";
 
+const tools = [
+  { id: "color", label: "Color", icon: PaintBucket },
+  { id: "gradient", label: "Gradient", icon: Blend },
+  { id: "text", label: "Text", icon: Type },
+  { id: "image", label: "Image", icon: ImageIcon },
+  { id: "scene", label: "Scene", icon: Box },
+] as const;
+
+export type EditorTool = (typeof tools)[number]["id"];
+
 type DesignSidebarProps = {
+  onLayerSelect: (layer: PrintLayer) => void;
   onPresetApplied: (pieceId: PlaceAtPreset["pieceId"]) => void;
   className?: string;
-  compact: boolean;
   open: boolean;
   onClose: () => void;
-  activeTab: "design" | "scene";
-  onTabChange: (tab: "design" | "scene") => void;
-  fabricColor: string;
-  onFabricColorChange: (color: string) => void;
+  activeTool: EditorTool;
+  onToolChange: (tool: EditorTool) => void;
   pieceColors: PieceColors;
   onPieceColorsChange: (colors: PieceColors) => void;
   colorMode: "solid" | "gradient";
@@ -44,15 +55,13 @@ type DesignSidebarProps = {
 };
 
 export function DesignSidebar({
+  onLayerSelect,
   onPresetApplied,
   className,
-  compact,
   open,
   onClose,
-  activeTab,
-  onTabChange,
-  fabricColor,
-  onFabricColorChange,
+  activeTool,
+  onToolChange,
   pieceColors,
   onPieceColorsChange,
   colorMode,
@@ -71,86 +80,84 @@ export function DesignSidebar({
   onRestoreDefaults,
   onRestoreFactory,
 }: DesignSidebarProps) {
-  const {selectedLayerId, layers} = useEditorDesign();
-  const expanded = !compact || open;
+  const { selectedLayer, layers } = useEditorDesign();
+  const artwork = activeTool === "text" || activeTool === "image";
+  const editing = selectedLayer && (selectedLayer.type === activeTool ||
+    (selectedLayer.type === "shape" && activeTool === "image"));
   const scroll = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { scroll.current?.scrollTo(0, 0); }, [activeTab, selectedLayerId]);
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo(0, 0);
+  }, [activeTool, selectedLayer?.id, open]);
+
   return (
     <aside aria-label="Editor settings" data-keep-layer-selection
-      className={cn(
-        "flex min-h-0 flex-col border-l border-bb-border bg-bb-panel",
-        className,
-      )}
+      className={cn("flex min-h-0 border-bb-border bg-bb-panel", className)}
     >
-      <div className="bb-inspector-tabs flex shrink-0 border-b border-bb-border">
-        {(["design", "scene"] as const).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            aria-controls="editor-settings"
-            aria-expanded={compact ? expanded && activeTab === tab : undefined}
-            onClick={() => compact && open && activeTab === tab ? onClose() : onTabChange(tab)}
-            aria-pressed={expanded && activeTab === tab}
-            className={cn(
-              "relative flex-1 py-3 text-center text-[14px] font-medium capitalize",
-              expanded && activeTab === tab
-                ? "text-bb-text"
-                : "text-bb-muted hover:text-bb-text",
-            )}
-          >
-            {tab}
-            {!expanded && <ChevronUp size={15} aria-hidden="true" />}
-            {expanded && activeTab === tab && (
-              <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-bb-accent" />
-            )}
-          </button>
-        ))}
-        {compact && open && (
-          <button type="button" aria-label="Collapse settings" onClick={onClose}
-            className="bb-button bb-quiet grid w-11 place-items-center">
-            <X size={18} />
-          </button>
-        )}
-      </div>
+      <nav aria-label="Editor tools" className="bb-tool-rail bb-scrollbar">
+        {tools.map(({ id, label, icon: Icon }) => {
+          const active = open && activeTool === id;
+          return (
+            <button key={id} type="button" aria-controls="editor-settings"
+              aria-expanded={active} onClick={() => active ? onClose() : onToolChange(id)}
+              className={cn(
+                "bb-button flex flex-col items-center justify-center gap-1 text-[11px]",
+                active ? "font-semibold" : "bb-quiet",
+              )}>
+              <Icon size={21} strokeWidth={1.8} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      <div id="editor-settings" hidden={!expanded} ref={scroll} className="bb-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-        {activeTab === "design" ? (
-          <div className="flex flex-col gap-4">
-            <TransformSection key={selectedLayerId} onPresetApplied={onPresetApplied} />
-            {selectedLayerId && <LayersSection />}
-            <div hidden={!!selectedLayerId}>
-            <FabricSection
-              fabricColor={fabricColor}
-              onFabricColorChange={onFabricColorChange}
-              pieceColors={pieceColors}
-              onPieceColorsChange={onPieceColorsChange}
-              colorMode={colorMode}
-              onColorModeChange={onColorModeChange}
-              fabricGradient={fabricGradient}
-              onFabricGradientChange={onFabricGradientChange}
-            />
-            <AppearanceSection
-              scene={previewScene}
-              onPatch={onPreviewScenePatch}
-            />
+      <div id="editor-settings" inert={!open} className="min-h-0 min-w-0">
+        <header className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border pl-4 pr-1">
+          <h2 className="text-base font-semibold">{tools.find(tool => tool.id === activeTool)?.label}</h2>
+          <button type="button" aria-label="Collapse settings" onClick={onClose}
+            className="bb-button bb-quiet grid size-9 place-items-center">
+            <X size={17} />
+          </button>
+        </header>
+        <div ref={scroll} className="bb-settings-body bb-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          <SidebarAccordion tab={activeTool}>
+            <div hidden={activeTool !== "color" && activeTool !== "gradient"}>
+              <FabricSection
+                tool={activeTool === "gradient" ? "gradient" : "color"}
+                pieceColors={pieceColors}
+                onPieceColorsChange={onPieceColorsChange}
+                colorMode={colorMode}
+                onColorModeChange={onColorModeChange}
+                fabricGradient={fabricGradient}
+                onFabricGradientChange={onFabricGradientChange}
+              />
+              {activeTool === "color" && (
+                <AppearanceSection scene={previewScene} onPatch={onPreviewScenePatch} />
+              )}
             </div>
-            {!selectedLayerId && layers.length > 0 && <LayersSection />}
-          </div>
-        ) : (
-          <SceneTabContent
-            scene={previewScene}
-            onPatch={onPreviewScenePatch}
-            backdropColor={backdropColor}
-            onBackdropColorChange={onBackdropColorChange}
-            studioBackdrop={studioBackdrop}
-            onStudioBackdropChange={onStudioBackdropChange}
-            view360={view360}
-            onView360Change={onView360Change}
-            onSaveDefaults={onSaveDefaults}
-            onRestoreDefaults={onRestoreDefaults}
-            onRestoreFactory={onRestoreFactory}
-          />
-        )}
+            {artwork && (
+              <div className="flex flex-col gap-4">
+                {editing && <TransformSection key={selectedLayer.id} onPresetApplied={onPresetApplied} />}
+                {!editing && <SidebarSection title={activeTool === "text" ? "Add text" : "Add image"} collapsible={false}><ArtworkSection tool={activeTool} /></SidebarSection>}
+                {layers.length > 0 && <div className="border-t border-bb-border pt-2"><SidebarSection title="Layers" collapsible={false}><LayersSection onLayerSelect={onLayerSelect} pieceColors={pieceColors} colorMode={colorMode} fabricGradient={fabricGradient} /></SidebarSection></div>}
+              </div>
+            )}
+            {activeTool === "scene" && (
+              <SceneTabContent
+                scene={previewScene}
+                onPatch={onPreviewScenePatch}
+                backdropColor={backdropColor}
+                onBackdropColorChange={onBackdropColorChange}
+                studioBackdrop={studioBackdrop}
+                onStudioBackdropChange={onStudioBackdropChange}
+                view360={view360}
+                onView360Change={onView360Change}
+                onSaveDefaults={onSaveDefaults}
+                onRestoreDefaults={onRestoreDefaults}
+                onRestoreFactory={onRestoreFactory}
+              />
+            )}
+          </SidebarAccordion>
+        </div>
       </div>
     </aside>
   );

@@ -32,7 +32,7 @@ export function AppTooltip() {
 
     function show(element: Element) {
       const label = element.getAttribute("data-tooltip") ?? element.getAttribute("aria-label");
-      if (!label || !element.isConnected) return hide();
+      if (!label || !element.isConnected || element.closest("[data-no-tooltip]")) return hide();
 
       // Icon buttons already expose their label. Describe extra hints only.
       if (label !== element.getAttribute("aria-label") && !element.hasAttribute("aria-describedby")) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { textBackgroundRadius } from "@/lib/designDocument";
+
 import { imageFrame } from "@/lib/printImageFrame";
 import {
   imageFlipTransform,
@@ -55,7 +57,12 @@ function TextLayerSvg({
             : undefined
         }
       >
+        {layer.backgroundColor && <rect width={widthMm} height={heightMm} fill={layer.backgroundColor} fillOpacity={layer.backgroundOpacity ?? 1} rx={textBackgroundRadius(layer)} />}
         <text
+          stroke={layer.outlineColor}
+          strokeWidth={layer.outlineColor ? layer.outlineWidth ?? 0.6 : 0}
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
           xmlSpace="preserve"
           fontFamily={layer.fontFamily}
           fontSize={fontMm}
@@ -161,6 +168,7 @@ function PrintLayerGraphic({
               <rect width={widthMm} height={heightMm} rx={frame.radius} />
             </clipPath>
           </defs>
+          {layer.backgroundColor && <rect width={widthMm} height={heightMm} fill={layer.backgroundColor} fillOpacity={layer.backgroundOpacity ?? 1} rx={0} />}
           <image href={layer.src} transform={imageFlipTransform(layer)}
             x={frame.x} y={frame.y} width={frame.width} height={frame.height}
             preserveAspectRatio="xMidYMid meet" />

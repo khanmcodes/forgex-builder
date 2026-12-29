@@ -29,7 +29,7 @@ export const TEXT_MIN_LINE_HEIGHT = 1.2;
 
 type TextMeasureFields = Pick<
   TextPrintLayer,
-  "text" | "fontFamily" | "fontSize" | "fontWeight" | "lineHeight" | "letterSpacing" | "uppercase" | "italic"
+  "backgroundPadding" | "text" | "fontFamily" | "fontSize" | "fontWeight" | "lineHeight" | "letterSpacing" | "uppercase" | "italic"
 >;
 
 export function setTextCanvasFont(
@@ -98,7 +98,7 @@ export function layoutTextMm(layer: TextMeasureFields, widthMm?: number) {
   const fontMm = textFontSizeMm(layer.fontSize);
   const lineHeight = fontMm * Math.max(TEXT_MIN_LINE_HEIGHT, layer.lineHeight ?? 1.2);
   const measure = lineMeasurer(layer, fontMm);
-  const limit = widthMm == null ? Infinity : Math.max(0, widthMm - TEXT_PAD_X_MM * 2);
+  const limit = widthMm == null ? Infinity : Math.max(0, widthMm - (TEXT_PAD_X_MM + (layer.backgroundPadding ?? 0)) * 2);
   const lines = display.split(/\r\n?|\n/).flatMap(line => wrapParagraph(line, limit, measure));
   const blockWidthMm = lines.reduce((width, line) => Math.max(width, measure(line)), 0);
   return { display, lines, fontMm, lineHeight, blockWidthMm };
@@ -106,13 +106,13 @@ export function layoutTextMm(layer: TextMeasureFields, widthMm?: number) {
 
 export function measureTextLayerBoxMm(layer: TextMeasureFields, widthMm?: number) {
   const { blockWidthMm, lines, fontMm, lineHeight } = layoutTextMm(layer, widthMm);
-  const paddedWidth = blockWidthMm + TEXT_PAD_X_MM * 2;
+  const paddedWidth = blockWidthMm + (TEXT_PAD_X_MM + (layer.backgroundPadding ?? 0)) * 2;
   return {
     // Leave room for at least one glyph even when dragged down to the minimum.
     widthMm: widthMm == null
       ? Math.ceil(Math.max(fontMm, paddedWidth) * 10) / 10
       : Math.max(widthMm, paddedWidth),
-    heightMm: Math.ceil((lineHeight * lines.length + TEXT_PAD_Y_MM * 2) * 10) / 10,
+    heightMm: Math.ceil((lineHeight * lines.length + (TEXT_PAD_Y_MM + (layer.backgroundPadding ?? 0)) * 2) * 10) / 10,
   };
 }
 

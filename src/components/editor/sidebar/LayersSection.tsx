@@ -1,12 +1,19 @@
 "use client";
 
-import { Eye, EyeOff, GripVertical, Plus } from "lucide-react";
-import { useState } from "react";
+import { Eye, EyeOff, GripVertical, Copy, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useEditorDesign } from "../EditorDesignContext";
-import { layerKindLabel, type PrintLayer } from "@/lib/designDocument";
+import { type PrintLayer } from "@/lib/designDocument";
 
-export function LayersSection() {
+import type { PieceColors } from "@/lib/pieceColors";
+import { gradientForPiece, sortGradientStops, gradientStopRgba, type FabricGradient } from "@/lib/fabricGradient";
+import { standalonePrintLayerSvg } from "@/lib/export/printLayerMarkup";
+import { PATTERN_PIECES } from "../sewing-pattern/patternData";
+
+type PreviewProps = { onLayerSelect: (layer: PrintLayer) => void; pieceColors: PieceColors; colorMode: "solid" | "gradient"; fabricGradient: FabricGradient };
+
+export function LayersSection(preview: PreviewProps) {
   const {
     layers,
     selectedLayerId,
@@ -14,7 +21,7 @@ export function LayersSection() {
     reorderLayer,
     toggleLayerVisible,
     duplicateLayer,
-    layerMeta,
+    removeLayer,
     layerTitle,
   } = useEditorDesign();
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -22,26 +29,8 @@ export function LayersSection() {
 
   const sorted = [...layers].sort((a, b) => b.zIndex - a.zIndex);
 
-  const onAdd = () => {
-    if (selectedLayerId) {
-      duplicateLayer(selectedLayerId);
-    }
-  };
-
   return (
     <section data-keep-layer-selection>
-      <div className="mb-2.5 flex items-center justify-between">
-        <h3 className="text-[14px] font-semibold text-bb-text">Layers</h3>
-        <button
-          type="button"
-          aria-label="Duplicate selected layer"
-          onClick={onAdd}
-          disabled={!selectedLayerId}
-          className="bb-button bb-quiet p-1"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-      </div>
       {sorted.length === 0 ? (
         <p className="text-[12px] text-bb-muted-dim">No layers yet. Add artwork above.</p>
       ) : (
@@ -51,7 +40,10 @@ export function LayersSection() {
               key={layer.id}
               layer={layer}
               title={layerTitle(layer)}
-              meta={layerMeta(layer)}
+              meta={PATTERN_PIECES.find(piece => piece.id === layer.pieceId)?.label ?? layer.pieceId}
+              preview={preview}
+              onDuplicate={() => duplicateLayer(layer.id)}
+              onDelete={() => removeLayer(layer.id)}
               selected={layer.id === selectedLayerId}
               isDragging={draggingId === layer.id}
               isDropTarget={
@@ -59,7 +51,7 @@ export function LayersSection() {
                 draggingId !== null &&
                 draggingId !== layer.id
               }
-              onSelect={() => selectLayer(layer.id)}
+              onSelect={() => { selectLayer(layer.id); preview.onLayerSelect(layer); }}
               onToggleVisible={() => toggleLayerVisible(layer.id)}
               onDragStart={() => setDraggingId(layer.id)}
               onDragEnter={() => setDropTargetId(layer.id)}
@@ -97,10 +89,16 @@ function LayerRow({
   onDragLeave,
   onDragEnd,
   onDrop,
+  preview,
+  onDuplicate,
+  onDelete,
 }: {
   layer: PrintLayer;
   title: string;
   meta: string;
+  preview: PreviewProps;
+  onDuplicate: () => void;
+  onDelete: () => void;
   selected: boolean;
   isDragging: boolean;
   isDropTarget: boolean;
@@ -130,8 +128,8 @@ function LayerRow({
         onDrop();
       }}
       className={cn(
-        "flex items-center gap-1.5 rounded-lg border px-1.5 py-1.5 transition-[opacity,box-shadow,border-color]",
-        "border-bb-border bg-bb-surface",
+        "group/row flex flex-wrap items-center gap-1 rounded-lg border px-1.5 py-0.5 transition-[opacity,background-color,box-shadow,border-color] hover:bg-bb-surface-raised focus-within:bg-bb-surface-raised",
+        selected ? "border-bb-accent bg-bb-surface" : "border-transparent",
         hidden && "bg-bb-surface/60",
         isDragging && "opacity-45",
         isDropTarget && "border-bb-accent/50 ring-1 ring-bb-accent/35",
@@ -165,76 +163,52 @@ function LayerRow({
         )}
       </button>
 
-      <LayerThumb layer={layer} hidden={hidden} />
+
 
       <button
         type="button"
         data-tooltip={title}
         onClick={onSelect}
-        aria-pressed={selected}
-        className="bb-button group min-w-0 flex-1 px-1.5 py-1 text-left"
+        aria-current={selected ? "true" : undefined}
+        className="group flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-bb-text focus-visible:outline-2 focus-visible:outline-bb-accent"
       >
+        <LayerThumb layer={layer} hidden={hidden} preview={preview} />
         <LayerCopy
           title={title}
           meta={meta}
-          kind={layerKindLabel(layer)}
           hidden={hidden}
         />
       </button>
+      <div className="flex items-center">
+        <button type="button" aria-label={`Duplicate ${title}`} onClick={onDuplicate}
+          className="bb-button bb-quiet grid size-7 place-items-center"><Copy size={14} /></button>
+        <button type="button" aria-label={`Delete ${title}`} onClick={onDelete}
+          className="bb-button bb-quiet grid size-7 place-items-center"><Trash2 size={14} /></button>
+      </div>
     </li>
   );
 }
 
-function LayerThumb({ layer, hidden }: { layer: PrintLayer; hidden: boolean }) {
-  if (layer.type === "image") {
-    return (
-      <span
-        className={cn(
-          "h-8 w-8 shrink-0 overflow-hidden rounded border border-bb-border bg-white",
-          hidden && "opacity-35",
-        )}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={layer.src}
-          alt=""
-          className="h-full w-full object-cover"
-        />
-      </span>
-    );
-  }
-
-  if (layer.type === "text") {
-    return (
-      <span
-        className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded border border-bb-border bg-white text-[13px] font-semibold text-[#333]",
-          hidden && "opacity-35",
-        )}
-      >
-        T
-      </span>
-    );
-  }
-
-  const glyph =
-    layer.shapeKind === "circle"
-      ? "○"
-      : layer.shapeKind === "line"
-        ? "―"
-        : "▢";
-
+function LayerThumb({ layer, hidden, preview }: { layer: PrintLayer; hidden: boolean; preview: PreviewProps }) {
+  const src = useMemo(() => {
+    const piece = PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
+    const gradient = preview.colorMode === "gradient" ? gradientForPiece(preview.fabricGradient, layer.pieceId) : null;
+    const { widthMm, heightMm, yMm } = layer.transform;
+    // Use the same artwork renderer as manufacturing exports, on its fabric.
+    let svg = standalonePrintLayerSvg({ ...layer, transform: { ...layer.transform, rotationDeg: 0, opacity: layer.transform.opacity } }, 2);
+    const offset = svg.indexOf(">", svg.indexOf("<svg")) + 1;
+    const stops = gradient ? sortGradientStops(gradient.stops).map(stop =>
+      `<stop offset="${stop.position}" stop-color="${gradientStopRgba(stop, 1, 1)}"/>`).join("") : "";
+    const backdrop = gradient
+      ? `<defs><linearGradient id="fabric-thumb" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${2 - yMm}" y2="${2 - yMm + piece.heightCm * 10}">${stops}</linearGradient></defs><rect width="${widthMm + 4}" height="${heightMm + 4}" fill="url(#fabric-thumb)"/>`
+      : `<rect width="${widthMm + 4}" height="${heightMm + 4}" fill="${preview.pieceColors[layer.pieceId]}"/>`;
+    svg = svg.slice(0, offset) + backdrop + svg.slice(offset);
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }, [layer, preview]);
   return (
-    <span
-      className={cn(
-        "flex h-8 w-8 shrink-0 flex-col items-center justify-center rounded border border-bb-border bg-white text-[#333]",
-        hidden && "opacity-35",
-      )}
-    >
-      <span className="text-[13px] leading-none">{glyph}</span>
-      <span className="mt-0.5 text-[7px] font-medium uppercase leading-none text-bb-muted-dim">
-        {layer.shapeKind}
-      </span>
+    <span className={cn("h-8 w-10 shrink-0 overflow-hidden rounded border border-bb-border", hidden && "opacity-40")}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="h-full w-full object-contain" style={{ backgroundColor: preview.pieceColors[layer.pieceId] }} />
     </span>
   );
 }
@@ -242,12 +216,10 @@ function LayerThumb({ layer, hidden }: { layer: PrintLayer; hidden: boolean }) {
 function LayerCopy({
   title,
   meta,
-  kind,
   hidden,
 }: {
   title: string;
   meta: string;
-  kind: string;
   hidden: boolean;
 }) {
   return (
@@ -258,14 +230,11 @@ function LayerCopy({
       )}
     >
       <div className="flex items-center gap-1.5">
-        <span className="shrink-0 rounded bg-bb-surface-raised px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-bb-muted">
-          {kind}
-        </span>
         <p className="min-w-0 truncate text-xs font-medium">
           {title}
         </p>
       </div>
-      <p className="mt-0.5 truncate text-[11px] text-bb-muted group-aria-pressed:text-white">{meta}</p>
+      <p className="mt-0.5 truncate text-[11px] text-bb-muted ">{meta}</p>
     </div>
   );
 }

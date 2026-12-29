@@ -27,7 +27,22 @@ import {
   type ShapePrintLayer,
   type TextPrintLayer,
 } from "@/lib/designDocument";
+import { PATTERN_PIECES, MM_PER_CM } from "./sewing-pattern/patternData";
 import { measureTextLayerBoxMm } from "@/lib/textLayerMeasure";
+
+function mirrorSleeveTransform(layer: PrintLayer, destination: PatternPieceId) {
+  const source = PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
+  const target = PATTERN_PIECES.find(piece => piece.id === destination)!;
+  const t = layer.transform;
+  const sourceWidth = source.widthCm * MM_PER_CM;
+  const targetWidth = target.widthCm * MM_PER_CM;
+  return {
+    ...t,
+    xMm: targetWidth * (1 - (t.xMm + t.widthMm / 2) / sourceWidth) - t.widthMm / 2,
+    yMm: (t.yMm + t.heightMm / 2) * target.heightCm / source.heightCm - t.heightMm / 2,
+    rotationDeg: -t.rotationDeg,
+  };
+}
 
 const HISTORY_CAP = 50;
 
@@ -46,6 +61,7 @@ type DesignAction =
   | { type: "setActivePieceId"; pieceId: PatternPieceId }
   | { type: "toggleLayerVisible"; id: string }
   | { type: "duplicateLayer"; id: string }
+  | { type: "syncSleeve"; id: string }
   | { type: "cloneLayerFrom"; layer: PrintLayer; offsetMm?: number }
   | { type: "setLayers"; layers: PrintLayer[]; selectedLayerId?: string | null }
   | { type: "undo" }
@@ -110,17 +126,24 @@ function designReducer(
       return next;
     }
     case "updateLayer": {
-      const layers = state.layers.map((l) => {
-        if (l.id !== action.id) return l;
-        if (typeof action.patch === "function") {
-          return action.patch(l);
-        }
-        return { ...l, ...action.patch } as PrintLayer;
+      const source = state.layers.find(l => l.id === action.id);
+      if (!source) return state;
+      const updated = typeof action.patch === "function" ? action.patch(source) : { ...source, ...action.patch } as PrintLayer;
+      const broken = source.pieceId !== updated.pieceId;
+      const layers = state.layers.map(l => {
+        if (l.id === source.id) return broken ? { ...updated, sleeveSyncId: undefined } : updated;
+        if (!source.sleeveSyncId || l.sleeveSyncId !== source.sleeveSyncId) return l;
+        if (broken) return { ...l, sleeveSyncId: undefined };
+        return { ...updated, id: l.id, pieceId: l.pieceId, zIndex: l.zIndex,
+          transform: mirrorSleeveTransform(updated, l.pieceId) };
       });
       return withHistory(state, { ...state, layers }, record);
     }
     case "removeLayer": {
-      const layers = state.layers.filter((l) => l.id !== action.id);
+      const removed = state.layers.find(l => l.id === action.id);
+      const layers = state.layers.filter(l => l.id !== action.id).map(l =>
+        removed?.sleeveSyncId && l.sleeveSyncId === removed.sleeveSyncId
+          ? { ...l, sleeveSyncId: undefined } : l);
       const selectedLayerId =
         state.selectedLayerId === action.id
           ? (layers.at(-1)?.id ?? null)
@@ -154,6 +177,20 @@ function designReducer(
         patch: (l) => ({ ...l, visible: !l.visible }),
         recordHistory: true,
       });
+    case "syncSleeve": {
+      const source = state.layers.find(l => l.id === action.id);
+      if (!source || source.type === "shape" || !["sleeve-left", "sleeve-right"].includes(source.pieceId)) return state;
+      if (source.sleeveSyncId) {
+        const layers = state.layers.map(l => l.sleeveSyncId === source.sleeveSyncId ? { ...l, sleeveSyncId: undefined } : l);
+        return withHistory(state, { ...state, layers }, true);
+      }
+      const syncId = createLayerId();
+      const copy = { ...source, id: createLayerId(), sleeveSyncId: syncId,
+        pieceId: source.pieceId === "sleeve-left" ? "sleeve-right" : "sleeve-left",
+        zIndex: nextZIndex(state.layers), transform: mirrorSleeveTransform(source, source.pieceId === "sleeve-left" ? "sleeve-right" : "sleeve-left") } as PrintLayer;
+      const layers = [...state.layers.map(l => l.id === source.id ? { ...l, sleeveSyncId: syncId } : l), copy];
+      return withHistory(state, { ...state, layers }, true);
+    }
     case "duplicateLayer": {
       const source = state.layers.find((l) => l.id === action.id);
       if (!source) return state;
@@ -169,6 +206,7 @@ function designReducer(
       const copy = {
         ...source,
         id: createLayerId(),
+        sleeveSyncId: undefined,
         name: / copy$/.test(source.name) ? source.name : `${source.name} copy`,
         zIndex: nextZIndex(state.layers),
         transform: {
@@ -275,6 +313,7 @@ export type EditorDesignContextValue = {
   setActivePieceId: (pieceId: PatternPieceId) => void;
   toggleLayerVisible: (id: string) => void;
   duplicateLayer: (id: string) => void;
+  syncSleeve: (id: string) => void;
   pasteLayerClone: (layer: PrintLayer) => void;
   pasteImageFromClipboard: (file: File) => Promise<boolean>;
   undo: () => void;
@@ -318,6 +357,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       const layer: ImagePrintLayer = {
         type: "image",
         id: createLayerId(),
+        sleeveSyncId: undefined,
         name: opts.name ?? "Image",
         side: opts.side ?? state.patternSide,
         pieceId,
@@ -417,6 +457,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       const layer: ShapePrintLayer = {
         type: "shape",
         id: createLayerId(),
+        sleeveSyncId: undefined,
         name: shapeName,
         side: opts.side ?? state.patternSide,
         pieceId,
@@ -565,6 +606,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "setActivePieceId", pieceId }),
       toggleLayerVisible: (id) => dispatch({ type: "toggleLayerVisible", id }),
       duplicateLayer: (id) => dispatch({ type: "duplicateLayer", id }),
+      syncSleeve: (id) => dispatch({ type: "syncSleeve", id }),
       pasteLayerClone: (layer) =>
         dispatch({ type: "cloneLayerFrom", layer, offsetMm: 8 }),
       pasteImageFromClipboard,

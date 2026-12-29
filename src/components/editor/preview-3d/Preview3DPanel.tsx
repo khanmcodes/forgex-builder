@@ -1,5 +1,7 @@
 "use client";
 
+import { PaneHeader } from "../WorkspaceStage";
+
 import { useCallback } from "react";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
@@ -39,7 +41,6 @@ const views = [
   { id: "back" as const, label: "Back" },
   { id: "right" as const, label: "Right" },
   { id: "left" as const, label: "Left" },
-  { id: "collar" as const, label: "Collar" },
 ];
 
 export function Preview3DPanel({
@@ -72,9 +73,7 @@ export function Preview3DPanel({
       data-keep-layer-selection
       className={cn("bb-preview-panel flex min-h-0 flex-col bg-bb-panel", className)}
     >
-      <div className="bb-pane-title flex h-11 shrink-0 items-center justify-between border-b border-bb-border px-4">
-        <h2 className="text-[14px] font-semibold text-bb-text">3D Preview</h2>
-      </div>
+      <PaneHeader title="3D Preview" />
 
       <div
         className="bb-preview-stage relative min-h-0 flex-1 overflow-hidden"
