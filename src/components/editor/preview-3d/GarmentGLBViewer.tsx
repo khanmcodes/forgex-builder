@@ -1,5 +1,7 @@
 "use client";
 
+import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
+
 import {
   Suspense,
   useEffect,
@@ -106,45 +108,47 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
   );
   return (
     <div className={cn("pointer-events-auto cursor-grab bg-transparent active:cursor-grabbing", props.className)}>
-      <Canvas
-        className="h-full w-full !bg-transparent"
-        style={{ background: "transparent" }}
-        shadows
-        camera={{
-          fov: PREVIEW_CAMERA.fov,
-          position: PREVIEW_CAMERA.position,
-          near: 0.01,
-          far: 200,
-        }}
-        gl={{
-          antialias: true,
-          alpha: true,
-          premultipliedAlpha: false,
-        }}
-        dpr={[1, 2]}
-        onCreated={({ gl, scene }) => {
-          gl.setClearColor(0x000000, 0);
-          scene.background = null;
-          // Neutral keeps fabric colours true; ACES shifts hue and crushes darks.
-          gl.toneMapping = THREE.NeutralToneMapping;
-          gl.toneMappingExposure = 1.05;
-        }}
-      >
-        <StudioLighting
-          studioHdri={props.previewScene.studioHdri}
-          hdriPreset={props.previewScene.hdriPreset}
-          hdriIntensity={props.previewScene.hdriIntensity}
-          hdriRotation={props.previewScene.hdriRotation}
-          keyLightSide={props.previewScene.keyLightSide}
-          keyLightHeight={props.previewScene.keyLightHeight}
-          keyLightPower={props.previewScene.keyLightPower}
-          foldShadows={props.previewScene.foldShadows}
-        />
-        <Suspense fallback={null}>
-          <PreviewExportRegistrar />
-          <GarmentScene {...props} uvModelConfig={uvModelConfig} />
-        </Suspense>
-      </Canvas>
+      <PreviewErrorBoundary>
+        <Canvas
+          className="h-full w-full !bg-transparent"
+          style={{ background: "transparent" }}
+          shadows
+          camera={{
+            fov: PREVIEW_CAMERA.fov,
+            position: PREVIEW_CAMERA.position,
+            near: 0.01,
+            far: 200,
+          }}
+          gl={{
+            antialias: true,
+            alpha: true,
+            premultipliedAlpha: false,
+          }}
+          dpr={[1, 2]}
+          onCreated={({ gl, scene }) => {
+            gl.setClearColor(0x000000, 0);
+            scene.background = null;
+            // Neutral keeps fabric colours true; ACES shifts hue and crushes darks.
+            gl.toneMapping = THREE.NeutralToneMapping;
+            gl.toneMappingExposure = 1.05;
+          }}
+        >
+          <StudioLighting
+            studioHdri={props.previewScene.studioHdri}
+            hdriPreset={props.previewScene.hdriPreset}
+            hdriIntensity={props.previewScene.hdriIntensity}
+            hdriRotation={props.previewScene.hdriRotation}
+            keyLightSide={props.previewScene.keyLightSide}
+            keyLightHeight={props.previewScene.keyLightHeight}
+            keyLightPower={props.previewScene.keyLightPower}
+            foldShadows={props.previewScene.foldShadows}
+          />
+          <Suspense fallback={null}>
+            <PreviewExportRegistrar />
+            <GarmentScene {...props} uvModelConfig={uvModelConfig} />
+          </Suspense>
+        </Canvas>
+      </PreviewErrorBoundary>
     </div>
   );
 }
