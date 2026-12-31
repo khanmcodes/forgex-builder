@@ -32,7 +32,7 @@ function Slider({
         >
           <SliderPrimitive.Indicator
             data-slot="slider-range"
-            className="bg-bb-accent select-none data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
+            className="bg-bb-text select-none data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
           />
         </SliderPrimitive.Track>
         {Array.from({ length: values.length }, (_, index) => (
@@ -41,7 +41,7 @@ function Slider({
             key={index}
             aria-label={label}
             aria-valuetext={valueText}
-            className="block size-4 shrink-0 rounded-full border border-black/20 bg-white shadow-sm transition-shadow after:absolute after:-inset-1.5 hover:ring-4 hover:ring-bb-accent/15 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-bb-accent motion-reduce:transition-none"
+            className="block size-4 shrink-0 rounded-full border border-black/20 bg-white shadow-sm transition-[scale] after:absolute after:-inset-1.5 motion-safe:not-data-disabled:hover:scale-105 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-bb-focus motion-reduce:transition-none"
           />
         ))}
       </SliderPrimitive.Control>

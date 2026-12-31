@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, ArrowDown, Scan, Eye, EyeOff, GripVertical, Copy, Trash2, MoreHorizontal, Pencil, Lock, LockOpen } from "lucide-react";
+import { LayerArrowUp, LayerArrowDown, Scan, Eye, EyeOff, GripVertical, Copy, Trash2, MoreHorizontal, Pencil, Lock, LockOpen } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -169,12 +169,11 @@ function LayerRow({
         e.preventDefault();
         onDrop();
       }}
+      data-selected={selected || undefined}
       className={cn(
-        "group/row flex flex-wrap items-center gap-1 rounded-lg border px-1.5 py-0.5 transition-[opacity,background-color,box-shadow,border-color] hover:bg-bb-surface-raised focus-within:bg-bb-surface-raised",
-        selected ? "border-bb-muted bg-bb-surface" : "border-transparent",
-        hidden && "bg-bb-surface/60",
+        "bb-layer-row group/row flex flex-wrap items-center gap-1 rounded-lg px-1.5 py-0.5",
         isDragging && "opacity-45",
-        isDropTarget && "border-bb-accent/50 ring-1 ring-bb-accent/35",
+        isDropTarget && "outline-2 outline-bb-focus",
       )}
     >
       <button
@@ -216,7 +215,7 @@ function LayerRow({
         onClick={onSelect}
         aria-current={selected ? "true" : undefined}
         aria-label={`${title} · ${layerType} · ${meta}`}
-        className="group flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-bb-text focus-visible:outline-2 focus-visible:outline-bb-accent"
+        className="group flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-bb-text focus-visible:outline-2 focus-visible:outline-bb-focus"
       >
         <LayerThumb layer={layer} hidden={hidden} preview={preview} />
         <LayerCopy
@@ -234,19 +233,19 @@ function LayerRow({
         <PopoverContent data-keep-layer-selection className="bb-layer-menu max-h-[min(90dvh,var(--available-height,90dvh))] w-44 overflow-y-auto border-bb-border bg-bb-panel p-1 text-bb-text" align="end">
           {[
             { label: "Focus layer", icon: Scan, action: onFocusLayer, disabled: hidden },
-            { label: "Move up", icon: ArrowUp, action: () => onMove(-1), disabled: !canMoveUp },
-            { label: "Move down", icon: ArrowDown, action: () => onMove(1), disabled: !canMoveDown },
+            { label: "Move up", icon: LayerArrowUp, action: () => onMove(-1), disabled: !canMoveUp },
+            { label: "Move down", icon: LayerArrowDown, action: () => onMove(1), disabled: !canMoveDown },
             { label: "Rename", icon: Pencil, action: () => { setDraft(title); setRenaming(true); } },
             { label: layer.locked ? "Unlock" : "Lock", icon: layer.locked ? LockOpen : Lock, action: onLock },
             { label: "Duplicate", icon: Copy, action: onDuplicate },
             { label: "Delete", icon: Trash2, action: onDelete, disabled: layer.locked },
           ].map(item => <button key={item.label} type="button" disabled={item.disabled} onClick={() => { item.action(); setMenuOpen(false); }}
-            className={cn("bb-button flex w-full items-center gap-2 px-3 py-2 text-left text-xs", item.label === "Delete" && "text-bb-accent")}>
+            className={cn("bb-button flex w-full items-center gap-2 px-3 py-2 text-left text-xs", item.label === "Delete" && "bb-danger")}>
             <item.icon size={14} />{item.label}
           </button>)}
         </PopoverContent>
       </Popover>
-      {renaming && <input autoFocus aria-label="Layer name" value={draft} className="h-9 w-full rounded-md border border-bb-border bg-bb-panel px-2 text-sm text-bb-text"
+      {renaming && <input autoFocus aria-label="Layer name" value={draft} className="bb-field h-9 w-full border border-bb-border px-2 text-sm"
         onChange={event => setDraft(event.target.value)}
         onBlur={() => { if (draft.trim() && draft.trim() !== title) onRename(draft.trim()); setRenaming(false); }}
         onKeyDown={event => {

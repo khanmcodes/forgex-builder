@@ -45,7 +45,7 @@ export function ArtworkSection({ tool }: { tool: "text" | "image" }) {
       {isText ? (
         <label className="flex flex-col gap-1.5 text-xs text-bb-muted">Text
           <input aria-label="New text" value={text} onChange={event => setText(event.target.value)}
-            className="h-10 w-full rounded-md border border-bb-border bg-bb-surface px-3 text-sm text-bb-text" />
+            className="bb-field h-10 w-full border border-bb-border px-3 text-sm" />
         </label>
       ) : (
         <button type="button" onClick={() => fileRef.current?.click()}
@@ -57,7 +57,7 @@ export function ArtworkSection({ tool }: { tool: "text" | "image" }) {
             const file = event.dataTransfer.files[0];
             if (file && await importImageFile(file)) requestPatternTool("select");
           }}
-          className={`bb-button flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-sm ${dragOver ? "border-bb-accent bg-bb-surface-raised" : "border-bb-border bg-bb-surface"}`}>
+          className={`bb-button bb-surface-button flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-bb-border text-sm ${dragOver ? "bg-bb-surface-raised" : ""}`}>
           <ImagePlus size={24} />
           <span>Drop your image here</span>
           <span className="text-xs text-bb-muted">Browse files</span>

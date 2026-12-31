@@ -83,7 +83,7 @@ export function TopHeader({
               type="button"
               onClick={() => onViewModeChange(mode.id)}
               aria-pressed={viewMode === mode.id}
-              className="bb-button bb-quiet px-3 py-1.5 text-[13px]"
+              className="bb-button bb-segment bb-quiet px-3 py-1.5 text-[13px]"
             >
               {mode.id === "sewing" ? (
                 <><span className="max-lg:hidden">{mode.label}</span><span className="lg:hidden">Pattern</span></>

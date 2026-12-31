@@ -22,6 +22,7 @@ import {
 import { cn } from "@/lib/cn";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { SidebarRow, SidebarSelect, SidebarSlider, SidebarToggle } from "./ui/SidebarControls";
+import { LayerOrderButtons } from "../LayerOrderButtons";
 import { SleeveMirrorButton } from "../SleeveMirrorButton";
 import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
@@ -121,6 +122,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
             className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
             <Check size={14} /> Done
           </button>
+          {layer.type !== "shape" && <LayerOrderButtons id={layer.id} />}
           {layer.type === "image" && (
             <>
               <ToolButton label="Flip horizontally" icon={FlipHorizontal2} pressed={!!layer.mirrored}
@@ -193,7 +195,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
           <NumberField label="Rotation" unit="°" step={1} value={t.rotationDeg} onChange={rotationDeg => patch({ rotationDeg })} />
           <div className="space-y-1">
             <div className={caption}>Rotate &amp; center</div>
-            <div className={cn(fieldClass,"flex h-9 items-center justify-evenly")}>
+            <div className="bb-segments flex h-9 min-w-0 items-center justify-evenly rounded-lg bg-bb-surface">
               <ToolButton label="Rotate left 90°" icon={RotateCcw} onClick={() => patch({rotationDeg: t.rotationDeg - 90})} />
               <ToolButton label="Rotate right 90°" icon={RotateCw} onClick={() => patch({rotationDeg: t.rotationDeg + 90})} />
               <span className="h-4 w-px bg-bb-border" />
@@ -343,14 +345,14 @@ function ShapeFields({
               strokeWidth: Math.max(0, Number(e.target.value)),
             })
           }
-          className="w-full max-w-[100px] rounded-md border border-bb-border bg-bb-surface px-2.5 py-2 text-right text-[13px] text-bb-text outline-none"
+          className="bb-field w-full max-w-[100px] border border-bb-border px-2.5 py-2 text-right text-[13px]"
         />
       </SidebarRow>
     </div>
   );
 }
 
-const fieldClass = "min-w-0 rounded-lg border border-bb-border bg-bb-surface text-[13px] text-bb-text transition-colors hover:border-bb-muted/50 focus-within:border-bb-accent focus-within:ring-2 focus-within:ring-bb-accent/15";
+const fieldClass = "bb-field min-w-0 border border-bb-border text-[13px]";
 const caption = "flex items-center gap-1.5 text-[11px] font-medium text-bb-muted";
 
 function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
@@ -361,7 +363,7 @@ function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
   danger?: boolean;
 }) {
   return (
-    <button type="button" aria-label={label} aria-pressed={pressed}
+    <button type="button" aria-label={label} data-tooltip={label} aria-pressed={pressed}
       onClick={onClick}
       className={cn("bb-button bb-quiet grid size-8 shrink-0 place-items-center", danger && "bb-danger")}
     >
@@ -550,11 +552,11 @@ function FontFamilySelect({ layer, onChange }: {
           }
         }}>
         <Select.Trigger aria-labelledby={labelId}
-          className={cn(fieldClass, "flex h-9 w-full items-center justify-between gap-1 px-2 text-left hover:border-bb-muted/60 focus-visible:ring-2 focus-visible:ring-bb-accent/30")}>
+          className={cn(fieldClass, "bb-disclosure flex h-9 w-full items-center justify-between gap-1 px-2 text-left")}>
           <Select.Value className="truncate text-[13px]" style={{ fontFamily: value }}>
             {selected?.label ?? value.split(",")[0]}
           </Select.Value>
-          <Select.Icon><ChevronDown size={14} className="shrink-0 text-bb-muted" /></Select.Icon>
+          <Select.Icon><ChevronDown size={14} className="shrink-0" /></Select.Icon>
         </Select.Trigger>
         <Select.Portal>
           <Select.Positioner align="start" sideOffset={5} alignItemWithTrigger={false} className="z-[100]" data-keep-layer-selection>
@@ -562,8 +564,8 @@ function FontFamilySelect({ layer, onChange }: {
               <Select.List className="bb-scrollbar max-h-[min(22rem,calc(var(--available-height)-10px))] overflow-y-auto overscroll-contain">
                 {FONT_FAMILIES.map(font => (
                   <Select.Item key={font.value} value={font.value}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[13px] outline-none data-highlighted:bg-bb-surface-raised data-selected:font-medium">
-                    <span aria-hidden className="min-w-0 flex-1 truncate rounded-md border border-bb-border bg-bb-surface px-2 py-1 text-center text-xl leading-7"
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[13px] outline-none motion-safe:transition-colors data-highlighted:bg-(--bb-hover) data-selected:bg-(--bb-selected) data-selected:font-medium data-selected:data-highlighted:bg-(--bb-selected-hover)">
+                    <span aria-hidden className="min-w-0 flex-1 truncate rounded-md bg-bb-surface px-2 py-1 text-center text-xl leading-7"
                       style={{ ...previewStyle, fontFamily: font.value }}>{sample}</span>
                     <Select.ItemText className="w-28 shrink-0 text-xs">{font.label}</Select.ItemText>
                     <span className="w-4 shrink-0"><Select.ItemIndicator><Check size={15} /></Select.ItemIndicator></span>
@@ -602,7 +604,7 @@ function TextStylePanel({ layer, updateLayer }: {
       <textarea aria-label="Text content" value={layer.text} placeholder="Enter text" rows={2}
         onChange={e => fit({ text: e.target.value }, false)}
         onBlur={commitHistory}
-        className={cn(fieldClass, "block min-h-16 w-full resize-y px-3 py-2 leading-relaxed outline-none")} />
+        className={cn(fieldClass, "block min-h-16 w-full resize-y px-3 py-2 leading-relaxed")} />
       <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-2">
         <FontFamilySelect layer={layer} onChange={fontFamily => updateLayer(layer.id, current => {
           if (current.type !== "text") return current;
@@ -624,7 +626,7 @@ function TextStylePanel({ layer, updateLayer }: {
         </label>
         <div className="space-y-1">
           <span className={caption}>Style</span>
-          <div className={cn(fieldClass,"flex h-9 items-center justify-evenly")}>
+          <div className="bb-segments flex h-9 min-w-0 items-center justify-evenly rounded-lg bg-bb-surface">
             <ToolButton icon={Bold} label="Bold" pressed={bold} onClick={() => fit({fontWeight: bold ? 400 : 700})} />
             <ToolButton icon={Italic} label="Italic" pressed={!!layer.italic} onClick={() => fit({italic: !layer.italic})} />
             <ToolButton icon={CaseSensitive} label="Uppercase" pressed={!!layer.uppercase} onClick={() => fit({uppercase: !layer.uppercase})} />
@@ -633,7 +635,7 @@ function TextStylePanel({ layer, updateLayer }: {
       </div>
       <div className="flex items-center gap-2">
         <span className={cn(caption,"flex-1")}>Alignment</span>
-        <div className={cn(fieldClass,"flex h-9 w-[calc(50%_-_4px)] items-center justify-evenly")}>
+        <div className="bb-segments flex h-9 w-[calc(50%_-_4px)] min-w-0 items-center justify-evenly rounded-lg bg-bb-surface">
           {([["left", AlignLeft], ["center", AlignCenter], ["right", AlignRight]] as const).map(([align, Icon]) => (
             <ToolButton key={align} label={`Align ${align}`} icon={Icon}
               pressed={layer.align === align} onClick={() => updateLayer(layer.id, { align })} />

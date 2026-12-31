@@ -2,7 +2,7 @@
 
 import { ImageIcon, PaintBucket, Type, X } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
-import { useRef, useLayoutEffect, useState } from "react";
+import { useRef, useLayoutEffect, useState, type CSSProperties } from "react";
 import { cn } from "@/lib/cn";
 import type { DesignAppearance } from "../EditorDesignContext";
 import type { FabricGradient } from "@/lib/fabricGradient";
@@ -55,11 +55,34 @@ export function DesignSidebar({
   fabricGradient,
 }: DesignSidebarProps) {
   const { selectedLayer, updateLayer, activePieceId, pieceSelectionToken, layerSelectionToken } = useEditorDesign();
-  const [layersOpen, setLayersOpen] = useState(true);
+  const [layersOpen, setLayersOpen] = useState(false);
   const artwork = activeTool === "text" || activeTool === "image";
   const editing = selectedLayer && (selectedLayer.type === activeTool ||
     (selectedLayer.type === "shape" && activeTool === "image"));
   const scroll = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const previousTool = useRef(activeTool);
+  useLayoutEffect(() => {
+    const previous = previousTool.current;
+    previousTool.current = activeTool;
+    if (!open || previous === activeTool || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // Animate the new contents in place so the accordion and scroll container
+    // keep their state and the sticky layer controls stay in their own panel.
+    const direction = tools.findIndex(t => t.id === activeTool) > tools.findIndex(t => t.id === previous) ? 1 : -1;
+    const frames = [
+      { opacity: 0, transform: `translateY(${direction * 8}px)` },
+      { opacity: 1, transform: "translateY(0)" },
+    ];
+    const timing = { duration: 250, easing: "cubic-bezier(0.22, 0.8, 0.24, 1)" };
+    const heading = titleRef.current?.animate(frames, timing);
+    const content = scroll.current?.animate(frames, timing);
+    return () => {
+      heading?.cancel();
+      content?.cancel();
+    };
+  }, [activeTool, open]);
+
   useLayoutEffect(() => {
     const body = scroll.current;
     if (!body) return;
@@ -74,16 +97,15 @@ export function DesignSidebar({
     <aside aria-label="Editor settings" data-keep-layer-selection
       className={cn("flex min-h-0 border-bb-border bg-bb-panel", className)}
     >
-      <nav aria-label="Editor tools" className="bb-tool-rail bb-scrollbar">
+      <nav aria-label="Editor tools" className="bb-tool-rail"
+        style={{ "--tool-count": tools.length, "--tool-index": tools.findIndex(tool => tool.id === activeTool) } as CSSProperties}>
+        {open && <span aria-hidden="true" className="bb-tool-tab" />}
         {tools.map(({ id, label, icon: Icon }) => {
           const active = open && activeTool === id;
           return (
             <button key={id} type="button" aria-controls="editor-settings"
               aria-expanded={active} onClick={() => active ? onClose() : onToolChange(id)}
-              className={cn(
-                "bb-button flex flex-col items-center justify-center gap-1 text-[11px]",
-                active ? "font-semibold" : "bb-quiet",
-              )}>
+              className="bb-button flex flex-col items-center justify-center gap-1 text-[11px] aria-expanded:font-semibold">
               <Icon size={21} strokeWidth={1.8} aria-hidden="true" />
               <span>{label}</span>
             </button>
@@ -93,7 +115,7 @@ export function DesignSidebar({
 
       <div id="editor-settings" inert={!open} aria-hidden={!open} className="min-h-0 min-w-0">
         <header className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border pl-4 pr-1">
-          <h2 className="text-base font-semibold">{editing && selectedLayer.type === "shape" ? "Shape" : tools.find(tool => tool.id === activeTool)?.label}</h2>
+          <h2 ref={titleRef} className="text-base font-semibold">{editing && selectedLayer.type === "shape" ? "Shape" : tools.find(tool => tool.id === activeTool)?.label}</h2>
           <button type="button" aria-label="Collapse settings" onClick={onClose}
             className="bb-button bb-quiet grid size-9 place-items-center">
             <X size={17} />

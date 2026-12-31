@@ -31,9 +31,9 @@ export function SidebarSectionTrigger({ title, expanded, controls, onToggle }: {
 }) {
   return (
     <button type="button" aria-expanded={expanded} aria-controls={controls} onClick={onToggle}
-      className="flex min-h-10 w-full items-center justify-between gap-2 py-2 text-left text-sm font-medium text-bb-text transition-opacity hover:opacity-65 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-bb-accent">
+      className="bb-disclosure -mx-2 flex min-h-10 rounded-lg font-medium w-[calc(100%_+_1rem)] items-center justify-between gap-2 px-2 py-2 text-left text-sm aria-expanded:font-semibold focus-visible:-outline-offset-2">
       {title}
-      <ChevronDown size={14} className={`shrink-0 text-bb-muted transition-transform ${expanded ? "rotate-180" : ""}`} />
+      <ChevronDown size={14} className={`shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} />
     </button>
   );
 }

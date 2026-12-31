@@ -47,13 +47,13 @@ export function SidebarSelect({
         {...props}
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="block h-9 w-full cursor-pointer appearance-none truncate rounded-lg border border-bb-border bg-bb-surface pl-3 pr-8 text-[13px] text-bb-text outline-none transition-colors hover:border-bb-muted/60 hover:bg-bb-surface-raised focus-visible:border-bb-accent focus-visible:ring-2 focus-visible:ring-bb-accent/20"
+        className="peer bb-field bb-disclosure block h-9 w-full cursor-pointer appearance-none truncate border border-bb-border pl-3 pr-8 text-[13px]"
       >
         {children ?? options?.map(option => (
           <option key={option} value={option}>{option}</option>
         ))}
       </select>
-      <ChevronsUpDown className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-bb-muted" />
+      <ChevronsUpDown className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-bb-muted peer-hover:text-bb-heading-ink peer-focus-visible:text-bb-heading-ink" />
     </span>
   );
 }
@@ -68,14 +68,14 @@ export function SidebarSegmented({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="flex max-w-[172px] gap-0.5 rounded-md border border-bb-border bg-bb-surface p-0.5 text-[12px] font-medium">
+    <div className="flex max-w-[172px] gap-0.5 rounded-lg bg-bb-surface p-1 text-[12px] font-medium">
       {options.map((opt) => (
         <button
           key={opt.value}
           type="button"
           onClick={() => onChange(opt.value)}
           aria-pressed={value === opt.value}
-          className="bb-button bb-quiet flex-1 rounded-[5px] px-3 py-1.5 capitalize"
+          className="bb-button bb-segment bb-quiet flex-1 rounded-[5px] px-3 py-1.5 capitalize"
         >
           {opt.label}
         </button>

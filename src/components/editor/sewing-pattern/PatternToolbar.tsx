@@ -23,7 +23,7 @@ export function PatternUnits() {
       </div>
       <select
         aria-label="Measurement unit"
-        className="bb-pattern-unit-select h-9 rounded-lg bg-bb-surface text-xs font-medium uppercase text-bb-text"
+        className="bb-pattern-unit-select bb-field h-9 text-xs font-medium uppercase text-bb-text"
         value={unit}
         onChange={event => setUnit(event.target.value as typeof unit)}
       >

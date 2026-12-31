@@ -65,11 +65,11 @@ function FabricPartSection({ target = "all", pieceColors, onAppearanceChange, co
   const selectedMode = mode ?? (gradient ? "gradient" : "solid");
 
   return <section className="space-y-3" aria-label={`${label} fabric colors`}>
-    <p className="text-xs text-bb-muted">Current fill · {mixed ? "Mixed" : gradient ? "Gradient" : "Solid"} · {label}</p>
-    <div role="group" aria-label={`${label} fill mode`} className="grid grid-cols-2 gap-1 rounded-lg border border-bb-border bg-bb-surface p-1">
+    {/* <p className="text-xs text-bb-muted">Current fill · {mixed ? "Mixed" : gradient ? "Gradient" : "Solid"} · {label}</p> */}
+    <div role="group" aria-label={`${label} fill mode`} className="grid grid-cols-2 gap-1 rounded-xl bg-bb-surface p-1">
       {(["solid", "gradient"] as const).map(value => (
         <button type="button" key={value} aria-pressed={selectedMode === value}
-          className="bb-fill-mode bb-button flex h-9 items-center justify-center gap-1 text-xs font-medium"
+          className="bb-button bb-segment flex h-9 items-center justify-center gap-1 text-xs font-medium"
           onClick={() => setMode(value)}>
           {selectedMode === value && <Check size={13} aria-hidden />}
           {value === "solid" ? "Solid" : "Gradient"}
