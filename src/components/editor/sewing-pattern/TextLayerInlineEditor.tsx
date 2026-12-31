@@ -3,7 +3,7 @@
 import { textBackgroundRadius } from "@/lib/designDocument";
 
 import { useLayoutEffect, useRef } from "react";
-import { patternSvgMetrics, MM_PER_CM } from "./patternData";
+import { piecesForId, patternSvgMetrics, MM_PER_CM } from "./patternData";
 import {
   PATTERN_RULER_INSET_LEFT,
   PATTERN_RULER_INSET_TOP,
@@ -63,7 +63,7 @@ export function TextLayerInlineEditor({
 
   // Lay out at pattern scale so zoom cannot change where words wrap.
   const { widthMm, heightMm, rotationDeg } = layer.transform;
-  const [minX, minY] = patternSvgMetrics().viewBox.split(/\s+/).map(Number);
+  const [minX, minY] = patternSvgMetrics(piecesForId(layer.pieceId)).viewBox.split(/\s+/).map(Number);
   const left = PATTERN_RULER_INSET_LEFT + pan.x + (center.xMm - minX) * mmToPx - widthMm / 2;
   const top = PATTERN_RULER_INSET_TOP + pan.y + (center.yMm - minY) * mmToPx - heightMm / 2;
 

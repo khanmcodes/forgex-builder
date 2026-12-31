@@ -112,6 +112,7 @@ export function Preview3DPanel({
           className="disabled:pointer-events-none disabled:opacity-40 bb-preview-angles absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]"
         >
           <ViewToggles
+            hoodie={selectedModelId === "hoodie"}
             previewView={view360 ? null : previewView}
             onPreviewViewChange={onPreviewViewChange}
           />
@@ -134,9 +135,11 @@ export function Preview3DPanel({
 }
 
 function ViewToggles({
+  hoodie,
   previewView,
   onPreviewViewChange,
 }: {
+  hoodie: boolean;
   previewView: GarmentPreviewView | null;
   onPreviewViewChange: (v: GarmentPreviewView) => void;
 }) {
@@ -150,7 +153,7 @@ function ViewToggles({
           aria-pressed={previewView === v.id}
           className="bb-button bb-quiet preview-view-button flex min-w-12 flex-col items-center gap-1 px-2.5 py-2 text-[11px]"
         >
-          <PreviewPartIcon view={v.id} />
+          <PreviewPartIcon view={v.id} hoodie={hoodie} />
           {v.label}
         </button>
       ))}

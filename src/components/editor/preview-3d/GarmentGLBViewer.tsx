@@ -178,7 +178,7 @@ function GarmentScene({
   const [shirtMesh, setShirtMesh] = useState<THREE.Mesh | null>(null);
 
   useEffect(() => {
-    useGLTF.preload(glbUrl);
+    useGLTF.preload(glbUrl, "/draco/");
   }, [glbUrl]);
 
   return (
@@ -290,7 +290,7 @@ function GarmentModel({
   useUvCompositor: boolean;
   onShirtMesh?: (mesh: THREE.Mesh | null) => void;
 }) {
-  const { scene } = useGLTF(url);
+  const { scene } = useGLTF(url, "/draco/");
   const [fabricTexture, setFabricTexture] = useState<THREE.CanvasTexture | null>(
     null,
   );
@@ -303,7 +303,9 @@ function GarmentModel({
     detachMeshMaterials(clone);
     if (getUvModelConfigForGlb(url)) {
       const shirt = findShirtMesh(clone);
-      if (shirt) {
+      if (shirt?.name === "hoodie") {
+        shirt.geometry = shirt.geometry.clone();
+      } else if (shirt) {
         shirt.geometry = calibrateSleeveUvs(shirt.geometry);
         calibrateBodyUvs(shirt.geometry, url);
       }
@@ -325,17 +327,17 @@ function GarmentModel({
   const dedicatedPieceMeshes = garmentHasDedicatedPieceMeshes(garmentMeshAudit);
 
   useEffect(() => {
-    if (garmentMeshAudit.structuralIssues.length === 0) return;
+    if (modelId === "hoodie" || garmentMeshAudit.structuralIssues.length === 0) return;
     console.info(
       "[Forgex] Garment GLB structure:\n",
       garmentMeshAudit.structuralIssues.join("\n"),
     );
-  }, [garmentMeshAudit]);
+  }, [garmentMeshAudit, modelId]);
 
   const shirtMesh = useMemo(() => findShirtMesh(root), [root]);
 
   const sleeveUvMasks = useMemo((): SleeveUvMasks | undefined => {
-    if (!shirtMesh) return undefined;
+    if (!shirtMesh || shirtMesh.name === "hoodie") return undefined;
     const size = 2048;
     const left = buildPieceUvMaskCanvas(shirtMesh, "sleeve-left", size);
     const right = buildPieceUvMaskCanvas(shirtMesh, "sleeve-right", size);
@@ -537,6 +539,7 @@ function GarmentModel({
         return;
       }
 
+      if (nameLower === "hardware" || nameLower === "lace") return;
       if (role === "hanger") {
         object.visible = false;
         return;
@@ -580,7 +583,7 @@ function GarmentModel({
         clearMeshVertexColors(object);
       }
 
-      const isExteriorShirt = nameLower === "shirt";
+      const isExteriorShirt = nameLower === "shirt" || nameLower === "hoodie";
       const isInterior = nameLower === "interior";
 
       if (useUvCompositor && isInterior) {
@@ -590,6 +593,7 @@ function GarmentModel({
           colorMode === "gradient" ? fabricGradient : null,
           previewScene.fabricBrightness,
           previewScene.fabricContrast,
+          modelId,
         );
         applyMeshMaterial(object, new THREE.Color(0xffffff), {
           roughness,
@@ -659,6 +663,7 @@ function GarmentModel({
     });
   }, [
     root,
+    modelId,
     fabricColor,
     pieceColors,
     dedicatedPieceMeshes,

@@ -1,6 +1,10 @@
 // Keep existing inline drafts readable. A 10 MB image becomes over 13 MB
 // when embedded in JSON, which is larger than most localStorage quotas.
 const KEY = "forgex-local-draft-v1";
+export function draftKeyForModel(modelId?: string) {
+  return modelId === "hoodie" ? KEY + ":hoodie" : KEY;
+}
+
 const DATABASE_MARKER = "indexeddb";
 const STORE = "drafts";
 
@@ -31,12 +35,12 @@ function openDatabase() {
   return connection;
 }
 
-export async function loadLocalDraft(): Promise<string | null> {
-  const raw = localStorage.getItem(KEY);
+export async function loadLocalDraft(key = KEY): Promise<string | null> {
+  const raw = localStorage.getItem(key);
   if (raw !== DATABASE_MARKER) return raw;
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE).objectStore(STORE).get(KEY);
+    const request = db.transaction(STORE).objectStore(STORE).get(key);
     request.onsuccess = () => {
       if (typeof request.result === "string") resolve(request.result);
       else reject(new Error("Missing draft"));
@@ -46,12 +50,12 @@ export async function loadLocalDraft(): Promise<string | null> {
 }
 
 /** Small drafts can still be flushed synchronously during beforeunload. */
-export function storeLocalDraft(raw: string): Promise<void> | void {
+export function storeLocalDraft(raw: string, key = KEY): Promise<void> | void {
   // Once a large write starts, queue subsequent edits (including an undo to
   // a small design) on the same connection so the latest save wins.
-  if (!connection && localStorage.getItem(KEY) !== DATABASE_MARKER) {
+  if (!connection && localStorage.getItem(key) !== DATABASE_MARKER) {
     try {
-      localStorage.setItem(KEY, raw);
+      localStorage.setItem(key, raw);
       return;
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
@@ -64,12 +68,12 @@ export function storeLocalDraft(raw: string): Promise<void> | void {
     transaction.oncomplete = () => {
       try {
         // Switch the pointer only after the complete replacement is durable.
-        localStorage.setItem(KEY, DATABASE_MARKER);
+        localStorage.setItem(key, DATABASE_MARKER);
         resolve();
       } catch (error) {
         reject(error);
       }
     };
-    transaction.objectStore(STORE).put(raw, KEY);
+    transaction.objectStore(STORE).put(raw, key);
   }));
 }

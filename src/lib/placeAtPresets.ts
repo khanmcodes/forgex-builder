@@ -1,5 +1,5 @@
 import type { PatternPieceId, PrintLayer } from "@/lib/designDocument";
-import { PATTERN_PIECES, MM_PER_CM } from "@/components/editor/sewing-pattern/patternData";
+import { piecesForId, ALL_PATTERN_PIECES, MM_PER_CM } from "@/components/editor/sewing-pattern/patternData";
 import { measureTextLayerBoxMm, MM_PER_FONT_UNIT, TEXT_PAD_X_MM, TEXT_PAD_Y_MM } from "./textLayerMeasure";
 
 export type PlaceAtPreset = {
@@ -25,7 +25,7 @@ const textPresets: PlaceAtPreset[] = [
 ];
 
 function fullPanel(pieceId: "front" | "back"): PlaceAtPreset {
-  const piece = PATTERN_PIECES.find(p => p.id === pieceId)!;
+  const piece = ALL_PATTERN_PIECES.find(p => p.id === pieceId)!;
   return {
     label: pieceId === "front" ? "Full chest" : "Full back",
     mark: "panel",
@@ -50,11 +50,25 @@ const imagePresets: PlaceAtPreset[] = [
 ];
 
 export function presetsForLayer(layer: PrintLayer) {
-  return layer.type === "text" ? textPresets : imagePresets;
+  const presets = layer.type === "text" ? textPresets : imagePresets;
+  if (!piecesForId(layer.pieceId)[0].atlas) return presets;
+  const mapped: PlaceAtPreset[] = presets.map(preset => {
+    const pieceId = ("hoodie-" + preset.pieceId) as PlaceAtPreset["pieceId"];
+    const piece = ALL_PATTERN_PIECES.find(p => p.id === pieceId)!;
+    if (preset.mark === "panel") {
+      return { ...preset, pieceId, widthMm: piece.widthCm * MM_PER_CM, heightMm: piece.heightCm * MM_PER_CM };
+    }
+    return { ...preset, pieceId };
+  });
+  mapped.push({
+    label: "Pocket", mark: layer.type === "text" ? "text" : "logo", pieceId: "pocket",
+    cx: .5, cy: .5, widthMm: layer.type === "text" ? 200 : 100, heightMm: layer.type === "text" ? 45 : 100,
+  });
+  return mapped;
 }
 
 export function presetCenter(preset: PlaceAtPreset) {
-  const piece = PATTERN_PIECES.find(p => p.id === preset.pieceId)!;
+  const piece = ALL_PATTERN_PIECES.find(p => p.id === preset.pieceId)!;
   return {
     x: piece.widthCm * MM_PER_CM * preset.cx,
     y: piece.heightCm * MM_PER_CM * preset.cy,

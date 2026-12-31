@@ -12,7 +12,7 @@ import {
 } from "react";
 import {
   MM_PER_CM,
-  patternSvgMetrics,
+  PATTERN_PIECES, patternSvgMetrics,
   PX_PER_CM,
   type PatternUnit,
 } from "./patternData";
@@ -51,8 +51,9 @@ function viewportArea(width: number, height: number) {
 export function computeFitBaselineZoom(
   viewportWidth: number,
   viewportHeight: number,
+  pieces = PATTERN_PIECES,
 ) {
-  const metrics = patternSvgMetrics();
+  const metrics = patternSvgMetrics(pieces);
   const contentW = (metrics.widthMm / MM_PER_CM) * PX_PER_CM;
   const contentH = (metrics.heightMm / MM_PER_CM) * PX_PER_CM;
   const area = viewportArea(viewportWidth, viewportHeight);
@@ -79,8 +80,9 @@ export function computePatternPan(
   viewportWidth: number,
   viewportHeight: number,
   renderZoomPercent: number,
+  pieces = PATTERN_PIECES,
 ) {
-  const metrics = patternSvgMetrics();
+  const metrics = patternSvgMetrics(pieces);
   const contentW = (metrics.widthMm / MM_PER_CM) * PX_PER_CM;
   const contentH = (metrics.heightMm / MM_PER_CM) * PX_PER_CM;
   const area = viewportArea(viewportWidth, viewportHeight);
@@ -95,8 +97,8 @@ export function computePatternPan(
 
 // The centred offset is half the available travel on each axis.
 // Keep a fitting axis centred and stop an overflowing axis at either sheet edge.
-function boundedPan(pan: PanState, width: number, height: number, renderZoom: number) {
-  const center = computePatternPan(width, height, renderZoom);
+function boundedPan(pan: PanState, width: number, height: number, renderZoom: number, pieces = PATTERN_PIECES) {
+  const center = computePatternPan(width, height, renderZoom, pieces);
   const limit = (offset: number, middle: number) =>
     middle >= 0 ? middle : Math.max(2 * middle, Math.min(0, offset));
   return { x: limit(pan.x, center.x), y: limit(pan.y, center.y) };
@@ -149,11 +151,13 @@ const PatternViewportContext = createContext<PatternViewportContextValue | null>
 
 type PatternViewportProviderProps = {
   children: ReactNode;
+  pieces?: typeof PATTERN_PIECES;
   showAnnotations?: boolean;
   onShowAnnotationsChange?: (value: boolean) => void;
 };
 
 export function PatternViewportProvider({
+  pieces = PATTERN_PIECES,
   children,
   showAnnotations: showAnnotationsProp,
   onShowAnnotationsChange,
@@ -213,7 +217,7 @@ export function PatternViewportProvider({
     const scale = renderZoom / 100;
     const size = lastSize.current;
     if (size) {
-      panRef.current = boundedPan(panRef.current, size.width, size.height, renderZoom);
+      panRef.current = boundedPan(panRef.current, size.width, size.height, renderZoom, pieces);
     }
     const { x, y } = panRef.current;
     if (sheet) {
@@ -225,7 +229,7 @@ export function PatternViewportProvider({
       const grid = Math.max(10, PX_PER_CM * 5 * scale);
       chrome.style.setProperty("--pattern-dot-size", `${grid}px`);
     }
-  }, []);
+  }, [pieces]);
 
   const flushViewport = useCallback(() => {
     if (commitRafRef.current) {
@@ -355,26 +359,26 @@ export function PatternViewportProvider({
       const previousFit = fitBaselineRef.current;
       const previousZoom = zoomRef.current;
       lastSize.current = { width, height };
-      const baseline = computeFitBaselineZoom(width, height);
+      const baseline = computeFitBaselineZoom(width, height, pieces);
       setFitBaselineZoom(baseline);
       fitBaselineRef.current = baseline;
       const clamped = clampPatternZoom(displayZoom);
       zoomRef.current = clamped;
       const renderZ = displayZoomToRenderPercent(clamped, baseline);
-      const centered = computePatternPan(width, height, renderZ);
+      const centered = computePatternPan(width, height, renderZ, pieces);
       if (clamped > PATTERN_ZOOM_DEFAULT && previous && previousFit > 0) {
         // Keep the same point on the sheet under the centre after a resize.
-        const oldCenter = computePatternPan(previous.width, previous.height, displayZoomToRenderPercent(previousZoom, previousFit));
+        const oldCenter = computePatternPan(previous.width, previous.height, displayZoomToRenderPercent(previousZoom, previousFit), pieces);
         const ratio = renderZ / displayZoomToRenderPercent(previousZoom, previousFit);
         centered.x += (panRef.current.x - oldCenter.x) * ratio;
         centered.y += (panRef.current.y - oldCenter.y) * ratio;
       }
-      panRef.current = boundedPan(centered, width, height, renderZ);
+      panRef.current = boundedPan(centered, width, height, renderZ, pieces);
       applyDomTransform();
       setZoom(clamped);
       setPanState({ ...panRef.current });
     },
-    [applyDomTransform, cancelZoomAnimation],
+    [applyDomTransform, cancelZoomAnimation, pieces],
   );
 
   const fitToView = useCallback(() => {

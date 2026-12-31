@@ -10,7 +10,7 @@ import { type PrintLayer } from "@/lib/designDocument";
 import type { PieceColors } from "@/lib/pieceColors";
 import { gradientForPiece, sortGradientStops, gradientStopRgba, type FabricGradient } from "@/lib/fabricGradient";
 import { PrintLayerGraphic } from "../sewing-pattern/PrintLayersOverlay";
-import { PATTERN_PIECES } from "../sewing-pattern/patternData";
+import { ALL_PATTERN_PIECES } from "../sewing-pattern/patternData";
 
 type PreviewProps = { onLayerSelect: (layer: PrintLayer, focus?: boolean) => void; pieceColors: PieceColors; colorMode: "solid" | "gradient"; fabricGradient: FabricGradient };
 
@@ -43,7 +43,7 @@ export function LayersSection(preview: PreviewProps) {
               key={layer.id}
               layer={layer}
               title={layerTitle(layer)}
-              meta={PATTERN_PIECES.find(piece => piece.id === layer.pieceId)?.label ?? layer.pieceId}
+              meta={ALL_PATTERN_PIECES.find(piece => piece.id === layer.pieceId)?.label ?? layer.pieceId}
               preview={preview}
               onDuplicate={() => duplicateLayer(layer.id)}
               onDelete={() => removeLayer(layer.id)}
@@ -261,7 +261,7 @@ function LayerRow({
 function LayerThumb({ layer, hidden, preview }: { layer: PrintLayer; hidden: boolean; preview: PreviewProps }) {
   const { colorMode, fabricGradient, pieceColors } = preview;
   const id = useId();
-  const piece = PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
+  const piece = ALL_PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
   const gradient = colorMode === "gradient" ? gradientForPiece(fabricGradient, layer.pieceId) : null;
   const { widthMm, heightMm, yMm } = layer.transform;
   const color = pieceColors[layer.pieceId];

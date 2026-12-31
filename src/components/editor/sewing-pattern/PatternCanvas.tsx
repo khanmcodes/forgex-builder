@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import {
+  cutHeightCm,
   formatPieceSize,
   MM_PER_CM,
   patternSvgMetrics,
-  PATTERN_PIECES,
   type PatternPieceData,
 } from "./patternData";
 import { buildPiecePath } from "./patternShapes";
@@ -84,6 +84,7 @@ export function PatternCanvas({
     pasteLayerClone,
     importImageFile,
     commitHistory,
+    patternPieces,
   } = useEditorDesign();
 
   /** Snapshot of the last Ctrl/Cmd+C layer for Ctrl/Cmd+V paste. */
@@ -150,7 +151,7 @@ export function PatternCanvas({
   // Prefer live refs so a React commit can't overwrite a newer DOM transform.
   const liveViewport = getViewportLive();
 
-  const svgMetrics = useMemo(() => patternSvgMetrics(), []);
+  const svgMetrics = useMemo(() => patternSvgMetrics(patternPieces), [patternPieces]);
   const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
 
@@ -233,9 +234,10 @@ export function PatternCanvas({
         live.pan,
         live.renderScale,
         pxPerCm,
+        patternPieces,
       );
     },
-    [getViewportLive, pxPerCm, viewportRef],
+    [patternPieces, getViewportLive, pxPerCm, viewportRef],
   );
 
   const hitTestLayer = useCallback(
@@ -324,7 +326,7 @@ export function PatternCanvas({
       const pt = patternPointFromEvent(e.clientX, e.clientY);
       if (!pt) return;
 
-      const pieceId = hitTestPiece(pt.xMm, pt.yMm);
+      const pieceId = hitTestPiece(pt.xMm, pt.yMm, patternPieces);
 
 
       if (activeTool === "select") {
@@ -392,6 +394,7 @@ export function PatternCanvas({
       }
     },
     [
+      patternPieces,
       activeTool,
       addTextLayer,
       layers,
@@ -433,7 +436,7 @@ export function PatternCanvas({
         // Only switch pieces when the centre actually enters another piece —
         // never “snap” to nearest while overhanging empty sheet (that was
         // remapping coords and looking like a resize).
-        const hitPiece = hitTestPiece(centerGlobalX, centerGlobalY);
+        const hitPiece = hitTestPiece(centerGlobalX, centerGlobalY, patternPieces);
         const targetPiece = hitPiece ?? layer.pieceId;
         const local = globalMmToPieceLocal(
           targetPiece,
@@ -479,6 +482,7 @@ export function PatternCanvas({
 
     },
     [
+      patternPieces,
       layers,
       patternPointFromEvent,
       setActivePieceId,
@@ -835,7 +839,7 @@ export function PatternCanvas({
         const file = [...e.dataTransfer.files].find(f => f.type.startsWith("image/")) ?? e.dataTransfer.files[0];
         if (!file) return;
         const pt = patternPointFromEvent(e.clientX, e.clientY);
-        const pieceId = pt ? hitTestPiece(pt.xMm, pt.yMm) : null;
+        const pieceId = pt ? hitTestPiece(pt.xMm, pt.yMm, patternPieces) : null;
         if (!pieceId || !pt) return;
         const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
         if (!local) return;
@@ -908,15 +912,15 @@ export function PatternCanvas({
                 floodOpacity="0.22"
               />
             </filter>
-            {colorMode === "gradient" && PATTERN_PIECES.map(({ id }) => {
+            {colorMode === "gradient" && patternPieces.map(({ id, folded }) => {
               const gradient = gradientForPiece(fabricGradient, id);
               if (!gradient) return null;
-              return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2="100%" gradientUnits="objectBoundingBox">
+              return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2={folded ? "50%" : "100%"} spreadMethod={folded ? "reflect" : "pad"} gradientUnits="objectBoundingBox">
                 {fabricGradientSvgStops(gradient).map((stop, index) => <stop key={index} offset={stop.offset} stopColor={`color-mix(in srgb, ${stop.color} ${stop.opacity * 100}%, white)`} />)}
               </linearGradient>;
             })}
           </defs>
-          {PATTERN_PIECES.map((piece) => (
+          {patternPieces.map((piece) => (
             <PatternPiece
               key={piece.id}
               piece={piece}
@@ -936,7 +940,7 @@ export function PatternCanvas({
               }
             />
           ))}
-          {PATTERN_PIECES.map((piece) => {
+          {patternPieces.map((piece) => {
             const x = piece.xCm * MM_PER_CM;
             const y = piece.yCm * MM_PER_CM;
             return (
@@ -1044,11 +1048,12 @@ function PatternPiece({
   const h = piece.heightCm * MM_PER_CM;
   const cx = x + w / 2;
 
-  const path = buildPiecePath(piece, x, y, w, h);
+  const cutH = cutHeightCm(piece) * MM_PER_CM;
+  const path = buildPiecePath(piece, x, y, w, cutH);
 
   const sizeLabel = formatPieceSize(
     piece.widthCm,
-    piece.heightCm,
+    cutHeightCm(piece),
     piece.cut,
     unit,
   );
@@ -1077,6 +1082,15 @@ function PatternPiece({
         strokeWidth={active ? 2.5 : 1.35}
         strokeLinejoin="round"
       />
+      {piece.folded && (
+        <g pointerEvents="none">
+          <rect x={x} y={y + h} width={w} height={cutH - h} fill="#101017" opacity={0.5} />
+          <line x1={x} x2={x + w} y1={y + h} y2={y + h}
+            stroke="white" strokeDasharray="5 4" strokeWidth={1.3} />
+          <text x={cx} y={y + h * 1.5} textAnchor="middle" dominantBaseline="middle"
+            fontSize={16} fontWeight={500} fill="white">Folds inside</text>
+        </g>
+      )}
       {showCenterLine && (
         <line
           x1={cx}
@@ -1113,13 +1127,13 @@ function PatternPiece({
       {showAnnotations && (
         <text
           x={cx}
-          y={y + h + 34}
+          y={y + cutH + 34}
           textAnchor="middle"
           fill="var(--bb-measurement)"
           fontSize={19}
           fontWeight={500}
         >
-          {sizeLabel}
+          {piece.atlas && "≈ "}{sizeLabel}
         </text>
       )}
     </g>

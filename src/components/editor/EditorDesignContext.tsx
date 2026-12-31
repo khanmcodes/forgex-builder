@@ -31,8 +31,8 @@ import {
   type TextPrintLayer,
 } from "@/lib/designDocument";
 import { loadDraftFonts } from "@/lib/jerseyFonts";
-import { loadLocalDraft, storeLocalDraft } from "@/lib/localDraft";
-import { PATTERN_PIECES, MM_PER_CM } from "./sewing-pattern/patternData";
+import { draftKeyForModel, loadLocalDraft, storeLocalDraft } from "@/lib/localDraft";
+import { piecesForModel, ALL_PATTERN_PIECES, MM_PER_CM } from "./sewing-pattern/patternData";
 import { measureTextLayerBoxMm } from "@/lib/textLayerMeasure";
 
 import { createDefaultPieceColors, type PieceColors } from "@/lib/pieceColors";
@@ -49,8 +49,8 @@ type ImagePlacement = { pieceId: PatternPieceId; atMm?: { xMm: number; yMm: numb
 
 
 function mirrorSleeveTransform(layer: PrintLayer, destination: PatternPieceId) {
-  const source = PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
-  const target = PATTERN_PIECES.find(piece => piece.id === destination)!;
+  const source = ALL_PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
+  const target = ALL_PATTERN_PIECES.find(piece => piece.id === destination)!;
   const t = layer.transform;
   const sourceWidth = source.widthCm * MM_PER_CM;
   const targetWidth = target.widthCm * MM_PER_CM;
@@ -90,7 +90,7 @@ type DesignAction =
 
 type HistoryBundle = Pick<DesignLayersState, "layers" | "selectedLayerId"> & { appearance: DesignAppearance };
 
-type Draft = Pick<DesignReducerState, "layers" | "appearance"> & { version: 1 };
+type Draft = Pick<DesignReducerState, "layers" | "appearance"> & { version: 1 | 2 };
 
 function sameDraft(a: Draft | null, b: Draft | null) {
   return a?.layers === b?.layers && a?.appearance === b?.appearance;
@@ -245,15 +245,16 @@ function designReducer(
     }
     case "syncSleeve": {
       const source = state.layers.find(l => l.id === action.id);
-      if (!source || source.type === "shape" || !["sleeve-left", "sleeve-right"].includes(source.pieceId)) return state;
+      if (!source || source.type === "shape" || !source.pieceId.includes("sleeve-")) return state;
+      const destination = source.pieceId.replace(/(left|right)$/, source.pieceId.endsWith("left") ? "right" : "left") as PatternPieceId;
       if (source.sleeveSyncId) {
         const layers = state.layers.map(l => l.sleeveSyncId === source.sleeveSyncId ? { ...l, sleeveSyncId: undefined } : l);
         return withHistory(state, { ...state, layers }, true);
       }
       const syncId = createLayerId();
       const copy = { ...source, id: createLayerId(), sleeveSyncId: syncId,
-        pieceId: source.pieceId === "sleeve-left" ? "sleeve-right" : "sleeve-left",
-        zIndex: nextZIndex(state.layers), transform: mirrorSleeveTransform(source, source.pieceId === "sleeve-left" ? "sleeve-right" : "sleeve-left") } as PrintLayer;
+        pieceId: destination,
+        zIndex: nextZIndex(state.layers), transform: mirrorSleeveTransform(source, destination) } as PrintLayer;
       const layers = [...state.layers.map(l => l.id === source.id ? { ...l, sleeveSyncId: syncId } : l), copy];
       return withHistory(state, { ...state, layers }, true);
     }
@@ -345,6 +346,7 @@ const initialState: DesignReducerState = {
 };
 
 export type EditorDesignContextValue = {
+  patternPieces: typeof ALL_PATTERN_PIECES;
   layerSelectionToken: number;
   pieceSelectionToken: number;
   appearance: DesignAppearance;
@@ -404,8 +406,24 @@ const EditorDesignContext = createContext<EditorDesignContextValue | null>(
   null,
 );
 
-export function EditorDesignProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(designReducer, initialState);
+export function EditorDesignProvider({ children, modelId, active = true }: {
+  children: ReactNode;
+  modelId?: string;
+  active?: boolean;
+}) {
+  const patternPieces = piecesForModel(modelId);
+  const draftKey = draftKeyForModel(modelId);
+  const [state, dispatch] = useReducer(designReducer, initialState, seed => {
+    if (modelId !== "hoodie") return seed;
+    return {
+      ...seed,
+      activePieceId: "hoodie-front" as const,
+      appearance: {
+        ...seed.appearance,
+        pieceColors: Object.fromEntries(patternPieces.map(p => [p.id, DEFAULT_FABRIC_COLOR])),
+      },
+    };
+  });
 
   const [imageImportStatus, setImageImportStatus] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
@@ -440,29 +458,34 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     };
     try {
       // Serialize once after a burst of edits, not on every frame of a drag.
-      const write = storeLocalDraft(JSON.stringify(draft));
+      const write = storeLocalDraft(JSON.stringify(draft), draftKey);
       if (write) void write.then(complete, failed);
       else complete();
     } catch {
       failed();
     }
-  }, []);
+  }, [draftKey]);
 
   useEffect(() => {
     let canceled = false;
     async function restore() {
       try {
-        const raw = await loadLocalDraft();
+        const raw = await loadLocalDraft(draftKey);
         if (canceled) return;
         if (raw) {
           const draft = JSON.parse(raw);
-          if (draft.version !== 1 || !Array.isArray(draft.layers) ||
+          if (![1, 2].includes(draft.version) || !Array.isArray(draft.layers) ||
             !draft.layers.every((layer: PrintLayer) => layer?.id && layer.transform &&
-              PATTERN_PIECES.some(piece => piece.id === layer.pieceId)) || !draft.appearance?.pieceColors ||
+              patternPieces.some(piece => piece.id === layer.pieceId)) || !draft.appearance?.pieceColors ||
             !Array.isArray(draft.appearance?.fabricGradient?.stops)) throw new Error("Invalid draft");
           await loadDraftFonts(draft.layers);
           // Older drafts stored only dimensions. Keep existing custom wrapping.
           for (const layer of draft.layers as PrintLayer[]) {
+            // Keep the relative centre of artwork saved on the full cuff strip.
+            if (draft.version === 1 && patternPieces.find(p => p.id === layer.pieceId)?.folded) {
+              const t = layer.transform;
+              t.yMm = (t.yMm + t.heightMm / 2) / 2 - t.heightMm / 2;
+            }
             if (layer.type === "text" && layer.fixedWidth == null) {
               const natural = measureTextLayerBoxMm(layer);
               layer.fixedWidth = Math.abs(layer.transform.widthMm - natural.widthMm) > 0.1;
@@ -480,11 +503,11 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     }
     void restore();
     return () => { canceled = true; };
-  }, []);
+  }, [draftKey, patternPieces]);
 
   useEffect(() => {
     if (!draftReady) return;
-    const draft: Draft = { version: 1, layers: state.layers, appearance: state.appearance };
+    const draft: Draft = { version: 2, layers: state.layers, appearance: state.appearance };
     // The first render after recovery is already the stored version. This also
     // keeps an unreadable stored copy intact until an explicit save or edit.
     if (!currentDraft.current) {
@@ -544,6 +567,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
   }, [saveDraft, beginEditGesture]);
 
   useEffect(() => {
+    if (!active) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       const target = event.target;
@@ -555,7 +579,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
 
   const selectedLayer = useMemo(
     () => state.layers.find((l) => l.id === state.selectedLayerId) ?? null,
@@ -829,6 +853,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<EditorDesignContextValue>(
     () => ({
+      patternPieces,
       layerSelectionToken: state.layerSelectionToken,
       pieceSelectionToken: state.pieceSelectionToken,
       appearance: state.appearance,
@@ -891,6 +916,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       layerTitle,
     }),
     [
+      patternPieces,
       state.layers,
       state.appearance,
       state.pieceSelectionToken,

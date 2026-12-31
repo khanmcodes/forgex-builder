@@ -1,8 +1,11 @@
-import { PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
+import { ALL_PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
 
 export type PrintSide = "outside" | "inside";
 
+export type HoodiePieceId = (typeof import("@/components/editor/sewing-pattern/hoodiePattern").hoodie)[number]["id"];
+
 export type PatternPieceId =
+  | HoodiePieceId
   | "front"
   | "back"
   | "sleeve-left"
@@ -101,7 +104,7 @@ export function defaultTransform(
   heightMm = 40,
   pieceId: PatternPieceId = "front",
 ): PrintTransform {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   const pw = (piece?.widthCm ?? 53) * 10;
   const ph = (piece?.heightCm ?? 73) * 10;
   return {
@@ -126,7 +129,7 @@ export function layerKindLabel(layer: PrintLayer): string {
 }
 
 export function layerMeta(layer: PrintLayer): string {
-  const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === layer.pieceId);
   const pieceName = piece?.label.split("·")[0].trim() ?? layer.pieceId;
   return `${pieceName} · ${layer.side}`;
 }
@@ -211,7 +214,7 @@ export function fitImageToMm(
   return { widthMm, heightMm };
 }
 
-export const PATTERN_PIECE_IDS = PATTERN_PIECES.map(
+export const PATTERN_PIECE_IDS = ALL_PATTERN_PIECES.map(
   (p) => p.id as PatternPieceId,
 );
 

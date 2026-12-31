@@ -14,7 +14,7 @@ import {
   getTextLayerSvgLayout,
   svgLetterSpacingValue,
 } from "@/lib/textLayerSvgShared";
-import { MM_PER_CM, PATTERN_PIECES } from "./patternData";
+import { MM_PER_CM, ALL_PATTERN_PIECES } from "./patternData";
 import { buildPiecePath } from "./patternShapes";
 
 /**
@@ -110,7 +110,7 @@ export function PrintLayersOverlay({
   editingTextId = null,
 }: PrintLayersOverlayProps) {
   const pieceLayers = layersForPiece(layers, pieceId, patternSide, true);
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   const widthMm = (piece?.widthCm ?? 10) * MM_PER_CM;
   const heightMm = (piece?.heightCm ?? 10) * MM_PER_CM;
   const clipId = `piece-print-clip-${pieceId}`;

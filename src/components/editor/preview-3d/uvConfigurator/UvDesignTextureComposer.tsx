@@ -21,7 +21,7 @@ import { applyDesignTextureToMesh } from "@/lib/uvConfigurator/designTexture";
 
 type Props = {
   printMesh: THREE.Mesh | null;
-  uvLayoutSvg: string;
+  uvLayoutSvg: string | null;
   fabricColor: string;
   pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
@@ -60,7 +60,7 @@ export function UvDesignTextureComposer({
   const baseFabricColor = useMemo(() => {
     if (colorMode !== "solid") return null;
     const hex = pieceColorsAreUniform(pieceColors)
-      ? pieceColors.front
+      ? pieceColors.front ?? pieceColors["hoodie-front"]
       : fabricColor;
     return adjustFabricColor(hex, fabricBrightness, fabricContrast);
   }, [
@@ -84,6 +84,7 @@ export function UvDesignTextureComposer({
 
   useEffect(() => {
     let cancelled = false;
+    if (!uvLayoutSvg) return;
     void fetch(uvLayoutSvg)
       .then((r) => r.text())
       .then((text) => {

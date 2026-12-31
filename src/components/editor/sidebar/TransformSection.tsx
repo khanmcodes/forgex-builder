@@ -32,7 +32,7 @@ import type {
   TextPrintLayer,
 } from "@/lib/designDocument";
 import { presetCenter, presetsForLayer, transformForPlaceAt, type PlaceAtPreset } from "@/lib/placeAtPresets";
-import { PATTERN_PIECES, MM_PER_CM } from "../sewing-pattern/patternData";
+import { ALL_PATTERN_PIECES, MM_PER_CM } from "../sewing-pattern/patternData";
 import { MM_PER_FONT_UNIT, textFontSizeMm, fitTextTransformToContent } from "@/lib/textLayerMeasure";
 
 const FONT_FAMILIES = [
@@ -71,7 +71,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
   if (!layer) return null;
 
   const t = layer.transform;
-  const piece = PATTERN_PIECES.find(p => p.id === layer.pieceId)!;
+  const piece = ALL_PATTERN_PIECES.find(p => p.id === layer.pieceId)!;
   const patch = (change: Partial<PrintLayer["transform"]>) => updateLayerTransform(layer.id, change);
   const percentage = Math.round(t.opacity * 100);
   const linked = layer.type === "image";
@@ -228,23 +228,25 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
 
 function PlacementIcon({ preset }: { preset: PlaceAtPreset }) {
   const { pieceId, mark, cx, cy } = preset;
-  const sleeve = pieceId === "sleeve-left" || pieceId === "sleeve-right";
+  const sleeve = pieceId.includes("sleeve-");
   const x = sleeve ? 24 : 13 + 22 * cx;
   const y = sleeve ? 6 + cy * 28 : 5 + 37 * cy;
 
   return (
     <svg viewBox="0 0 48 48" aria-hidden="true" className="size-8 shrink-0" strokeLinejoin="round">
       <g stroke="currentColor" strokeWidth="1.7" fill="currentColor" fillOpacity=".06">
-        {sleeve ? (
+        {pieceId === "pocket" ? (
+          <path d="M14 9H34Q35 20 44 25L41 39H7L4 25Q13 20 14 9Z" />
+        ) : sleeve ? (
           <path d="M6 21Q14 7 24 7T42 21L41 36H7Z" />
         ) : (
-          <path d={pieceId === "back"
+          <path d={pieceId.endsWith("back")
             ? "M18 5Q24 8 30 5L38 8L46 20L37 25L35 21V42H13V21L11 25L2 20L10 8Z"
             : "M18 5C18 14 30 14 30 5L38 8L46 20L37 25L35 21V42H13V21L11 25L2 20L10 8Z"} />
         )}
       </g>
       <g transform={`translate(${x} ${y})`} fill="var(--preset-mark, var(--bb-accent))">
-        {mark === "panel" && <path d={pieceId === "back"
+        {mark === "panel" && <path d={pieceId.endsWith("back")
           ? "M-9-16Q0-12 9-16V16H-9Z"
           : "M-9-16C-7-9 7-9 9-16V16H-9Z"} />}
         {mark === "number" && <path fillRule="evenodd" d="M-8-4L-5-6H-3V6H-6V-2L-8-1ZM0-6H8V6H0ZM3-3V3H5V-3Z" />}

@@ -9,7 +9,7 @@ import { WorkspaceStage } from "./WorkspaceStage";
 import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
 import { Preview3DPanel } from "./preview-3d/Preview3DPanel";
 import { DesignSidebar, type EditorTool } from "./sidebar/DesignSidebar";
-import { DEFAULT_MODEL_ID } from "./modelCatalog";
+import { AVAILABLE_MODELS, DEFAULT_MODEL_ID } from "./modelCatalog";
 import { DEFAULT_PREVIEW_SCENE } from "@/lib/previewSceneSettings";
 import { subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus } from "@/lib/previewExportBridge";
 import { runDesignExport } from "@/lib/export/runDesignExport";
@@ -48,14 +48,26 @@ function isCompactLayout() {
 }
 
 export function EditorWorkspace() {
-  return (
-    <EditorDesignProvider>
-      <EditorWorkspaceInner />
+  const [selectedModelId, setSelectedModelId] = useState(DEFAULT_MODEL_ID);
+  // Keep each design and undo stack alive, but mount only one WebGL scene.
+  return AVAILABLE_MODELS.map(({ id }) => (
+    <EditorDesignProvider key={id} modelId={id} active={selectedModelId === id}>
+      {selectedModelId === id && <EditorWorkspaceInner selectedModelId={id} onModelChange={setSelectedModelId} />}
     </EditorDesignProvider>
-  );
+  ));
 }
 
-function EditorWorkspaceInner() {
+function viewForPiece(id: string): GarmentPreviewView {
+  if (id === "hood-left" || id === "hood-right") return "back";
+  if (id.endsWith("left")) return "left";
+  if (id.endsWith("right")) return "right";
+  return id.endsWith("back") ? "back" : "front";
+}
+
+function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
+  selectedModelId: string;
+  onModelChange: (id: string) => void;
+}) {
   const {
     layers,
     appearance,
@@ -99,7 +111,7 @@ function EditorWorkspaceInner() {
   const [fitRequest, setFitRequest] = useState(0);
   const [focusLayerRequest, setFocusLayerRequest] = useState<{ id: string; token: number; onlyIfZoomed?: boolean } | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("split");
-  const [activeTool, setActiveTool] = useState<EditorTool>("color");
+  const [activeTool, setActiveTool] = useState<EditorTool>(selectedLayer?.type === "text" ? "text" : selectedLayer?.type === "image" ? "image" : "color");
   const [collapsed, setCollapsed] = useState(false);
   const compact = useSyncExternalStore(subscribeToLayout, isCompactLayout, () => false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -182,14 +194,14 @@ function EditorWorkspaceInner() {
     }
   }
 
-  const [previewView, setPreviewView] = useState<GarmentPreviewView>("front");
+  const [previewView, setPreviewView] = useState<GarmentPreviewView>(viewForPiece(selectedLayer?.pieceId ?? "front"));
   const [resetToken, setResetToken] = useState(0);
   const { pieceColors, colorMode, fabricGradient, material } = appearance;
-  const fabricColor = pieceColors.front;
+  const fabricColor = pieceColors.front ?? pieceColors["hoodie-front"];
   const [uvPanelSeed, setUvPanelSeed] = useState<CustomizePanel[] | null>(null);
   useEffect(() => {
-    void loadDefaultCustomizePanels().then(setUvPanelSeed);
-  }, []);
+    if (selectedModelId === DEFAULT_MODEL_ID) void loadDefaultCustomizePanels().then(setUvPanelSeed);
+  }, [selectedModelId]);
 
   const uvCustomizePanels = useMemo(() => {
     if (!uvPanelSeed) return null;
@@ -207,7 +219,7 @@ function EditorWorkspaceInner() {
     fabricGradient,
   ]);
 
-  const selectedModelId = DEFAULT_MODEL_ID;
+
   const [patternMarkings, setPatternMarkings] = useState(true);
   const previewScene = useMemo(() => ({ ...DEFAULT_PREVIEW_SCENE, material, patternMarkings }), [material, patternMarkings]);
   const [view360, setView360] = useState(false);
@@ -245,7 +257,7 @@ function EditorWorkspaceInner() {
       setViewMode("3d");
       setToolsOpen(false);
     }
-    selectPreviewView(pieceId === "sleeve-left" ? "left" : pieceId === "sleeve-right" ? "right" : pieceId);
+    selectPreviewView(viewForPiece(pieceId));
   };
 
   const [exportBusy, setExportBusy] = useState(false);
@@ -266,6 +278,7 @@ function EditorWorkspaceInner() {
         await runDesignExport(
           exportId,
           {
+            modelId: selectedModelId,
             modelName: model?.name ?? "Garment",
             material,
             layers,
@@ -321,6 +334,7 @@ function EditorWorkspaceInner() {
         viewMode={visibleMode}
         onViewModeChange={changeView}
         selectedModelId={selectedModelId}
+        onModelChange={onModelChange}
         canUndo={canUndo}
         canRedo={canRedo}
         onUndo={undo}
@@ -354,7 +368,7 @@ function EditorWorkspaceInner() {
             setCollapsed(false);
             if (compact) setToolsOpen(true);
             setActivePieceId(layer.pieceId);
-            selectPreviewView(layer.pieceId === "sleeve-left" ? "left" : layer.pieceId === "sleeve-right" ? "right" : layer.pieceId === "back" ? "back" : "front");
+            selectPreviewView(viewForPiece(layer.pieceId));
             if (viewMode === "3d") setViewMode("split");
             if (focus) setFocusLayerRequest(previous => ({ id: layer.id, token: (previous?.token ?? 0) + 1 }));
           }}

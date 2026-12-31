@@ -1,3 +1,4 @@
+import { ALL_PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
 import { PIECE_COLOR_IDS } from "./pieceColors";
 import type { PatternPieceId } from "./designDocument";
 import { hexToRgb, normalizeHex } from "@/lib/color";
@@ -20,13 +21,13 @@ export type FabricGradient = {
 };
 
 export function gradientForPiece(gradient: FabricGradient, pieceId: string): FabricGradient | null {
-  if (!PIECE_COLOR_IDS.includes(pieceId as PatternPieceId)) return null;
+  if (!ALL_PATTERN_PIECES.some(p => p.id === pieceId)) return null;
   return gradient.panels ? gradient.panels[pieceId as PatternPieceId] ?? null : gradient;
 }
 
-export function setPieceGradient(gradient: FabricGradient, target: "all" | PatternPieceId, value: FabricGradient | null, enabled: boolean): FabricGradient {
-  const panels = { ...(enabled ? gradient.panels ?? Object.fromEntries(PIECE_COLOR_IDS.map(id => [id, { stops: gradient.stops }])) : {}) };
-  for (const id of target === "all" ? PIECE_COLOR_IDS : [target]) {
+export function setPieceGradient(gradient: FabricGradient, target: "all" | PatternPieceId, value: FabricGradient | null, enabled: boolean, ids = PIECE_COLOR_IDS): FabricGradient {
+  const panels = { ...(enabled ? gradient.panels ?? Object.fromEntries(ids.map(id => [id, { stops: gradient.stops }])) : {}) };
+  for (const id of target === "all" ? ids : [target]) {
     if (value) panels[id] = { stops: value.stops };
     else delete panels[id];
   }

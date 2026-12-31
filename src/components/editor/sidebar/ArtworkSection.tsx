@@ -5,11 +5,11 @@ import { useRef, useState } from "react";
 import { ImagePlus, Plus } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
 import { requestPatternTool } from "../sewing-pattern/patternToolBridge";
-import { PATTERN_PIECES } from "../sewing-pattern/patternData";
+
 import { SidebarSelect } from "./ui/SidebarControls";
 
 export function ArtworkSection({ tool }: { tool: "text" | "image" }) {
-  const { addTextLayer, importImageFile, activePieceId, setActivePieceId } = useEditorDesign();
+  const { patternPieces, addTextLayer, importImageFile, activePieceId, setActivePieceId } = useEditorDesign();
   const [text, setText] = useState("Your text");
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -28,7 +28,7 @@ export function ArtworkSection({ tool }: { tool: "text" | "image" }) {
         Add to
         <SidebarSelect className="max-w-none" value={targetPiece}
           onChange={value => setActivePieceId(value as typeof activePieceId)}>
-          {PATTERN_PIECES.filter(piece => !isText || piece.id !== "neck-rib").map(piece => <option key={piece.id} value={piece.id}>{piece.label}</option>)}
+          {patternPieces.filter(piece => !isText || piece.id !== "neck-rib").map(piece => <option key={piece.id} value={piece.id}>{piece.label}</option>)}
         </SidebarSelect>
       </label>
       <input

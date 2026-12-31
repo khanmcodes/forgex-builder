@@ -2,14 +2,14 @@ import type { PrintLayer } from "@/lib/designDocument";
 import { useEditorDesign } from "./EditorDesignContext";
 
 export function canMirrorSleeve(layer: PrintLayer) {
-  return layer.type !== "shape" && (layer.pieceId === "sleeve-left" || layer.pieceId === "sleeve-right");
+  return layer.type !== "shape" && layer.pieceId.includes("sleeve-");
 }
 
 export function SleeveMirrorButton({ layer, compact = false }: { layer: PrintLayer; compact?: boolean }) {
   const { syncSleeve } = useEditorDesign();
   if (!canMirrorSleeve(layer)) return null;
 
-  const target = layer.pieceId === "sleeve-left" ? "right" : "left";
+  const target = layer.pieceId.endsWith("sleeve-left") ? "right" : "left";
   const linked = !!layer.sleeveSyncId;
   const label = linked ? "Unlink mirrored sleeves" : `Mirror to ${target} sleeve`;
 

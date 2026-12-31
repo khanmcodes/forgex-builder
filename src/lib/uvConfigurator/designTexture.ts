@@ -10,7 +10,8 @@ import {
   type PieceColors,
 } from "@/lib/pieceColors";
 import { drawTextLayer } from "@/lib/textLayerSvgShared";
-import { MM_PER_CM, PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
+import { HOODIE_ATLAS_SIZE } from "@/components/editor/sewing-pattern/hoodiePattern";
+import { HOODIE_PIECES, MM_PER_CM, ALL_PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
 import { buildPiecePath } from "@/components/editor/sewing-pattern/patternShapes";
 import { pieceUvWindowForGarment } from "./pieceUvWindowsFromSvg";
 import type { UvDecal } from "./types";
@@ -22,7 +23,7 @@ import { rasterizeSvgBlobToCanvas } from "./svgCustomize";
  */
 export const DEBUG_UV_PANEL_COLORS = false;
 
-const DEBUG_PANEL_COLORS: Record<PatternPieceId, string> = {
+const DEBUG_PANEL_COLORS: Record<string, string> = {
   front: "#00e5ff",
   back: "#ff2bd6",
   "sleeve-left": "#39ff14",
@@ -222,7 +223,7 @@ const pieceOutlines = new Map<PatternPieceId, Path2D>();
 function patternOutline(pieceId: PatternPieceId) {
   const cached = pieceOutlines.get(pieceId);
   if (cached) return cached;
-  const piece = PATTERN_PIECES.find(p => p.id === pieceId)!;
+  const piece = ALL_PATTERN_PIECES.find(p => p.id === pieceId)!;
   const outline = new Path2D(buildPiecePath(piece, 0, 0, piece.widthCm * MM_PER_CM, piece.heightCm * MM_PER_CM));
   pieceOutlines.set(pieceId, outline);
   return outline;
@@ -271,6 +272,44 @@ export function blitDecalStamp(
   ctx.restore();
 }
 
+/** Paint the actual GLB islands. The two hood halves have opposite grain directions. */
+function paintHoodieAtlas(ctx: CanvasRenderingContext2D, size: number,
+  colors: PieceColors, gradient: FabricGradient | null, brightness: number, contrast: number) {
+  ctx.save();
+  ctx.scale(size / HOODIE_ATLAS_SIZE, size / HOODIE_ATLAS_SIZE);
+  for (const piece of HOODIE_PIECES) {
+    const { x, y, w, h, turn } = piece.atlas;
+    const panel = gradient && gradientForPiece(gradient, piece.id);
+    ctx.fillStyle = adjustFabricColor(colors[piece.id], brightness, contrast);
+    if (panel) {
+      const fill = turn === 90 ? ctx.createLinearGradient(x, y, x + w, y)
+        : turn === -90 ? ctx.createLinearGradient(x + w, y, x, y)
+        : ctx.createLinearGradient(x, y, x, y + h);
+      for (const stop of sortGradientStops(panel.stops)) {
+        const t = Math.max(0, Math.min(1, stop.position));
+        const color = gradientStopRgba(stop, brightness, contrast);
+        if (piece.folded) {
+          // The cuff folds at mid-V, with both sleeve seams at the top.
+          fill.addColorStop(t / 2, color);
+          fill.addColorStop(1 - t / 2, color);
+        } else {
+          fill.addColorStop(t, color);
+        }
+      }
+      ctx.fillStyle = "white";
+      ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+      ctx.fillStyle = fill;
+    }
+    ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    // Narrow pocket bindings occupy two spare regions of the source atlas.
+    if (piece.id === "pocket") {
+      ctx.fillRect(488,555,96,151);
+      ctx.fillRect(1168,812,149,51);
+    }
+  }
+  ctx.restore();
+}
+
 export async function buildFabricBaseCanvas(
   texSize: number,
   svgBlobUrl: string | null,
@@ -300,6 +339,11 @@ export async function buildFabricBaseCanvas(
   } else if (!svgBlobUrl && !pieceColors) {
     ctx.fillStyle = "#f0f0f0";
     ctx.fillRect(0, 0, texSize, texSize);
+  }
+
+  if (pieceColors && "hoodie-front" in pieceColors) {
+    paintHoodieAtlas(ctx, texSize, pieceColors, colorMode === "gradient" ? fabricOpts?.fabricGradient ?? null : null, brightness, contrast);
+    return canvas;
   }
 
   if (pieceColors && colorMode === "solid") {

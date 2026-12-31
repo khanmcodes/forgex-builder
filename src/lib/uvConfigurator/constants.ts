@@ -27,7 +27,7 @@ export const ELEMENT_TO_PIECE: Record<string, PatternPieceId> = {
   NECK: "neck-rib",
 };
 
-export const PIECE_TO_ELEMENT: Record<PatternPieceId, string> = {
+export const PIECE_TO_ELEMENT: Partial<Record<PatternPieceId, string>> = {
   front: "FRONT",
   back: "BACK",
   "sleeve-left": "RIGHT SLEEVE",

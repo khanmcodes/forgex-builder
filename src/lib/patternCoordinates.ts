@@ -1,8 +1,7 @@
 import {
   MM_PER_CM,
-  PATTERN_PIECES,
+  PATTERN_PIECES, ALL_PATTERN_PIECES, piecesForId,
   patternSvgMetrics,
-  PX_PER_CM,
 } from "@/components/editor/sewing-pattern/patternData";
 import {
   pieceLayoutSizeMm,
@@ -27,8 +26,9 @@ export function screenToPatternMm(
   pan: { x: number; y: number },
   scale: number,
   pxPerCm: number,
+  pieces = PATTERN_PIECES,
 ) {
-  const metrics = patternSvgMetrics();
+  const metrics = patternSvgMetrics(pieces);
   const vb = parseViewBox(metrics.viewBox);
   const svgWidthPx = (metrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (metrics.heightMm / MM_PER_CM) * pxPerCm;
@@ -47,8 +47,8 @@ export function screenToPatternMm(
   };
 }
 
-export function hitTestPiece(xMm: number, yMm: number): PatternPieceId | null {
-  for (const piece of PATTERN_PIECES) {
+export function hitTestPiece(xMm: number, yMm: number, pieces = PATTERN_PIECES): PatternPieceId | null {
+  for (const piece of pieces) {
     if (sheetPointInPieceLayout(piece, xMm, yMm)) {
       return piece.id as PatternPieceId;
     }
@@ -60,7 +60,7 @@ export function pieceOriginMm(pieceId: PatternPieceId): {
   xMm: number;
   yMm: number;
 } | null {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   if (!piece) return null;
   return { xMm: piece.xCm * MM_PER_CM, yMm: piece.yCm * MM_PER_CM };
 }
@@ -70,7 +70,7 @@ export function globalMmToPieceLocal(
   xMm: number,
   yMm: number,
 ): { xMm: number; yMm: number } | null {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   if (!piece) return null;
   return sheetMmToPieceLocal(piece, xMm, yMm);
 }
@@ -80,13 +80,13 @@ export function pieceLocalToGlobalMm(
   localXMm: number,
   localYMm: number,
 ): { xMm: number; yMm: number } | null {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   if (!piece) return null;
   return pieceLocalToSheetMm(piece, localXMm, localYMm);
 }
 
 export function piecePrintableBoundsMm(pieceId: PatternPieceId) {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   if (!piece) return { widthMm: 100, heightMm: 100 };
   const { widthMm, heightMm } = pieceLayoutSizeMm(piece);
   return { widthMm, heightMm };
@@ -101,12 +101,13 @@ export function resolvePieceAtGlobalMm(
   yMm: number,
   fallback: PatternPieceId,
 ): PatternPieceId {
-  const hit = hitTestPiece(xMm, yMm);
+  const pieces = piecesForId(fallback);
+  const hit = hitTestPiece(xMm, yMm, pieces);
   if (hit) return hit;
 
   let best: PatternPieceId = fallback;
   let bestDist = Infinity;
-  for (const piece of PATTERN_PIECES) {
+  for (const piece of pieces) {
     const ox = piece.xCm * MM_PER_CM;
     const oy = piece.yCm * MM_PER_CM;
     const { widthMm, heightMm } = pieceLayoutSizeMm(piece);

@@ -6,13 +6,14 @@ import {
   type PrintLayer,
 } from "@/lib/designDocument";
 import type { PieceColors } from "@/lib/pieceColors";
-import { PIECE_COLOR_IDS } from "@/lib/pieceColors";
-import { pieceLabel } from "@/lib/export/patternPieceSvg";
+import { HOODIE_SCALE_NOTE } from "@/components/editor/sewing-pattern/patternData";
+import { patternPieceIds, pieceLabel } from "./patternPieceSvg";
 
 export type SpecSheetInput = {
   modelName: string;
   material?: string;
   fabricGradient?: FabricGradient;
+  modelId?: string;
   patternSide: "outside" | "inside";
   fabricColor: string;
   pieceColors: PieceColors;
@@ -33,6 +34,10 @@ export function buildSpecSheetPdf(input: SpecSheetInput): Blob {
   y += 6;
   doc.text(`Print side: ${input.patternSide}`, 14, y);
   y += 6;
+  if (input.modelId === "hoodie") {
+    doc.text(HOODIE_SCALE_NOTE, 14, y);
+    y += 6;
+  }
   if (input.material) {
     doc.text(`Material: ${input.material}`, 14, y);
     y += 6;
@@ -44,13 +49,14 @@ export function buildSpecSheetPdf(input: SpecSheetInput): Blob {
   doc.text("Fabric colors (per piece)", 14, y);
   y += 6;
   doc.setFontSize(10);
-  for (const id of PIECE_COLOR_IDS) {
+  for (const id of patternPieceIds(input.modelId)) {
     const gradient = input.colorMode === "gradient" && input.fabricGradient
       ? gradientForPiece(input.fabricGradient, id) : null;
     const fill = gradient ? sortGradientStops(gradient.stops).map(stop =>
       `${Math.round(stop.position * 100)}%: ${stop.color} (${Math.round(stop.opacity * 100)}% opacity)`
     ).join(", ") : input.pieceColors[id];
     const lines = doc.splitTextToSize(`${pieceLabel(id)}: ${fill}`, 178);
+    if (y + lines.length * 5 > 276) { doc.addPage(); y = 18; }
     doc.text(lines, 18, y);
     y += lines.length * 5;
   }
@@ -66,7 +72,7 @@ export function buildSpecSheetPdf(input: SpecSheetInput): Blob {
     doc.text("No print layers.", 18, y);
   } else {
     for (const layer of layers) {
-      const line = `${layerTitle(layer)} — ${layer.pieceId}, ${layer.side}, ${Math.round(layer.transform.widthMm)}×${Math.round(layer.transform.heightMm)} mm @ (${Math.round(layer.transform.xMm)}, ${Math.round(layer.transform.yMm)})`;
+      const line = `${layerTitle(layer)} — ${pieceLabel(layer.pieceId)}, ${layer.side}, ${Math.round(layer.transform.widthMm)}×${Math.round(layer.transform.heightMm)} mm @ (${Math.round(layer.transform.xMm)}, ${Math.round(layer.transform.yMm)})`;
       const wrapped = doc.splitTextToSize(line, 180);
       if (y + wrapped.length * 4 > 285) {
         doc.addPage();

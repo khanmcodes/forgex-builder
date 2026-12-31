@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { PatternRulers } from "./PatternRulers";
 import { PatternCanvas } from "./PatternCanvas";
 import { PatternFooter } from "./PatternFooter";
+import { useEditorDesign } from "../EditorDesignContext";
 import { PatternViewportProvider } from "./PatternViewportContext";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
@@ -27,8 +28,9 @@ export function SewingPatternPanel({
   onPatternMarkingsChange,
   ...props
 }: SewingPatternPanelProps) {
+  const { patternPieces } = useEditorDesign();
   return (
-    <PatternViewportProvider
+    <PatternViewportProvider pieces={patternPieces}
       showAnnotations={patternMarkings}
       onShowAnnotationsChange={onPatternMarkingsChange}
     >

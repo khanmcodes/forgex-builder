@@ -278,6 +278,8 @@
 
 @media (max-width: 899px) {
   .bb-brand .bb-model-info { display: none; }
+  .bb-brand > div:first-child { flex-shrink: 1; }
+  .bb-brand img { max-width: 100%; }
 }
 
 @media (max-width: 639px) {

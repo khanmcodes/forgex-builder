@@ -16,6 +16,7 @@ import {
 import { standalonePrintLayerSvg } from "@/lib/export/printLayerMarkup";
 import { svgStringToPngBlob } from "@/lib/export/svgRasterize";
 import { buildSpecSheetPdf } from "@/lib/export/specSheetPdf";
+import { HOODIE_SCALE_NOTE } from "@/components/editor/sewing-pattern/patternData";
 import { getPreviewExport } from "@/lib/previewExportBridge";
 import {
   TURNTABLE_COUNTDOWN_SECONDS,
@@ -31,6 +32,7 @@ export type DesignExportSnapshot = {
   modelName: string;
   material?: string;
   layers: PrintLayer[];
+  modelId?: string;
   patternSide: "outside" | "inside";
   fabricColor: string;
   pieceColors: PieceColors;
@@ -63,6 +65,7 @@ function basePieceOptions(
     colorMode: snapshot.colorMode,
     fabricGradient: snapshot.fabricGradient,
     layers: snapshot.layers,
+    modelId: snapshot.modelId,
     patternSide: snapshot.patternSide,
   };
 }
@@ -74,7 +77,7 @@ async function addPieceFiles(
   folder: string,
 ) {
   const opts = basePieceOptions(snapshot, bleedMm);
-  for (const pieceId of patternPieceIds()) {
+  for (const pieceId of patternPieceIds(snapshot.modelId)) {
     const label = slugFilename(pieceLabel(pieceId));
     const svg = await embedJerseyFonts(buildPatternPieceSvg(pieceId, opts));
     const { w, h } = pieceSizeMm(pieceId);
@@ -112,6 +115,7 @@ async function exportPrintZip(snapshot: DesignExportSnapshot) {
     modelName: snapshot.modelName,
     material: snapshot.material,
     fabricGradient: snapshot.fabricGradient,
+    modelId: snapshot.modelId,
     patternSide: snapshot.patternSide,
     fabricColor: snapshot.fabricColor,
     pieceColors: snapshot.pieceColors,
@@ -120,7 +124,8 @@ async function exportPrintZip(snapshot: DesignExportSnapshot) {
   });
   files["spec-sheet.pdf"] = new Uint8Array(await spec.arrayBuffer());
   files["README.txt"] = strToU8(
-    "Forgex print package: each pattern piece (SVG+PNG), individual print files, and spec-sheet.pdf.\n",
+    "Forgex print package: each pattern piece (SVG+PNG), individual print files, and spec-sheet.pdf.\n" +
+    (snapshot.modelId === "hoodie" ? HOODIE_SCALE_NOTE : ""),
   );
   downloadBlob("forgex-print-files.zip", zipToBlob(files));
 }
@@ -134,7 +139,8 @@ async function exportSublimationZip(snapshot: DesignExportSnapshot) {
     "sublimation-panels",
   );
   files["README.txt"] = strToU8(
-    `Sublimation panels include ${SUBLIMATION_BLEED_MM} mm bleed on each piece.\n`,
+    `Sublimation panels include ${SUBLIMATION_BLEED_MM} mm bleed on each piece.\n` +
+    (snapshot.modelId === "hoodie" ? HOODIE_SCALE_NOTE : ""),
   );
   downloadBlob("forgex-sublimation-panels.zip", zipToBlob(files));
 }
@@ -147,6 +153,7 @@ async function exportPatternSvg(snapshot: DesignExportSnapshot) {
     colorMode: snapshot.colorMode,
     fabricGradient: snapshot.fabricGradient,
     layers: snapshot.layers,
+    modelId: snapshot.modelId,
     patternSide: snapshot.patternSide,
   }));
   downloadBlob(
@@ -160,6 +167,7 @@ async function exportSpecPdf(snapshot: DesignExportSnapshot) {
     modelName: snapshot.modelName,
     material: snapshot.material,
     fabricGradient: snapshot.fabricGradient,
+    modelId: snapshot.modelId,
     patternSide: snapshot.patternSide,
     fabricColor: snapshot.fabricColor,
     pieceColors: snapshot.pieceColors,

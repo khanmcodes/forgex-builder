@@ -1,11 +1,17 @@
+import { hoodie } from "./hoodiePattern";
+
 export type PatternUnit = "mm" | "cm" | "in";
 
 export type PatternPieceData = {
   id: string;
+  outline?: string;
+  atlas?: { x: number; y: number; w: number; h: number; turn: number };
   xCm: number;
   yCm: number;
   widthCm: number;
+  /** Editable height of the finished face. */
   heightCm: number;
+  folded?: boolean;
   label: string;
   cut: number;
   kind: "rib" | "sleeve" | "body";
@@ -97,6 +103,23 @@ export const PATTERN_PIECES: PatternPieceData[] = [
   },
 ];
 
+export const HOODIE_SCALE_NOTE = "Hoodie dimensions are estimated from the 3D mesh. Confirm the scale before cutting.";
+
+export function cutHeightCm(piece: PatternPieceData) {
+  return piece.folded ? piece.heightCm * 2 : piece.heightCm;
+}
+
+export const HOODIE_PIECES = hoodie.map(piece => ({ folded: false, ...piece }));
+export const ALL_PATTERN_PIECES: PatternPieceData[] = [...PATTERN_PIECES, ...HOODIE_PIECES];
+
+export function piecesForModel(modelId?: string): PatternPieceData[] {
+  return modelId === "hoodie" ? HOODIE_PIECES : PATTERN_PIECES;
+}
+
+export function piecesForId(id: string): PatternPieceData[] {
+  return HOODIE_PIECES.some(piece => piece.id === id) ? HOODIE_PIECES : PATTERN_PIECES;
+}
+
 export const PX_PER_CM = 9;
 export const MM_PER_CM = 10;
 
@@ -130,7 +153,7 @@ export function patternPrintSheetBoundsMm() {
     const x = p.xCm * MM_PER_CM;
     const y = p.yCm * MM_PER_CM;
     const w = p.widthCm * MM_PER_CM;
-    const h = p.heightCm * MM_PER_CM;
+    const h = cutHeightCm(p) * MM_PER_CM;
     minX = Math.min(minX, x);
     minY = Math.min(minY, y);
     maxX = Math.max(maxX, x + w);
@@ -144,16 +167,16 @@ export function patternPrintSheetBoundsMm() {
   };
 }
 
-export function patternBoundsMm() {
+export function patternBoundsMm(pieces = PATTERN_PIECES) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const p of PATTERN_PIECES) {
+  for (const p of pieces) {
     const x = p.xCm * MM_PER_CM;
     const y = p.yCm * MM_PER_CM;
     const w = p.widthCm * MM_PER_CM;
-    const h = p.heightCm * MM_PER_CM;
+    const h = cutHeightCm(p) * MM_PER_CM;
     minX = Math.min(minX, x);
     minY = Math.min(minY, y - PATTERN_LABEL_SPACE_MM);
     maxX = Math.max(maxX, x + w);
@@ -162,8 +185,8 @@ export function patternBoundsMm() {
   return { minX, minY, width: maxX - minX, height: maxY - minY };
 }
 
-export function patternSvgMetrics() {
-  const bounds = patternBoundsMm();
+export function patternSvgMetrics(pieces = PATTERN_PIECES) {
+  const bounds = patternBoundsMm(pieces);
   const pad = PATTERN_SVG_PAD_MM;
   return {
     viewBox: [

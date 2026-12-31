@@ -3,7 +3,7 @@ import type { PieceUvWindow } from "@/lib/printUvCalibration";
 
 /** Sleeve UV islands are rotated 90° vs pattern X/Y — swap axes for 3D only. */
 export function sleeveUsesSwappedUvAxes(pieceId: PatternPieceId): boolean {
-  return pieceId === "sleeve-left" || pieceId === "sleeve-right";
+  return pieceId === "sleeve-left" || pieceId === "sleeve-right" || pieceId === "hood-left" || pieceId === "hood-right";
 }
 
 /**
@@ -12,11 +12,11 @@ export function sleeveUsesSwappedUvAxes(pieceId: PatternPieceId): boolean {
  * V: left sleeve winds opposite around the arm (pattern X ↔ front/back).
  */
 export function sleeveUvFlipU(pieceId: PatternPieceId): boolean {
-  return pieceId === "sleeve-right";
+  return pieceId === "sleeve-right" || pieceId === "hood-left";
 }
 
 export function sleeveUvFlipV(pieceId: PatternPieceId): boolean {
-  return pieceId === "sleeve-left";
+  return pieceId === "sleeve-left" || pieceId === "hood-right";
 }
 
 /**

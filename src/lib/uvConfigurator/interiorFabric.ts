@@ -12,16 +12,25 @@ const liningPanels = [
   { id: "back", u0: .3989, u1: .6857, v0: .5561, v1: .982 },
 ] as const;
 
+// The hoodie lining has its own 2048-square UV atlas.
+const hoodieLining = [
+  { id: "hoodie-sleeve-right", u0: .047, u1: .307, v0: .043, v1: .359 },
+  { id: "hoodie-sleeve-left", u0: .412, u1: .673, v0: .041, v1: .358 },
+  { id: "hoodie-front", u0: .011, u1: .335, v0: .568, v1: .934 },
+  { id: "hoodie-back", u0: .381, u1: .704, v0: .555, v1: .934 },
+] as const;
+
 export function paintInteriorFabric(
   geometry: THREE.BufferGeometry,
   colors: PieceColors,
   gradient: FabricGradient | null,
   brightness: number,
   contrast: number,
+  modelId?: string,
 ) {
   const uv = geometry.getAttribute("uv");
   if (!uv) return;
-  const panels = liningPanels.map(panel => ({
+  const panels = (modelId === "hoodie" ? hoodieLining : liningPanels).map(panel => ({
     ...panel,
     tint: new THREE.Color(adjustFabricColor(colors[panel.id], brightness, contrast)),
     gradient: gradient && gradientForPiece(gradient, panel.id),

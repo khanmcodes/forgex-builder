@@ -56,7 +56,7 @@ export const R_NECK_SHIRT_SVG_PANELS: Record<
  * the layout SVG — map pattern pieces to the opposite SVG panel so sewing
  * “Right sleeve” paints the wearer’s right arm (−X / c3).
  */
-const PIECE_TO_SVG_ID: Record<PatternPieceId, keyof typeof R_NECK_SHIRT_SVG_PANELS> =
+const PIECE_TO_SVG_ID: Partial<Record<PatternPieceId, keyof typeof R_NECK_SHIRT_SVG_PANELS>> =
   {
     front: "c1",
     back: "c2",

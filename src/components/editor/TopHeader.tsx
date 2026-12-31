@@ -1,17 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
+import { ChevronDown, Shirt, Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import type { ViewMode } from "./EditorWorkspace";
 import { ExportMenu } from "./ExportMenu";
-import { formatModelSubtitle, getModelById } from "./modelCatalog";
+import { AVAILABLE_MODELS, formatModelSubtitle, getModelById } from "./modelCatalog";
 
 type TopHeaderProps = {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   selectedModelId: string;
+  onModelChange: (id: string) => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -33,6 +34,7 @@ export function TopHeader({
   viewMode,
   onViewModeChange,
   selectedModelId,
+  onModelChange,
   canUndo,
   canRedo,
   onUndo,
@@ -52,14 +54,23 @@ export function TopHeader({
         <div className="flex items-center gap-2.5">
           <ForgexLogo />
         </div>
-        <div className="bb-model-info hidden min-w-0 flex-col leading-tight sm:flex">
-          <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">
-            {model?.name ?? "T-SHIRT FLAT"}
-          </span>
-          <span className="truncate text-[12px] font-medium uppercase tracking-wider text-bb-muted">
-            {formatModelSubtitle(model)}
-          </span>
-        </div>
+        <label className="relative flex shrink-0 items-center gap-1 rounded-lg p-1 min-[900px]:p-1.5 hover:bg-bb-surface focus-within:ring-2 focus-within:ring-bb-accent">
+          <select aria-label="Garment model" value={selectedModelId} disabled={exportBusy}
+            onChange={event => onModelChange(event.target.value)}
+            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
+            {AVAILABLE_MODELS.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+          <Shirt size={16} className="min-[900px]:hidden" />
+          <div className="bb-model-info hidden min-w-0 flex-col leading-tight sm:flex">
+            <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">
+              {model?.name ?? "T-SHIRT FLAT"}
+            </span>
+            <span className="truncate text-[12px] font-medium uppercase tracking-wider text-bb-muted">
+              {formatModelSubtitle(model)}
+            </span>
+          </div>
+          <ChevronDown size={14} className="shrink-0 text-bb-muted" />
+        </label>
 
         <button type="button" onClick={onSave} disabled={saveStatus === "loading"}
           aria-label={saveStatus === "error" ? "Draft could not be saved. Retry saving" : saveStatus === "saved" ? "Saved on this device" : saveStatus === "loading" ? "Restoring draft" : "Saving draft on this device"}
