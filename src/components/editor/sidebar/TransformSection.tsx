@@ -1,13 +1,15 @@
 "use client";
 
-import { textBackgroundRadius } from "@/lib/designDocument";
+import { IMAGE_TYPES, textBackgroundRadius } from "@/lib/designDocument";
 
+import { JERSEY_FONTS, loadJerseyFont } from "@/lib/jerseyFonts";
+import { Select } from "@base-ui/react/select";
 import { SidebarSection } from "./ui/SidebarSection";
 import { useId, useRef, useState } from "react";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, Check,
-  Plus, ImagePlus, ChevronDown, ChevronUp, Copy, FlipHorizontal2, FlipVertical2, Link2,
-  MoveHorizontal, MoveVertical, Trash2, Type, ArrowUpDown, ArrowLeftRight,
+  Plus, ImagePlus, ChevronDown, ChevronUp, FlipHorizontal2, FlipVertical2, Link2,
+  MoveHorizontal, MoveVertical, Type, ArrowUpDown, ArrowLeftRight,
   type LucideIcon,
   AlignLeft,
   AlignRight,
@@ -20,6 +22,7 @@ import {
 import { cn } from "@/lib/cn";
 import { ColorWheelTrigger } from "./ui/ColorPickerPopover";
 import { SidebarRow, SidebarSelect, SidebarSlider, SidebarToggle } from "./ui/SidebarControls";
+import { SleeveMirrorButton } from "../SleeveMirrorButton";
 import { ImageCornerControl } from "../ImageCornerControl";
 import { useEditorDesign } from "../EditorDesignContext";
 import type {
@@ -29,9 +32,10 @@ import type {
 } from "@/lib/designDocument";
 import { presetCenter, presetsForLayer, transformForPlaceAt, type PlaceAtPreset } from "@/lib/placeAtPresets";
 import { PATTERN_PIECES, MM_PER_CM } from "../sewing-pattern/patternData";
-import { fitTextTransformToContent } from "@/lib/textLayerMeasure";
+import { MM_PER_FONT_UNIT, textFontSizeMm, fitTextTransformToContent } from "@/lib/textLayerMeasure";
 
 const FONT_FAMILIES = [
+  ...JERSEY_FONTS,
   { value: "Inter, system-ui, sans-serif", label: "Inter" },
   { value: "Georgia, serif", label: "Georgia" },
   { value: "Arial, Helvetica, sans-serif", label: "Arial" },
@@ -58,12 +62,9 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
     selectLayer,
     updateLayer,
     updateLayerTransform,
-    duplicateLayer,
-    syncSleeve,
     addTextLayer,
-    pasteImageFromClipboard,
+    importImageFile,
     setActivePieceId,
-    removeLayer,
   } = useEditorDesign();
   const addFile = useRef<HTMLInputElement>(null);
   if (!layer) return null;
@@ -74,17 +75,23 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
   const percentage = Math.round(t.opacity * 100);
   const linked = layer.type === "image";
 
+  const setTextWidth = (text: TextPrintLayer, widthMm?: number) => {
+    const fixedWidth = widthMm !== undefined;
+    const box = fitTextTransformToContent({ ...text, fixedWidth }, widthMm);
+    updateLayer(text.id, { fixedWidth, transform: { ...text.transform, ...box } });
+  };
+
   const resize = (axis: "widthMm" | "heightMm", cm: number) => {
     const mm = cm * MM_PER_CM;
     if (layer.type === "shape") return patch({ [axis]: mm });
     if (layer.type === "text") {
       if (axis === "widthMm") {
-        patch(fitTextTransformToContent(layer, mm));
+        setTextWidth(layer, mm);
         return;
       }
       const ratio = mm / t.heightMm;
       const fontSize = Math.max(1, Math.round(layer.fontSize * ratio * 10) / 10);
-      const box = fitTextTransformToContent({ ...layer, fontSize }, t.widthMm * ratio);
+      const box = fitTextTransformToContent({ ...layer, fontSize });
       updateLayer(layer.id, { fontSize, transform: { ...t, ...box } });
       return;
     }
@@ -101,58 +108,58 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
   };
 
   return (
-    <section data-keep-layer-selection className="-mt-2 min-w-0 space-y-3">
-      <input ref={addFile} hidden type="file" accept="image/*"
+    <section data-keep-layer-selection className="-mt-4 min-w-0 space-y-3">
+      <input ref={addFile} hidden type="file" accept={IMAGE_TYPES.join(",")}
         onChange={async event => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file) await pasteImageFromClipboard(file);
+          if (file) await importImageFile(file, { pieceId: layer.pieceId });
         }} />
-      <div className="bb-layer-actions sticky -top-4 z-10 -mx-1 flex items-center gap-0.5 border-b border-bb-border bg-bb-panel px-1 py-2">
-        <button type="button" onClick={() => selectLayer(null)}
-          className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
-          <Check size={14} /> Done
-        </button>
-        {layer.type === "image" && (
-          <>
-            <ToolButton label="Flip horizontally" icon={FlipHorizontal2} pressed={!!layer.mirrored}
-              onClick={() => updateLayer(layer.id, { mirrored: !layer.mirrored })} />
-            <ToolButton label="Flip vertically" icon={FlipVertical2} pressed={!!layer.flippedVertical}
-              onClick={() => updateLayer(layer.id, { flippedVertical: !layer.flippedVertical })} />
-          </>
-        )}
-        <span className="mx-1 h-4 w-px bg-bb-border" />
-        {layer.type !== "shape" && <ToolButton label={layer.type === "text" ? "Add text" : "Add image"}
-          icon={layer.type === "text" ? Plus : ImagePlus}
-          onClick={() => {
-            const pieceId = layer.type === "text" && layer.pieceId === "neck-rib" ? "front" : layer.pieceId;
-            setActivePieceId(pieceId);
-            if (layer.type === "text") addTextLayer({ pieceId, text: "Your text" });
-            else addFile.current?.click();
-          }} />}
-        <ToolButton label="Duplicate layer" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
-        <ToolButton label="Delete layer" icon={Trash2} danger onClick={() => removeLayer(layer.id)} />
+      <div className="sticky -top-4 z-10 -mx-1 border-b border-bb-border bg-bb-panel px-1 pt-4 pb-2">
+        <div className="bb-layer-actions flex items-center gap-0.5 py-1">
+          <button type="button" onClick={() => selectLayer(null)}
+            className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
+            <Check size={14} /> Done
+          </button>
+          {layer.type === "image" && (
+            <>
+              <ToolButton label="Flip horizontally" icon={FlipHorizontal2} pressed={!!layer.mirrored}
+                onClick={() => updateLayer(layer.id, { mirrored: !layer.mirrored })} />
+              <ToolButton label="Flip vertically" icon={FlipVertical2} pressed={!!layer.flippedVertical}
+                onClick={() => updateLayer(layer.id, { flippedVertical: !layer.flippedVertical })} />
+            </>
+          )}
+          <span className="mx-1 h-4 w-px bg-bb-border" />
+          {layer.type !== "shape" && <ToolButton label={layer.type === "text" ? "Add text" : "Add image"}
+            icon={layer.type === "text" ? Plus : ImagePlus}
+            onClick={() => {
+              const pieceId = layer.type === "text" && layer.pieceId === "neck-rib" ? "front" : layer.pieceId;
+              setActivePieceId(pieceId);
+              if (layer.type === "text") addTextLayer({ pieceId, text: "Your text" });
+              else addFile.current?.click();
+            }} />}
+        </div>
+        <SleeveMirrorButton layer={layer} />
       </div>
 
-      {layer.type !== "shape" && ["sleeve-left", "sleeve-right"].includes(layer.pieceId) && (
-        <button type="button" aria-pressed={!!layer.sleeveSyncId}
-          className="bb-button bb-surface-button flex w-full items-center justify-center gap-2 py-2 text-xs"
-          onClick={() => syncSleeve(layer.id)}>
-          <Link2 size={15} /> {layer.sleeveSyncId ? "Unlink mirrored sleeves" : "Mirror to other sleeve"}
-        </button>
+      {layer.type === "text" && (
+        <SidebarSection title="Text" collapsible={false}>
+          <TextStylePanel layer={layer} updateLayer={updateLayer} />
+        </SidebarSection>
       )}
       {layer.type !== "shape" && (
-        <SidebarSection title="Placement presets" open><PlaceAtPanel layer={layer} updateLayer={updateLayer} onPresetApplied={onPresetApplied} /></SidebarSection>
+        <SidebarSection title="Placement presets" open>
+          <PlaceAtPanel layer={layer} updateLayer={updateLayer} onPresetApplied={onPresetApplied} />
+        </SidebarSection>
       )}
-      {layer.type === "text" && <SidebarSection title="Text"><TextStylePanel layer={layer} updateLayer={updateLayer} /></SidebarSection>}
       {layer.type !== "shape" && <LayerAppearance layer={layer} updateLayer={updateLayer} />}
       {layer.type === "shape" && <SidebarSection title="Shape"><ShapeFields layer={layer} updateLayer={updateLayer} /></SidebarSection>}
 
       <SidebarSection title="Transform">
         {layer.type === "image" && (
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="size-9 shrink-0 rounded-lg border border-bb-border bg-bb-surface bg-contain bg-center bg-no-repeat"
-              style={{ backgroundImage: `url(${JSON.stringify(layer.src)})` }} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={layer.src} alt="" className="size-9 shrink-0 rounded-lg border border-bb-border bg-bb-surface object-contain" />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-medium text-bb-text" data-tooltip={layer.name}>{layer.name}</p>
               <span className={caption}>{layer.naturalSize.w} × {layer.naturalSize.h} px</span>
@@ -162,7 +169,13 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
         {layer.type === "image" && <ImageCornerControl layer={layer} />}
         <div className="flex items-center justify-between gap-2">
           {linked && <span className="flex items-center gap-1 text-[11px] text-bb-muted"><Link2 size={13} /> Proportional</span>}
-          {layer.type === "text" && <span className="text-[11px] text-bb-muted">Word wrap</span>}
+          {layer.type === "text" && (
+            <>
+              <span className="text-xs text-bb-text">Auto width</span>
+              <SidebarToggle label="Auto width" checked={!layer.fixedWidth}
+                onChange={auto => setTextWidth(layer, auto ? undefined : t.widthMm)} />
+            </>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <NumberField icon={MoveHorizontal} label="Width" unit="cm" min={0.5}
@@ -198,7 +211,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
           step={1}
           value={percentage}
           format={v => `${v}%`}
-          onChange={(v, recordHistory) => updateLayerTransform(layer.id, { opacity: v / 100 }, recordHistory)}
+          onChange={(v, recordHistory) => updateLayer(layer.id, { transform: { ...t, opacity: v / 100 } }, recordHistory)}
           valueControl={
             <div className="w-24">
               <NumberField label="Opacity" hideLabel unit="%" value={percentage} min={0} max={100} step={1}
@@ -252,7 +265,7 @@ function PlaceAtPanel({
 }) {
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-1.5 [&>button:last-child:nth-child(odd)]:col-span-2">
+      <div className="grid bb-placement-presets grid-cols-2 gap-2">
         {presetsForLayer(layer).map(preset => {
           const center = presetCenter(preset);
           const active = layer.pieceId === preset.pieceId &&
@@ -267,9 +280,10 @@ function PlaceAtPanel({
                 updateLayer(layer.id, transformForPlaceAt(layer, preset));
                 onPresetApplied(preset.pieceId);
               }}
-              className="bb-button bb-surface-button aria-pressed:[--preset-mark:white] flex min-h-10 items-center gap-1.5 px-1.5 py-0.5 text-left text-xs leading-tight"
+              className="bb-button bb-surface-button relative flex h-16 items-center gap-1.5 px-1.5 py-0.5 text-left text-xs leading-tight"
             >
               <PlacementIcon preset={preset} />
+              {active && <Check size={11} className="absolute right-1 top-1" aria-hidden="true" />}
               {preset.label}
             </button>
           );
@@ -290,11 +304,11 @@ function ShapeFields({
     <div className="space-y-1">
       <SidebarRow label="Fill" className="py-2">
         <div className="flex items-center gap-2">
-          <input
-            type="color"
+          <ColorWheelTrigger
+            title="Shape fill color"
             value={layer.fill === "transparent" ? "#ffffff" : layer.fill}
-            onChange={(e) => updateLayer(layer.id, { fill: e.target.value })}
-            className="h-8 w-14 cursor-pointer rounded border border-bb-border bg-bb-surface"
+            onApply={fill => updateLayer(layer.id, { fill })}
+            className="size-9"
           />
           <button
             type="button"
@@ -311,16 +325,17 @@ function ShapeFields({
         </div>
       </SidebarRow>
       <SidebarRow label="Border" className="py-2">
-        <input
-          type="color"
+        <ColorWheelTrigger
+          title="Shape border color"
           value={layer.stroke}
-          onChange={(e) => updateLayer(layer.id, { stroke: e.target.value })}
-          className="h-8 w-14 cursor-pointer rounded border border-bb-border bg-bb-surface"
+          onApply={stroke => updateLayer(layer.id, { stroke })}
+          className="size-9"
         />
       </SidebarRow>
       <SidebarRow label="Border width" className="py-1.5">
         <input
           type="number"
+          aria-label="Shape border width"
           value={layer.strokeWidth}
           step={0.5}
           onChange={(e) =>
@@ -335,7 +350,7 @@ function ShapeFields({
   );
 }
 
-const fieldClass = "min-w-0 rounded-md border border-bb-border bg-bb-surface text-[13px] text-bb-text transition-colors hover:border-bb-muted/50 focus-within:border-bb-accent focus-within:ring-2 focus-within:ring-bb-accent/15";
+const fieldClass = "min-w-0 rounded-lg border border-bb-border bg-bb-surface text-[13px] text-bb-text transition-colors hover:border-bb-muted/50 focus-within:border-bb-accent focus-within:ring-2 focus-within:ring-bb-accent/15";
 const caption = "flex items-center gap-1.5 text-[11px] font-medium text-bb-muted";
 
 function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
@@ -498,13 +513,80 @@ function LayerAppearance({ layer, updateLayer }: {
   );
 }
 
+function FontFamilySelect({ layer, onChange }: {
+  layer: TextPrintLayer;
+  onChange: (family: string) => void;
+}) {
+  const value = layer.fontFamily;
+  const sample = layer.text.trim() || "Player 11";
+  const [error, setError] = useState(false);
+  const pending = useRef<string | null>(null);
+  const previewStyle = {
+    fontWeight: layer.fontWeight,
+    fontStyle: layer.italic ? "italic" : "normal",
+    textTransform: layer.uppercase ? "uppercase" : "none",
+  } as const;
+  const labelId = useId();
+  const selected = FONT_FAMILIES.find(font => font.value === value);
+  return (
+    <div className="min-w-0 space-y-1">
+      <span id={labelId} className={caption}><Type size={13} />Font family</span>
+      <Select.Root items={FONT_FAMILIES} value={value}
+        onOpenChange={open => {
+          if (open) {
+            setError(false);
+            for (const font of JERSEY_FONTS) loadJerseyFont(font.value)?.catch(() => setError(true));
+          }
+        }}
+        onValueChange={async family => {
+          pending.current = family;
+          if (!family || family === value) return;
+          try {
+            // Measure with the chosen face before fitting text or baking the 3D texture.
+            await loadJerseyFont(family);
+            if (pending.current === family) onChange(family);
+          } catch {
+            setError(true);
+          }
+        }}>
+        <Select.Trigger aria-labelledby={labelId}
+          className={cn(fieldClass, "flex h-9 w-full items-center justify-between gap-1 px-2 text-left hover:border-bb-muted/60 focus-visible:ring-2 focus-visible:ring-bb-accent/30")}>
+          <Select.Value className="truncate text-[13px]" style={{ fontFamily: value }}>
+            {selected?.label ?? value.split(",")[0]}
+          </Select.Value>
+          <Select.Icon><ChevronDown size={14} className="shrink-0 text-bb-muted" /></Select.Icon>
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Positioner align="start" sideOffset={5} alignItemWithTrigger={false} className="z-[100]" data-keep-layer-selection>
+            <Select.Popup className="w-[21rem] max-w-[var(--available-width)] overflow-hidden rounded-lg border border-bb-border bg-bb-panel p-1 text-bb-text shadow-lg">
+              <Select.List className="bb-scrollbar max-h-[min(22rem,calc(var(--available-height)-10px))] overflow-y-auto overscroll-contain">
+                {FONT_FAMILIES.map(font => (
+                  <Select.Item key={font.value} value={font.value}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[13px] outline-none data-highlighted:bg-bb-surface-raised data-selected:font-medium">
+                    <span aria-hidden className="min-w-0 flex-1 truncate rounded-md border border-bb-border bg-bb-surface px-2 py-1 text-center text-xl leading-7"
+                      style={{ ...previewStyle, fontFamily: font.value }}>{sample}</span>
+                    <Select.ItemText className="w-28 shrink-0 text-xs">{font.label}</Select.ItemText>
+                    <span className="w-4 shrink-0"><Select.ItemIndicator><Check size={15} /></Select.ItemIndicator></span>
+                  </Select.Item>
+                ))}
+              </Select.List>
+            </Select.Popup>
+          </Select.Positioner>
+        </Select.Portal>
+      </Select.Root>
+      {error && <p role="alert" className="text-xs text-bb-muted">Some fonts failed to load. Reopen to retry.</p>}
+    </div>
+  );
+}
+
 function TextStylePanel({ layer, updateLayer }: {
   layer: TextPrintLayer;
   updateLayer: ReturnType<typeof useEditorDesign>["updateLayer"];
 }) {
-  const fit = (patch: Partial<TextPrintLayer>) => {
+  const { commitHistory } = useEditorDesign();
+  const fit = (patch: Partial<TextPrintLayer>, recordHistory = true) => {
     const box = fitTextTransformToContent({ ...layer, ...patch });
-    updateLayer(layer.id, { ...patch, transform: { ...layer.transform, ...box } });
+    updateLayer(layer.id, { ...patch, transform: { ...layer.transform, ...box } }, recordHistory);
   };
   const bold = layer.fontWeight >= 700;
 
@@ -512,27 +594,22 @@ function TextStylePanel({ layer, updateLayer }: {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-xs text-bb-muted">Color</span>
-        <ColorWheelTrigger title="Text colour" value={layer.fill} onApply={fill => updateLayer(layer.id, { fill })}
+        <ColorWheelTrigger title="Text color" value={layer.fill} onApply={fill => updateLayer(layer.id, { fill })}
           className="gap-1.5 px-2 py-1 text-xs [&>span:first-child]:size-6">
           <span className="font-mono text-[11px] uppercase">{layer.fill}</span>
         </ColorWheelTrigger>
       </div>
       <textarea aria-label="Text content" value={layer.text} placeholder="Enter text" rows={2}
-        onChange={e => fit({ text: e.target.value })}
+        onChange={e => fit({ text: e.target.value }, false)}
+        onBlur={commitHistory}
         className={cn(fieldClass, "block min-h-16 w-full resize-y px-3 py-2 leading-relaxed outline-none")} />
       <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-2">
-        <label className="min-w-0 space-y-1">
-          <span className={caption}><Type size={13} />Font family</span>
-          <SidebarSelect
-            value={layer.fontFamily}
-            onChange={fontFamily => fit({ fontFamily })}
-            style={{ fontFamily: layer.fontFamily }}
-            className="max-w-none"
-          >
-            {FONT_FAMILIES.map(f => <option key={f.value} value={f.value} style={{fontFamily: f.value}}>{f.label}</option>)}
-          </SidebarSelect>
-        </label>
-        <NumberField label="Font size" value={layer.fontSize} min={1} step={1} onChange={fontSize => fit({fontSize})} />
+        <FontFamilySelect layer={layer} onChange={fontFamily => updateLayer(layer.id, current => {
+          if (current.type !== "text") return current;
+          const box = fitTextTransformToContent({ ...current, fontFamily });
+          return { ...current, fontFamily, transform: { ...current.transform, ...box } };
+        })} />
+        <NumberField label="Font size" unit="mm" value={textFontSizeMm(layer.fontSize)} min={2} step={0.5} onChange={size => fit({ fontSize: size / MM_PER_FONT_UNIT })} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="min-w-0 space-y-1">
@@ -564,7 +641,7 @@ function TextStylePanel({ layer, updateLayer }: {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <NumberField icon={ArrowUpDown} label="Line height" value={layer.lineHeight ?? 1.2}
+        <NumberField icon={ArrowUpDown} label="Line spacing" value={layer.lineHeight ?? 1.2}
           min={1.2} max={2.4} step={0.05} unit="×" onChange={lineHeight => fit({lineHeight})} />
         <NumberField icon={ArrowLeftRight} label="Letter spacing" value={layer.letterSpacing ?? 0}
           min={-2} max={20} unit="mm" onChange={letterSpacing => fit({letterSpacing})} />

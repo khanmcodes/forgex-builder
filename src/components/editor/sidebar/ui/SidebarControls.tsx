@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import { ChevronsUpDown, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
@@ -48,7 +47,7 @@ export function SidebarSelect({
         {...props}
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="block h-9 w-full cursor-pointer appearance-none truncate rounded-md border border-bb-border bg-bb-surface pl-3 pr-8 text-[13px] text-bb-text outline-none transition-colors hover:border-bb-muted/60 hover:bg-bb-surface-raised focus-visible:border-bb-accent focus-visible:ring-2 focus-visible:ring-bb-accent/20"
+        className="block h-9 w-full cursor-pointer appearance-none truncate rounded-lg border border-bb-border bg-bb-surface pl-3 pr-8 text-[13px] text-bb-text outline-none transition-colors hover:border-bb-muted/60 hover:bg-bb-surface-raised focus-visible:border-bb-accent focus-visible:ring-2 focus-visible:ring-bb-accent/20"
       >
         {children ?? options?.map(option => (
           <option key={option} value={option}>{option}</option>
@@ -126,7 +125,6 @@ export function SidebarSlider({
   valueControl?: React.ReactNode;
   action?: React.ReactNode;
 }) {
-  const dragging = useRef(false);
   const displayValue = format(value);
 
   return (
@@ -151,10 +149,8 @@ export function SidebarSlider({
         onValueChange={(next, { reason }) => {
           // Record one undo step for the entire track press and drag.
           const pointer = reason === "track-press" || reason === "drag";
-          onChange(Array.isArray(next) ? next[0] : next, !pointer || !dragging.current);
-          dragging.current = pointer;
+          onChange(Array.isArray(next) ? next[0] : next, !pointer);
         }}
-        onValueCommitted={() => { dragging.current = false; }}
       />
     </div>
   );

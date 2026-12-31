@@ -353,6 +353,7 @@ export function PatternViewportProvider({
       cancelZoomAnimation();
       const previous = lastSize.current;
       const previousFit = fitBaselineRef.current;
+      const previousZoom = zoomRef.current;
       lastSize.current = { width, height };
       const baseline = computeFitBaselineZoom(width, height);
       setFitBaselineZoom(baseline);
@@ -361,14 +362,14 @@ export function PatternViewportProvider({
       zoomRef.current = clamped;
       const renderZ = displayZoomToRenderPercent(clamped, baseline);
       const centered = computePatternPan(width, height, renderZ);
-      if (previous && previousFit > 0) {
+      if (clamped > PATTERN_ZOOM_DEFAULT && previous && previousFit > 0) {
         // Keep the same point on the sheet under the centre after a resize.
-        const oldCenter = computePatternPan(previous.width, previous.height, renderZ * previousFit / baseline);
-        const ratio = baseline / previousFit;
+        const oldCenter = computePatternPan(previous.width, previous.height, displayZoomToRenderPercent(previousZoom, previousFit));
+        const ratio = renderZ / displayZoomToRenderPercent(previousZoom, previousFit);
         centered.x += (panRef.current.x - oldCenter.x) * ratio;
         centered.y += (panRef.current.y - oldCenter.y) * ratio;
       }
-      panRef.current = centered;
+      panRef.current = boundedPan(centered, width, height, renderZ);
       applyDomTransform();
       setZoom(clamped);
       setPanState({ ...panRef.current });

@@ -11,6 +11,7 @@ import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
 
 type SewingPatternPanelProps = {
+  fitRequest?: number;
   focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   className?: string;
   fabricColor: string;
@@ -37,6 +38,7 @@ export function SewingPatternPanel({
 }
 
 function SewingPatternPanelInner({
+  fitRequest,
   focusLayerRequest,
   className,
   fabricColor,
@@ -49,11 +51,12 @@ function SewingPatternPanelInner({
 >) {
   return (
     <section className={cn("bb-sewing-panel flex min-h-0 flex-col bg-bb-panel", className)}>
-      <PaneHeader title="Sewing pattern" />
+      <PaneHeader view="sewing" title="Sewing pattern" />
 
       <div className="bb-pattern-stage relative isolate min-h-0 flex-1 overflow-hidden bg-bb-canvas">
         <PatternRulers />
         <PatternCanvas
+          fitRequest={fitRequest}
           focusLayerRequest={focusLayerRequest}
           fabricColor={fabricColor}
           pieceColors={pieceColors}

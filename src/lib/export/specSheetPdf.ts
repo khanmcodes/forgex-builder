@@ -1,3 +1,4 @@
+import { gradientForPiece, sortGradientStops, type FabricGradient } from "@/lib/fabricGradient";
 import { jsPDF } from "jspdf";
 import {
   sortLayersByZIndex,
@@ -10,6 +11,8 @@ import { pieceLabel } from "@/lib/export/patternPieceSvg";
 
 export type SpecSheetInput = {
   modelName: string;
+  material?: string;
+  fabricGradient?: FabricGradient;
   patternSide: "outside" | "inside";
   fabricColor: string;
   pieceColors: PieceColors;
@@ -30,16 +33,26 @@ export function buildSpecSheetPdf(input: SpecSheetInput): Blob {
   y += 6;
   doc.text(`Print side: ${input.patternSide}`, 14, y);
   y += 6;
-  doc.text(`Colour mode: ${input.colorMode}`, 14, y);
+  if (input.material) {
+    doc.text(`Material: ${input.material}`, 14, y);
+    y += 6;
+  }
+  doc.text(`Color mode: ${input.colorMode}`, 14, y);
   y += 8;
 
   doc.setFontSize(12);
-  doc.text("Fabric colours (per piece)", 14, y);
+  doc.text("Fabric colors (per piece)", 14, y);
   y += 6;
   doc.setFontSize(10);
   for (const id of PIECE_COLOR_IDS) {
-    doc.text(`${pieceLabel(id)}: ${input.pieceColors[id]}`, 18, y);
-    y += 5;
+    const gradient = input.colorMode === "gradient" && input.fabricGradient
+      ? gradientForPiece(input.fabricGradient, id) : null;
+    const fill = gradient ? sortGradientStops(gradient.stops).map(stop =>
+      `${Math.round(stop.position * 100)}%: ${stop.color} (${Math.round(stop.opacity * 100)}% opacity)`
+    ).join(", ") : input.pieceColors[id];
+    const lines = doc.splitTextToSize(`${pieceLabel(id)}: ${fill}`, 178);
+    doc.text(lines, 18, y);
+    y += lines.length * 5;
   }
   y += 4;
 

@@ -10,34 +10,13 @@ import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
 import { Preview3DPanel } from "./preview-3d/Preview3DPanel";
 import { DesignSidebar, type EditorTool } from "./sidebar/DesignSidebar";
 import { DEFAULT_MODEL_ID } from "./modelCatalog";
-import {
-  DEFAULT_PREVIEW_SCENE,
-  normalizePreviewScene,
-  type PreviewSceneState,
-} from "@/lib/previewSceneSettings";
-import {
-  createDefaultFabricGradient,
-  type FabricGradient,
-} from "@/lib/fabricGradient";
-import {
-  factoryDefaults,
-  loadSavedDefaults,
-  saveDefaults,
-  type SavedEditorDefaults,
-} from "@/lib/editorDefaults";
+import { DEFAULT_PREVIEW_SCENE } from "@/lib/previewSceneSettings";
+import { subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus } from "@/lib/previewExportBridge";
 import { runDesignExport } from "@/lib/export/runDesignExport";
 import type { TurntableExportOverlayState } from "@/lib/export/turntableExport";
 import { TurntableExportOverlay } from "./TurntableExportOverlay";
 import { getModelById } from "./modelCatalog";
 import { useTheme } from "@/components/theme/ThemeProvider";
-import { normalizeHex } from "@/lib/color";
-import {
-  createDefaultPieceColors,
-  normalizePieceColors,
-  pieceColorsAreUniform,
-  type PieceColors,
-} from "@/lib/pieceColors";
-import { DEFAULT_FABRIC_COLOR } from "@/lib/kitFabricColors";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import {
   loadDefaultCustomizePanels,
@@ -51,23 +30,8 @@ const LIGHT_BACKDROP = "#f6f6f6";
 const DARK_BACKDROP_FALLBACK = "#121214";
 const LIGHT_BACKDROP_FALLBACK = "#f6f6f6";
 
-/** Colours the theme toggle is allowed to swap (defaults + prior defaults). */
-const THEME_LINKED_BACKDROPS = new Set(
-  [
-    DARK_BACKDROP,
-    LIGHT_BACKDROP,
-    DARK_BACKDROP_FALLBACK,
-    LIGHT_BACKDROP_FALLBACK,
-    "#34373C",
-  ].map((hex) => normalizeHex(hex).toUpperCase()),
-);
-
 function backdropForTheme(theme: "light" | "dark") {
   return theme === "light" ? LIGHT_BACKDROP : DARK_BACKDROP;
-}
-
-function isThemeLinkedBackdrop(hex: string) {
-  return THEME_LINKED_BACKDROPS.has(normalizeHex(hex).toUpperCase());
 }
 
 // Compact layouts share the stage with a collapsible inspector.
@@ -94,6 +58,12 @@ export function EditorWorkspace() {
 function EditorWorkspaceInner() {
   const {
     layers,
+    appearance,
+    updateAppearance,
+    saveStatus,
+    saveDraft,
+    imageImportStatus,
+    clearImageImportStatus,
     patternSide,
     undo,
     redo,
@@ -101,6 +71,8 @@ function EditorWorkspaceInner() {
     canRedo,
     selectLayer,
     selectedLayerId,
+    layerSelectionToken,
+    pieceSelectionToken,
     selectedLayer,
     setActivePieceId,
   } = useEditorDesign();
@@ -124,21 +96,34 @@ function EditorWorkspaceInner() {
     [selectLayer, selectedLayerId],
   );
 
+  const [fitRequest, setFitRequest] = useState(0);
   const [focusLayerRequest, setFocusLayerRequest] = useState<{ id: string; token: number; onlyIfZoomed?: boolean } | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [activeTool, setActiveTool] = useState<EditorTool>("color");
   const [collapsed, setCollapsed] = useState(false);
-  const [lastSelection, setLastSelection] = useState(selectedLayerId);
+  const compact = useSyncExternalStore(subscribeToLayout, isCompactLayout, () => false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [lastSelection, setLastSelection] = useState({ id: selectedLayerId, token: layerSelectionToken });
   // Follow canvas and layer-list selections once. Users can then inspect other tools.
-  if (lastSelection !== selectedLayerId) {
-    setLastSelection(selectedLayerId);
+  if (lastSelection.id !== selectedLayerId || lastSelection.token !== layerSelectionToken) {
+    setLastSelection({ id: selectedLayerId, token: layerSelectionToken });
     if (selectedLayer) {
       setActiveTool(selectedLayer.type === "text" ? "text" : "image");
+      if (compact) setToolsOpen(true);
       setCollapsed(false);
     }
   }
-  const compact = useSyncExternalStore(subscribeToLayout, isCompactLayout, () => false);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [inspectingPiece, setInspectingPiece] = useState(false);
+  const [lastPiece, setLastPiece] = useState(pieceSelectionToken);
+  if (lastPiece !== pieceSelectionToken) {
+    setLastPiece(pieceSelectionToken);
+    if (!selectedLayer) {
+      setInspectingPiece(true);
+      setActiveTool("color");
+      if (compact) setToolsOpen(true);
+      setCollapsed(false);
+    }
+  }
 
   // Safari can resize only the visual viewport while the keyboard is open.
   useEffect(() => {
@@ -169,12 +154,14 @@ function EditorWorkspaceInner() {
   }, []);
 
   // On a phone, keep one full canvas beside the tools. Closing them restores Split.
+  const previewStatus = useSyncExternalStore(subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus);
   const editingArtwork = activeTool === "text" || activeTool === "image";
-  const toolsView = editingArtwork ? "sewing" : "3d";
+  const toolsView = editingArtwork || inspectingPiece || previewStatus === "unavailable" ? "sewing" : "3d";
   const expanded = compact ? toolsOpen : !collapsed;
   const visibleMode = compact && toolsOpen && viewMode === "split" ? toolsView : viewMode;
 
   function changeView(mode: ViewMode) {
+    if (mode !== visibleMode) setFitRequest(value => value + 1);
     setViewMode(mode);
     if (mode === "split") setToolsOpen(false);
   }
@@ -185,10 +172,10 @@ function EditorWorkspaceInner() {
   }
 
   function changeTool(tool: EditorTool) {
+    setInspectingPiece(false);
     setActiveTool(tool);
     if (compact) {
       setToolsOpen(true);
-      if (tool === "scene" && viewMode === "sewing") setViewMode("3d");
       if ((tool === "text" || tool === "image") && viewMode === "3d") setViewMode("sewing");
     } else {
       setCollapsed(false);
@@ -197,26 +184,9 @@ function EditorWorkspaceInner() {
 
   const [previewView, setPreviewView] = useState<GarmentPreviewView>("front");
   const [resetToken, setResetToken] = useState(0);
-  const [fabricColor, setFabricColorRaw] = useState(DEFAULT_FABRIC_COLOR);
-  const [pieceColors, setPieceColorsRaw] = useState<PieceColors>(() =>
-    createDefaultPieceColors(DEFAULT_FABRIC_COLOR),
-  );
-  const [colorMode, setColorMode] = useState<"solid" | "gradient">("solid");
-
-  const setPieceColors = useCallback((colors: PieceColors) => {
-    setPieceColorsRaw(colors);
-    if (pieceColorsAreUniform(colors)) {
-      setFabricColorRaw(colors.front);
-    }
-  }, []);
-  const [fabricGradient, setFabricGradient] = useState<FabricGradient>(() =>
-    createDefaultFabricGradient(DEFAULT_FABRIC_COLOR),
-  );
+  const { pieceColors, colorMode, fabricGradient, material } = appearance;
+  const fabricColor = pieceColors.front;
   const [uvPanelSeed, setUvPanelSeed] = useState<CustomizePanel[] | null>(null);
-  const [uvCustomizeSaved, setUvCustomizeSaved] = useState<
-    CustomizePanel[] | null
-  >(null);
-
   useEffect(() => {
     void loadDefaultCustomizePanels().then(setUvPanelSeed);
   }, []);
@@ -225,54 +195,34 @@ function EditorWorkspaceInner() {
     if (!uvPanelSeed) return null;
     return mergeCustomizePanels(
       uvPanelSeed,
-      uvCustomizeSaved,
+      null,
       pieceColors,
       colorMode,
       fabricGradient,
     );
   }, [
     uvPanelSeed,
-    uvCustomizeSaved,
     pieceColors,
     colorMode,
     fabricGradient,
   ]);
 
-  const handleColorModeChange = useCallback((mode: "solid" | "gradient") => {
-    setColorMode(mode);
-  }, []);
-
-  const [customBackdrop, setCustomBackdrop] = useState(DARK_BACKDROP);
-  /** When true, theme toggles drive the studio backdrop colour. */
-  const [backdropFollowsTheme, setBackdropFollowsTheme] = useState(true);
-  const [backdropBrightness, setBackdropBrightness] = useState(1);
-  const [backdropContrast, setBackdropContrast] = useState(1);
-  const [studioBackdrop, setStudioBackdrop] = useState(true);
-  const [labelColor, setLabelColor] = useState("#FFFFFF");
   const selectedModelId = DEFAULT_MODEL_ID;
-  const [previewScene, setPreviewScene] = useState<PreviewSceneState>(
-    DEFAULT_PREVIEW_SCENE,
-  );
+  const [patternMarkings, setPatternMarkings] = useState(true);
+  const previewScene = useMemo(() => ({ ...DEFAULT_PREVIEW_SCENE, material, patternMarkings }), [material, patternMarkings]);
   const [view360, setView360] = useState(false);
   const { theme } = useTheme();
-
-  const backdropColor = backdropFollowsTheme ? backdropForTheme(theme) : customBackdrop;
-
-  const onBackdropColorChange = useCallback((color: string) => {
-    setBackdropFollowsTheme(false);
-    setCustomBackdrop(normalizeHex(color));
-  }, []);
-
-  const patchPreviewScene = useCallback((partial: Partial<PreviewSceneState>) => {
-    setPreviewScene((scene) => ({ ...scene, ...partial }));
-  }, []);
+  const backdropColor = backdropForTheme(theme);
+  const studioBackdrop = true;
+  const backdropBrightness = 1;
+  const backdropContrast = 1;
+  const labelColor = "#FFFFFF";
 
   const setView360Synced = useCallback(
     (value: boolean) => {
       setView360(value);
-      patchPreviewScene({ autoRotate3d: value });
     },
-    [patchPreviewScene],
+    [],
   );
 
   const selectPreviewView = (view: GarmentPreviewView) => {
@@ -291,92 +241,33 @@ function EditorWorkspaceInner() {
       }));
     }
     setActivePieceId(pieceId);
-    if (compact) {
+    if (compact && previewStatus === "ready") {
       setViewMode("3d");
       setToolsOpen(false);
     }
     selectPreviewView(pieceId === "sleeve-left" ? "left" : pieceId === "sleeve-right" ? "right" : pieceId);
   };
 
-  const setPatternMarkings = useCallback(
-    (patternMarkings: boolean) => {
-      patchPreviewScene({ patternMarkings });
-    },
-    [patchPreviewScene],
-  );
-
-  const applyDefaults = useCallback(
-    (d: SavedEditorDefaults) => {
-      setFabricColorRaw(d.fabricColor);
-      setPieceColorsRaw(normalizePieceColors(d.pieceColors, d.fabricColor));
-      setColorMode(d.colorMode);
-      setFabricGradient(d.fabricGradient);
-      const linked = isThemeLinkedBackdrop(d.backdropColor);
-      setBackdropFollowsTheme(linked);
-      setCustomBackdrop(normalizeHex(d.backdropColor));
-      setBackdropBrightness(d.backdropBrightness);
-      setBackdropContrast(d.backdropContrast);
-      setStudioBackdrop(d.studioBackdrop);
-      setLabelColor(d.labelColor);
-      setPreviewScene(normalizePreviewScene(d.previewScene));
-      setView360Synced(d.previewScene.autoRotate3d);
-      if (d.uvCustomizePanels?.length) {
-        setUvCustomizeSaved(d.uvCustomizePanels);
-      }
-    },
-    [setView360Synced],
-  );
-
-  const onSaveDefaults = useCallback(() => {
-    saveDefaults({
-      fabricColor,
-      pieceColors,
-      colorMode,
-      fabricGradient,
-      backdropColor,
-      backdropBrightness,
-      backdropContrast,
-      studioBackdrop,
-      hangerColor: "#F5F5F5",
-      showHanger: false,
-      labelColor,
-      previewScene,
-      uvCustomizePanels: uvCustomizePanels ?? undefined,
-    });
-  }, [
-    fabricColor,
-    pieceColors,
-    colorMode,
-    fabricGradient,
-    backdropColor,
-    backdropBrightness,
-    backdropContrast,
-    studioBackdrop,
-    labelColor,
-    previewScene,
-    uvCustomizePanels,
-  ]);
-
-  const onRestoreDefaults = useCallback(() => {
-    const saved = loadSavedDefaults();
-    if (saved) applyDefaults(saved);
-  }, [applyDefaults]);
-
-  const onRestoreFactory = useCallback(() => {
-    applyDefaults(factoryDefaults());
-  }, [applyDefaults]);
-
+  const [exportBusy, setExportBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [turntableOverlay, setTurntableOverlay] =
     useState<TurntableExportOverlayState | null>(null);
 
   const onExport = useCallback(
     async (exportId: string) => {
+      if (exportBusy) return;
+      if ((exportId === "catalogue" || exportId === "turntable") && (visibleMode === "sewing" || previewStatus !== "ready")) {
+        setNotice("Open a working 3D preview before exporting a render or video.");
+        return;
+      }
+      setExportBusy(true);
       const model = getModelById(selectedModelId);
       try {
         await runDesignExport(
           exportId,
           {
             modelName: model?.name ?? "Garment",
+            material,
             layers,
             patternSide,
             fabricColor,
@@ -392,11 +283,17 @@ function EditorWorkspaceInner() {
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Export failed.";
-        window.alert(message);
+        setNotice(message);
+      } finally {
+        setExportBusy(false);
       }
     },
     [
+      exportBusy,
+      visibleMode,
+      previewStatus,
       selectedModelId,
+      material,
       layers,
       patternSide,
       fabricColor,
@@ -413,6 +310,8 @@ function EditorWorkspaceInner() {
   return (
     <div
       className="bb-editor flex min-h-0 flex-col overflow-hidden bg-bb-bg text-bb-text"
+      inert={saveStatus === "loading"}
+      aria-busy={saveStatus === "loading"}
       data-compact={compact || undefined}
       data-tools-open={expanded || undefined}
       onPointerDown={onWorkspacePointerDown}
@@ -426,16 +325,38 @@ function EditorWorkspaceInner() {
         canRedo={canRedo}
         onUndo={undo}
         onRedo={redo}
-        saveDisabled
+        exportBusy={exportBusy}
+        visualExportReason={visibleMode === "sewing" ? "Open Split or 3D to export visuals." : previewStatus !== "ready" ? "Visual exports require a working 3D preview." : undefined}
+        saveStatus={saveStatus}
+        onSave={saveDraft}
         onExport={onExport}
       />
+      {saveStatus === "error" && (
+        <div role="alert" className="flex items-center justify-between gap-3 border-b border-bb-border bg-bb-panel px-4 py-2 text-sm text-bb-text">
+          <span>Draft storage is unavailable. Check browser storage or reduce image sizes before leaving.</span>
+          <button type="button" className="bb-button bb-surface-button shrink-0 px-3 py-2" onClick={saveDraft}>Retry save</button>
+        </div>
+      )}
+      {imageImportStatus && (
+        <div role="status" data-keep-layer-selection
+          className="absolute top-16 left-1/2 z-50 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-bb-border bg-bb-panel px-3 py-2 text-sm text-bb-text shadow-lg">
+          <span>{imageImportStatus}</span>
+          <button type="button" className="bb-button bb-quiet shrink-0 px-2 py-1" onClick={clearImageImportStatus}>Dismiss</button>
+        </div>
+      )}
+      {notice && <div role="alert" className="flex items-center justify-between gap-3 border-b border-bb-border bg-bb-panel px-4 py-2 text-sm text-bb-text">
+        {notice}<button type="button" aria-label="Dismiss message" className="bb-button px-2 py-1" onClick={() => setNotice(null)}>Dismiss</button>
+      </div>}
       <div className="bb-workspace">
         <DesignSidebar
-          onLayerSelect={layer => {
+          onLayerSelect={(layer, focus) => {
+            setActiveTool(layer.type === "text" ? "text" : "image");
+            setCollapsed(false);
+            if (compact) setToolsOpen(true);
             setActivePieceId(layer.pieceId);
             selectPreviewView(layer.pieceId === "sleeve-left" ? "left" : layer.pieceId === "sleeve-right" ? "right" : layer.pieceId === "back" ? "back" : "front");
             if (viewMode === "3d") setViewMode("split");
-            setFocusLayerRequest(previous => ({ id: layer.id, token: (previous?.token ?? 0) + 1 }));
+            if (focus) setFocusLayerRequest(previous => ({ id: layer.id, token: (previous?.token ?? 0) + 1 }));
           }}
           onPresetApplied={onPresetApplied}
           className="bb-inspector"
@@ -444,27 +365,16 @@ function EditorWorkspaceInner() {
           activeTool={activeTool}
           onToolChange={changeTool}
           pieceColors={pieceColors}
-          onPieceColorsChange={setPieceColors}
+          onAppearanceChange={updateAppearance}
+          material={material}
           colorMode={colorMode}
-          onColorModeChange={handleColorModeChange}
           fabricGradient={fabricGradient}
-          onFabricGradientChange={setFabricGradient}
-          backdropColor={backdropColor}
-          onBackdropColorChange={onBackdropColorChange}
-          studioBackdrop={studioBackdrop}
-          onStudioBackdropChange={setStudioBackdrop}
-          previewScene={previewScene}
-          onPreviewScenePatch={patchPreviewScene}
-          view360={view360}
-          onView360Change={setView360Synced}
-          onSaveDefaults={onSaveDefaults}
-          onRestoreDefaults={onRestoreDefaults}
-          onRestoreFactory={onRestoreFactory}
         />
-        <WorkspaceStage mode={visibleMode}>
+        <WorkspaceStage mode={visibleMode} onModeChange={changeView}>
           {/* Keep the pattern tool, units and viewport when a phone switches to 3D. */}
           <Activity mode={showSewing ? "visible" : "hidden"}>
             <SewingPatternPanel
+              fitRequest={fitRequest}
               focusLayerRequest={focusLayerRequest}
               className="min-w-0 flex-1"
               fabricColor={fabricColor}
@@ -475,8 +385,9 @@ function EditorWorkspaceInner() {
               onPatternMarkingsChange={setPatternMarkings}
             />
           </Activity>
-          {show3d && (
+          <Activity mode={show3d ? "visible" : "hidden"}>
             <Preview3DPanel
+              onContinueIn2d={() => changeView("sewing")}
               className="min-w-0 flex-1"
               previewView={previewView}
               resetToken={resetToken}
@@ -502,7 +413,7 @@ function EditorWorkspaceInner() {
               onView360Change={setView360Synced}
               uvCustomizePanels={uvCustomizePanels}
             />
-          )}
+          </Activity>
         </WorkspaceStage>
       </div>
     </div>

@@ -22,7 +22,7 @@ export function ColorSwatches({
   className,
   size = "md",
   showPicker = true,
-  pickerTitle = "Colour",
+  pickerTitle = "Color",
 }: ColorSwatchesProps) {
   const dot = size === "sm" ? "h-6 w-6" : "h-7 w-7";
   const normalizedSelected = normalizeHex(selected);

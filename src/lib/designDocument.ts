@@ -19,6 +19,7 @@ export type PrintTransform = {
 };
 
 export type PrintLayerBase = {
+  locked?: boolean;
   backgroundColor?: string;
   backgroundOpacity?: number;
   sleeveSyncId?: string;
@@ -53,6 +54,8 @@ export function imageFlipTransform(layer: ImagePrintLayer) {
 
 export type TextPrintLayer = PrintLayerBase & {
   type: "text";
+  /** Set by the Width field or a side handle. Otherwise the longest line sizes the box. */
+  fixedWidth?: boolean;
   backgroundPadding?: number;
   backgroundRadius?: number;
   backgroundRadiusPercent?: number;
@@ -130,6 +133,7 @@ export function layerMeta(layer: PrintLayer): string {
 
 export function layerTitle(layer: PrintLayer): string {
   if (layer.type === "text") {
+    if (layer.name.trim() && layer.name !== "Text") return layer.name;
     const t = layer.text.trim();
     if (t.length > 0) {
       return t.length > 36 ? `${t.slice(0, 36)}…` : t;
@@ -184,10 +188,15 @@ export function nextZIndex(layers: PrintLayer[]): number {
   return Math.max(...layers.map((l) => l.zIndex)) + 1;
 }
 
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "image/avif"];
+export const IMAGE_LIMIT_MB = 10;
+export const IMAGE_START_MM = 180;
+export const PNG_PIXELS_PER_MM = 3;
+
 export function fitImageToMm(
   naturalW: number,
   naturalH: number,
-  maxMm = 180,
+  maxMm = IMAGE_START_MM,
 ): { widthMm: number; heightMm: number } {
   if (naturalW <= 0 || naturalH <= 0) {
     return { widthMm: 80, heightMm: 80 };

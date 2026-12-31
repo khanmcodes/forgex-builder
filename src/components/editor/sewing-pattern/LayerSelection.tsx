@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  Link2, Copy, Crop, FlipHorizontal2, FlipVertical2, RotateCw, RotateCwSquare,
+  Copy, Crop, FlipHorizontal2, FlipVertical2, RotateCw, RotateCwSquare,
   StrokeLineJoinRound, Trash2, type LucideIcon,
 } from "lucide-react";
 import type { PrintLayer } from "@/lib/designDocument";
@@ -10,6 +10,7 @@ import { resizePrintLayer, type ResizeHandle } from "@/lib/patternLayerGeometry"
 import { PATTERN_DOCK_SPACE } from "./PatternViewportContext";
 import type { PatternUnit } from "./patternData";
 import { ImageCornerControl } from "../ImageCornerControl";
+import { canMirrorSleeve, SleeveMirrorButton } from "../SleeveMirrorButton";
 import { useEditorDesign } from "../EditorDesignContext";
 
 type Grip = ResizeHandle | "rotate";
@@ -57,7 +58,7 @@ type Props = {
 
 /** Screen-space controls: zoom affects the print, never the size of the tools. */
 export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, unit = "cm" }: Props) {
-  const { updateLayer, updateLayerTransform, removeLayer, duplicateLayer, syncSleeve } = useEditorDesign();
+  const { updateLayer, updateLayerTransform, removeLayer, duplicateLayer, commitHistory } = useEditorDesign();
   const gesture = useRef<Gesture | null>(null);
   const [dragging, setDragging] = useState<Grip | null>(null);
   const [corners, setCorners] = useState(false);
@@ -106,7 +107,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
   };
   const knobAbove = !fitsKnob(1) && fitsKnob(-1);
   const knobY = (knobAbove ? -offset : offset) * Math.cos(radians);
-  const canMirror = layer.type !== "shape" && ["sleeve-left", "sleeve-right"].includes(layer.pieceId);
+  const canMirror = canMirrorSleeve(layer);
   const actionWidth = layer.type === "image" ? (layer.crop ? 253 : 219) : 117;
   const toolbarWidth = Math.min(actionWidth + (canMirror ? 34 : 0), Math.max(0, bounds.width - 16));
   const toolbarLeft = Math.max(8, Math.min(centerX - toolbarWidth / 2, bounds.width - toolbarWidth - 8));
@@ -136,22 +137,23 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
     if (!start || start.id !== e.pointerId) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     if (!start.changed && Math.hypot(dx, dy) < 2) return;
-    // Record the pre-drag layer once, so undo restores both box and crop.
+    // Every movement belongs to the same undo step, committed on release.
     if (start.grip === "rotate") {
       const delta = angleAt(e) - start.angle;
       let rotationDeg = start.layer.transform.rotationDeg + ((delta + 540) % 360) - 180;
       if (e.shiftKey) rotationDeg = Math.round(rotationDeg / 15) * 15;
       rotationDeg = Math.round(rotationDeg * 10) / 10;
-      updateLayer(layer.id, { transform: { ...start.layer.transform, rotationDeg } }, !start.changed);
+      updateLayer(layer.id, { transform: { ...start.layer.transform, rotationDeg } }, false);
     } else {
       const patch = resizePrintLayer(start.layer, start.grip, dx / pxPerMm, dy / pxPerMm, e.shiftKey);
-      updateLayer(layer.id, patch, !start.changed);
+      updateLayer(layer.id, patch, false);
     }
     start.changed = true;
   }
 
   function finish(e: ReactPointerEvent) {
     if (gesture.current?.id !== e.pointerId) return;
+    if (gesture.current.changed) commitHistory();
     gesture.current = null;
     setDragging(null);
   }
@@ -178,7 +180,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
           if (!corner && !horizontal && layer.type !== "image") return null;
           const shortEdge = !corner && (horizontal ? height : width) < 56;
           const action = corner ? "Resize" : layer.type === "image" ? "Crop" : "Adjust width";
-          const side = grip.replace("n", "top ").replace("s", "bottom ").replace("w", "left").replace("e", "right").trim();
+          const side = [grip.includes("n") ? "top" : grip.includes("s") ? "bottom" : "", grip.includes("w") ? "left" : grip.includes("e") ? "right" : ""].filter(Boolean).join(" ");
           const length = Math.min(26, (horizontal ? height : width) - 25);
           return (
             <button type="button" key={grip} aria-label={`${action} from ${side}`}
@@ -232,8 +234,7 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
         <div ref={panel} className="pointer-events-auto absolute" style={{ left: toolbarLeft, top: toolbarTop, width: toolbarWidth }}>
           <div role="group" aria-label="Layer actions"
             className="flex items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel p-1 text-bb-text shadow-lg [&>button]:min-w-0 [&>button]:shrink">
-            {canMirror && <Action label={layer.sleeveSyncId ? "Unlink mirrored sleeves" : "Mirror to other sleeve"}
-              icon={Link2} pressed={!!layer.sleeveSyncId} onClick={() => syncSleeve(layer.id)} />}
+            {canMirror && <SleeveMirrorButton layer={layer} compact />}
             <Action label="Duplicate" icon={Copy} onClick={() => duplicateLayer(layer.id)} />
             {layer.type === "image" && (
               <>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import {
   formatPieceSize,
@@ -20,6 +20,7 @@ import {
   type FabricGradient,
 } from "@/lib/fabricGradient";
 import { useEditorDesign } from "../EditorDesignContext";
+import { IMAGE_TYPES } from "@/lib/designDocument";
 import { LayerSelection } from "./LayerSelection";
 import { PrintLayersOverlay } from "./PrintLayersOverlay";
 import {
@@ -35,7 +36,6 @@ import type {
   PrintLayer,
   TextPrintLayer,
 } from "@/lib/designDocument";
-import { fitImageToMm } from "@/lib/designDocument";
 import { requestPatternTool } from "./patternToolBridge";
 import { hitTestLayerBody } from "@/lib/patternLayerGeometry";
 import {
@@ -49,6 +49,7 @@ import {
 } from "@/lib/pieceColors";
 
 type PatternCanvasProps = {
+  fitRequest?: number;
   focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   fabricColor: string;
   pieceColors: PieceColors;
@@ -62,6 +63,7 @@ const CENTER_LINE = "var(--bb-piece-guide)";
 const subscribeToHydration = () => () => {};
 
 export function PatternCanvas({
+  fitRequest,
   focusLayerRequest,
   fabricColor,
   pieceColors,
@@ -77,10 +79,10 @@ export function PatternCanvas({
     updateLayerTransform,
     removeLayer,
     setActivePieceId,
-    addImageLayer,
+    activePieceId,
     addTextLayer,
     pasteLayerClone,
-    pasteImageFromClipboard,
+    importImageFile,
     commitHistory,
   } = useEditorDesign();
 
@@ -102,6 +104,7 @@ export function PatternCanvas({
     setZoomAnchored,
     smoothZoomAnchored,
     syncLayoutAtDisplayZoom,
+    fitToView,
     getViewportLive,
     registerSheetElement,
     registerViewportElement,
@@ -150,6 +153,13 @@ export function PatternCanvas({
   const svgMetrics = useMemo(() => patternSvgMetrics(), []);
   const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
+
+  const fitLayout = useEffectEvent(fitToView);
+  useEffect(() => {
+    if (fitRequest === undefined) return;
+    const frame = requestAnimationFrame(fitLayout);
+    return () => cancelAnimationFrame(frame);
+  }, [fitRequest]);
 
   const lastFocusedRequest = useRef<number | null>(null);
   useEffect(() => {
@@ -236,6 +246,7 @@ export function PatternCanvas({
         .filter((l) => l.side === patternSide && l.visible)
         .sort((a, b) => b.zIndex - a.zIndex);
       for (const layer of candidates) {
+        if (layer.locked) continue;
         const local = globalMmToPieceLocal(layer.pieceId, xMm, yMm);
         if (!local) continue;
         if (hitTestLayerBody(local.xMm, local.yMm, layer.transform)) {
@@ -249,13 +260,14 @@ export function PatternCanvas({
 
   const beginTextEdit = useCallback(
     (layerId: string) => {
+      if (layers.find(layer => layer.id === layerId)?.locked) return;
       dragRef.current = null;
       selectLayer(layerId);
       // Snapshot pre-edit state so Undo restores the previous text.
       commitHistory();
       setEditingTextId(layerId);
     },
-    [commitHistory, selectLayer],
+    [commitHistory, selectLayer, layers],
   );
 
   const editingTextLayer = useMemo(
@@ -270,7 +282,7 @@ export function PatternCanvas({
   );
 
   const selected = layers.find(l =>
-    l.id === selectedLayerId && l.visible && l.side === patternSide && l.id !== editingTextLayer?.id,
+    l.id === selectedLayerId && !l.locked && l.visible && l.side === patternSide && l.id !== editingTextLayer?.id,
   );
   const selectedIsText = selected?.type === "text";
   const center = selected && pieceLocalToGlobalMm(
@@ -313,14 +325,13 @@ export function PatternCanvas({
       if (!pt) return;
 
       const pieceId = hitTestPiece(pt.xMm, pt.yMm);
-      if (pieceId) setActivePieceId(pieceId);
+
 
       if (activeTool === "select") {
         const layer = hitTestLayer(pt.xMm, pt.yMm);
 
         if (layer) {
           selectLayer(layer.id);
-          setActivePieceId(layer.pieceId);
           moveOriginRef.current = { x: pt.xMm, y: pt.yMm };
           const globalTopLeft = pieceLocalToGlobalMm(
             layer.pieceId,
@@ -340,6 +351,7 @@ export function PatternCanvas({
           };
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         } else {
+          if (pieceId) setActivePieceId(pieceId, true);
           // Empty sheet: clear selection; pan only when text isn’t selected.
           lastTextTapRef.current = null;
           moveOriginRef.current = null;
@@ -568,6 +580,7 @@ export function PatternCanvas({
       if (
         (e.key === "Backspace" || e.key === "Delete") &&
         selectedLayerId &&
+        !layers.find(layer => layer.id === selectedLayerId)?.locked &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey
@@ -611,7 +624,7 @@ export function PatternCanvas({
                 e.preventDefault();
                 const blob = await item.getType(type);
                 const file = new File([blob], "paste.png", { type });
-                await pasteImageFromClipboard(file);
+                await importImageFile(file);
                 return;
               }
             }
@@ -626,7 +639,7 @@ export function PatternCanvas({
     return () => window.removeEventListener("keydown", onKey);
   }, [
     layers,
-    pasteImageFromClipboard,
+    importImageFile,
     pasteLayerClone,
     removeLayer,
     selectedLayerId,
@@ -635,17 +648,27 @@ export function PatternCanvas({
 
   const gridSize = Math.max(10, pxPerCm * 5 * liveViewport.renderScale);
 
+  const resizeViewport = useEffectEvent((inspectorResized: boolean) => {
+    const zoom = inspectorResized && selectedLayerId ? getViewportLive().zoom : 100;
+    syncLayoutAtDisplayZoom(zoom);
+  });
+
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    // Observe the actual canvas, including when the inspector opens or rotates.
+    const inspector = el.closest(".bb-workspace")?.querySelector(".bb-inspector");
+    let inspectorWidth = inspector?.clientWidth;
     const observer = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width < 10 || entry.contentRect.height < 10) return;
-      syncLayoutAtDisplayZoom(getViewportLive().zoom);
+      // A canvas selection can reopen the inspector. Reframe the same point
+      // at the existing zoom during that transition, including intermediate frames.
+      const nextWidth = inspector?.clientWidth;
+      resizeViewport(nextWidth !== inspectorWidth);
+      inspectorWidth = nextWidth;
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [getViewportLive, syncLayoutAtDisplayZoom, viewportRef]);
+  }, [viewportRef]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -744,26 +767,15 @@ export function PatternCanvas({
     const place = pendingPlaceRef.current;
     pendingPlaceRef.current = null;
     if (!file || !place) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result);
-      const img = new Image();
-      img.onload = () => {
-        const { widthMm, heightMm } = fitImageToMm(img.naturalWidth, img.naturalHeight);
-        addImageLayer({
-          src,
-          naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
-          pieceId: place.pieceId,
-          side: patternSide,
-          atMm: { xMm: place.xMm, yMm: place.yMm },
-        });
-        void widthMm;
-        void heightMm;
-        requestPatternTool("select");
-      };
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
+    void placeFile(file, place);
+  };
+
+  async function placeFile(file: File, place: NonNullable<typeof pendingPlaceRef.current>) {
+    const placed = await importImageFile(file, {
+      pieceId: place.pieceId,
+      atMm: { xMm: place.xMm, yMm: place.yMm },
+    });
+    if (placed) requestPatternTool("select");
   };
 
   const onViewportPointerDown = useCallback(
@@ -820,40 +832,14 @@ export function PatternCanvas({
       }}
       onDrop={(e) => {
         e.preventDefault();
-        const file = [...e.dataTransfer.files].find((f) =>
-          f.type.startsWith("image/"),
-        );
+        const file = [...e.dataTransfer.files].find(f => f.type.startsWith("image/")) ?? e.dataTransfer.files[0];
         if (!file) return;
         const pt = patternPointFromEvent(e.clientX, e.clientY);
         const pieceId = pt ? hitTestPiece(pt.xMm, pt.yMm) : null;
         if (!pieceId || !pt) return;
         const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
         if (!local) return;
-        pendingPlaceRef.current = {
-          pieceId,
-          xMm: local.xMm - 40,
-          yMm: local.yMm - 40,
-        };
-        const reader = new FileReader();
-        reader.onload = () => {
-          const src = String(reader.result);
-          const img = new Image();
-          img.onload = () => {
-            addImageLayer({
-              src,
-              naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
-              pieceId,
-              side: patternSide,
-              atMm: {
-                xMm: local.xMm - 40,
-                yMm: local.yMm - 40,
-              },
-            });
-            requestPatternTool("select");
-          };
-          img.src = src;
-        };
-        reader.readAsDataURL(file);
+        void placeFile(file, { pieceId, xMm: local.xMm - 40, yMm: local.yMm - 40 });
       }}
       style={
         {
@@ -865,7 +851,7 @@ export function PatternCanvas({
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
+        accept={IMAGE_TYPES.join(",")}
         className="hidden"
         onChange={onFilePick}
       />
@@ -934,6 +920,8 @@ export function PatternCanvas({
             <PatternPiece
               key={piece.id}
               piece={piece}
+              active={piece.id === activePieceId}
+              onActivate={() => { selectLayer(null); setActivePieceId(piece.id as PatternPieceId, true); }}
               fabricFill={
                 colorMode === "gradient" &&
                 pieceUsesFabricGradient(piece.id as PatternPieceId) && gradientForPiece(fabricGradient, piece.id)
@@ -993,7 +981,10 @@ export function PatternCanvas({
               false,
             );
           }}
-          onCommit={() => setEditingTextId(null)}
+          onCommit={() => {
+            commitHistory();
+            setEditingTextId(null);
+          }}
           onCancel={(originalText) => {
             updateLayer(
               editingTextLayer.id,
@@ -1006,6 +997,7 @@ export function PatternCanvas({
                   : l,
               false,
             );
+            commitHistory();
             setEditingTextId(null);
           }}
         />
@@ -1035,12 +1027,16 @@ function PatternPiece({
   unit,
   showAnnotations,
   showDecorLogo,
+  active,
+  onActivate,
 }: {
   piece: PatternPieceData;
   fabricFill: string;
   unit: "mm" | "cm" | "in";
   showAnnotations: boolean;
   showDecorLogo: boolean;
+  active: boolean;
+  onActivate: () => void;
 }) {
   const x = piece.xCm * MM_PER_CM;
   const y = piece.yCm * MM_PER_CM;
@@ -1064,10 +1060,21 @@ function PatternPiece({
     <g filter="url(#pieceShadow)" pointerEvents="none">
       <path
         className="group-data-selectable/sheet:pointer-events-auto group-data-selectable/sheet:cursor-pointer active:cursor-grabbing"
+        role="button"
+        tabIndex={0}
+        aria-label={`Select ${piece.label}`}
+        aria-pressed={active}
+        onKeyDown={event => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onActivate();
+        }}
+        data-pattern-piece={piece.id}
         d={path}
         fill={fabricFill}
-        stroke={PIECE_STROKE}
-        strokeWidth={1.35}
+        stroke={active ? "var(--bb-text)" : PIECE_STROKE}
+        strokeWidth={active ? 2.5 : 1.35}
         strokeLinejoin="round"
       />
       {showCenterLine && (

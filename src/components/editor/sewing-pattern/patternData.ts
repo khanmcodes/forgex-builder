@@ -50,7 +50,7 @@ export const PATTERN_PIECES: PatternPieceData[] = [
     yCm: neckY,
     widthCm: NECK_W,
     heightCm: NECK_H,
-    label: "Neck rib",
+    label: "Neckband",
     cut: 1,
     kind: "rib",
   },

@@ -17,7 +17,9 @@ type TopHeaderProps = {
   onUndo: () => void;
   onRedo: () => void;
   onSave?: () => void;
-  saveDisabled?: boolean;
+  saveStatus: "loading" | "saving" | "saved" | "error";
+  exportBusy?: boolean;
+  visualExportReason?: string;
   onExport: (exportId: string) => void;
 };
 
@@ -36,7 +38,9 @@ export function TopHeader({
   onUndo,
   onRedo,
   onSave,
-  saveDisabled = false,
+  saveStatus,
+  exportBusy,
+  visualExportReason,
   onExport,
 }: TopHeaderProps) {
   const model = getModelById(selectedModelId);
@@ -56,6 +60,14 @@ export function TopHeader({
             {formatModelSubtitle(model)}
           </span>
         </div>
+
+        <button type="button" onClick={onSave} disabled={saveStatus === "loading"}
+          aria-label={saveStatus === "error" ? "Draft could not be saved. Retry saving" : saveStatus === "saved" ? "Saved on this device" : saveStatus === "loading" ? "Restoring draft" : "Saving draft on this device"}
+          className="bb-button bb-quiet relative flex items-center justify-center gap-1.5 px-2 py-2 text-xs">
+          <Save size={16} />
+          <span aria-hidden className={cn("absolute right-1 top-1 size-2 rounded-full sm:hidden", saveStatus === "saved" ? "bg-emerald-500" : saveStatus === "error" ? "bg-bb-accent" : "animate-pulse bg-amber-500")} />
+          <span role="status" className="max-sm:sr-only sm:min-w-[100px] sm:whitespace-nowrap sm:text-left">{saveStatus === "saved" ? "Saved on device" : saveStatus === "error" ? "Unsaved · Retry" : saveStatus === "loading" ? "Restoring…" : "Saving…"}</span>
+        </button>
       </div>
 
       <div className="bb-view-modes flex items-center gap-2">
@@ -95,28 +107,13 @@ export function TopHeader({
             <Moon className="h-5 w-5" />
           )}
         </button>
-        <IconButton label="Undo" disabled={!canUndo} onClick={onUndo}>
+        <IconButton label="Undo" shortcut="Control+Z Meta+Z" disabled={!canUndo} onClick={onUndo}>
           <Undo2 className="h-5 w-5" />
         </IconButton>
-        <IconButton label="Redo" disabled={!canRedo} onClick={onRedo}>
+        <IconButton label="Redo" shortcut="Control+Shift+Z Meta+Shift+Z" disabled={!canRedo} onClick={onRedo}>
           <Redo2 className="h-5 w-5" />
         </IconButton>
-        <div className="hidden lg:flex">
-          <IconButton
-            label={saveDisabled ? "Save (coming soon)" : "Save"}
-            disabled={saveDisabled}
-            onClick={saveDisabled ? undefined : onSave}
-          >
-            <Save className="h-5 w-5" />
-          </IconButton>
-        </div>
-        <ExportMenu onExportId={onExport} />
-        <button
-          type="button"
-          className="bb-button bb-surface-button hidden px-3.5 py-2 text-[13px] lg:block"
-        >
-          Log in
-        </button>
+        <ExportMenu onExportId={onExport} busy={exportBusy} visualExportReason={visualExportReason} />
       </div>
     </header>
   );
@@ -125,11 +122,13 @@ export function TopHeader({
 function IconButton({
   children,
   label,
+  shortcut,
   disabled,
   onClick,
 }: {
   children: React.ReactNode;
   label: string;
+  shortcut: string;
   disabled?: boolean;
   onClick?: () => void;
 }) {
@@ -137,6 +136,7 @@ function IconButton({
     <button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={shortcut}
       disabled={disabled}
       onClick={onClick}
       className="bb-button bb-quiet grid size-9 place-items-center"
@@ -147,19 +147,12 @@ function IconButton({
 }
 
 function ForgexLogo({ className }: { className?: string }) {
-  const { theme } = useTheme();
   return (
-    <Image
-      src={
-        theme === "light"
-          ? "/forgex-logo-light.png"
-          : "/Forgex-Builder-Logo.png"
-      }
-      alt="Forgex Builder"
-      width={168}
-      height={36}
-      priority
-      className={cn("h-11 w-auto max-w-[168px] object-contain object-left", className)}
-    />
+    <>
+      <Image src="/forgex-logo-light.png" alt="Forgex Builder" width={168} height={36} priority
+        className={cn("h-11 w-auto max-w-[168px] object-contain object-left dark:hidden", className)} />
+      <Image src="/Forgex-Builder-Logo.png" alt="Forgex Builder" width={168} height={36} priority
+        className={cn("hidden h-11 w-auto max-w-[168px] object-contain object-left dark:block", className)} />
+    </>
   );
 }

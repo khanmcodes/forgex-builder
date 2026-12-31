@@ -140,7 +140,7 @@ export function PrintLayersOverlay({
   );
 }
 
-function PrintLayerGraphic({
+export function PrintLayerGraphic({
   layer,
   dimmed,
   hideText,

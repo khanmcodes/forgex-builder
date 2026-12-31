@@ -123,7 +123,7 @@
 
 .bb-inspector {
   --rail-width: 74px;
-  --settings-width: clamp(252px, 18.5vw, 284px);
+  --settings-width: clamp(270px, 20vw, 302px);
   --panel-motion: 210ms cubic-bezier(0.22, 0.75, 0.25, 1);
   width: calc(var(--rail-width) + 1px);
   overflow: clip;
@@ -182,6 +182,22 @@
   .bb-inspector { transition: width var(--panel-motion); }
   #editor-settings { transition: opacity 150ms ease, transform var(--panel-motion); }
 }
+
+.bb-inspector .bb-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bb-muted) var(--bb-border);
+}
+
+/* Use a hairline track on the panel edge where native scrollbar styling is available. */
+@supports selector(::-webkit-scrollbar) {
+  .bb-inspector .bb-scrollbar { scrollbar-width: auto; scrollbar-color: auto; }
+  .bb-inspector .bb-scrollbar::-webkit-scrollbar { width: 1px; height: 1px; }
+  .bb-inspector .bb-scrollbar::-webkit-scrollbar-track { background: var(--bb-border); }
+  .bb-inspector .bb-scrollbar::-webkit-scrollbar-thumb { background: var(--bb-muted); }
+}
+
+.bb-layer-list > div { padding-inline: 12px; }
 
 .bb-settings-body {
   scroll-padding-block: 4rem 2rem;
@@ -302,36 +318,36 @@
   }
   .bb-view-modes button { min-height: 30px; padding-inline: 8px; }
   .bb-stage[data-mode="split"] { flex-direction: row; }
-  .bb-inspector { --rail-width: 68px; --settings-width: clamp(250px, 29vw, 268px); }
+  .bb-inspector { --rail-width: 68px; --settings-width: clamp(262px, 30vw, 280px); }
   .bb-tool-rail { padding-inline: 3px; }
   .bb-tool-rail button { min-height: clamp(44px, 16dvh, 58px); }
 }
 
-/* One floating dock stays inside the grid. The viewport reserves its
+/* Both docks use the same control sizes. The sewing pattern reserves its
    bottom 64px for the dock and a gap beneath the last pattern labels. */
-.bb-pattern-zoom { width: max-content; }
-.bb-pattern-zoom button { min-width: 34px; height: 34px; padding-inline: 8px; }
+.bb-view-dock { width: max-content; white-space: nowrap; }
+.bb-view-dock button { min-width: 34px; height: 34px; padding-inline: 8px; }
 .bb-pattern-unit-select { display: none; }
 
 @container (width < 380px) {
   .bb-pattern-units { display: none; }
   .bb-pattern-unit-select { display: block; width: 52px; padding-inline: 4px; }
-  .bb-pattern-zoom { gap: 0; }
-  .bb-pattern-zoom button { min-width: 32px; padding-inline: 6px; }
+  .bb-view-dock { gap: 0; }
+  .bb-view-dock button { min-width: 32px; padding-inline: 6px; }
 }
 
 @container (width < 285px) {
-  .bb-pattern-zoom { padding: 2px; bottom: 10px; }
-  .bb-pattern-zoom button { min-width: 29px; padding-inline: 4px; }
-  .bb-pattern-zoom > span { min-width: 38px; }
-  .bb-pattern-zoom > div { margin-inline: 2px; }
+  .bb-view-dock { padding: 2px; bottom: 10px; }
+  .bb-view-dock button { min-width: 29px; padding-inline: 4px; }
+  .bb-view-dock > span { min-width: 38px; }
+  .bb-view-dock > div { margin-inline: 2px; }
   .bb-pattern-unit-select { width: 44px; padding-inline: 0; }
 }
 
 @container (width < 220px) {
-  .bb-pattern-zoom button { min-width: 26px; padding-inline: 2px; }
-  .bb-pattern-zoom > div { display: none; }
-  .bb-pattern-zoom > span { min-width: 34px; font-size: 11px; }
+  .bb-view-dock button { min-width: 26px; padding-inline: 2px; }
+  .bb-view-dock > div { display: none; }
+  .bb-view-dock > span { min-width: 34px; font-size: 11px; }
 }
 
 /* The same width can be a phone, a tablet split pane or a desktop single view. */
@@ -354,9 +370,6 @@
     gap: 0;
   }
   .preview-view-button .part-icon { width: 22px; height: 22px; }
-  .bb-preview-controls { bottom: 5px; right: 6px; gap: 5px; }
-  .bb-preview-controls button { min-height: 36px; }
-  .bb-live-badge { left: 6px; bottom: 6px; }
   .bb-preview-stage .bb-model-stage {
     position: absolute;
     inset: 58px 0 46px;
@@ -369,26 +382,24 @@
 
 }
 
-@container (width < 342px) {
-  .bb-live-badge { display: none; }
-  .bb-preview-controls { left: 6px; justify-content: center; }
+@container (width < 350px) {
+  .bb-preview-status { display: none; }
 }
 
 @container (height < 425px) {
   .bb-pane-title { display: none; }
   .bb-stage[data-mode="split"] .bb-pane-title { display: flex; height: 26px; }
   .bb-preview-angles .preview-view-button { flex-direction: row; justify-content: center; gap: 3px; height: 34px; }
-  .bb-preview-stage .bb-model-stage { inset-block: 46px 44px; }
 }
 
 @container (height < 425px) and (width < 410px) {
   .bb-preview-angles .part-icon { width: 16px; height: 16px; }
   .bb-preview-angles .preview-view-button { flex-direction: column; height: 38px; line-height: 14px; }
-  .bb-preview-stage .bb-model-stage { top: 50px; }
 }
 
 @container (width < 324px) {
   .bb-settings-body { padding-inline: 10px; }
+  .bb-settings-body [aria-label="Fabric color presets"] { gap: 6px; }
   .bb-layer-actions button { width: 28px; }
   .bb-layer-actions button:first-child { width: auto; padding-inline: 2px; }
 }
@@ -415,22 +426,6 @@ html[data-keyboard] .bb-editor[data-tools-open] .bb-inspector:has(textarea:focus
   html[data-keyboard] .bb-editor[data-tools-open] .bb-stage:not(:focus-within) { display: none; }
 }
 
-@container (width < 285px) {
-  .bb-preview-controls button { padding-inline: 6px; }
-}
-
-/* Keep the model clear of its angle controls in a short stacked split. */
-@container (height < 270px) and (width < 520px) {
-  .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset-block: 48px 41px; }
-}
-
-@container (height < 270px) and (width >= 520px) {
-  .bb-preview-angles { right: auto; max-width: calc(100% - 189px); }
-  .bb-preview-controls { top: 6px; bottom: auto; }
-  .bb-preview-stage .bb-model-stage { bottom: 0; }
-  .bb-live-badge { display: none; }
-}
-
 /* Keep the angle tools in one compact vertical rail at every pane size. */
 .bb-preview-stage .bb-preview-angles {
   inset: 8px 8px auto auto;
@@ -454,17 +449,75 @@ html[data-keyboard] .bb-editor[data-tools-open] .bb-inspector:has(textarea:focus
   white-space: nowrap;
 }
 .bb-preview-angles .preview-view-button .part-icon { width: 19px; height: 19px; }
-.bb-preview-stage .bb-model-stage,
-.bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage {
-  inset-block: 0 44px;
-}
 
 /* Keep the garment centred between the preview edges. */
 .bb-preview-stage .bb-model-stage,
 .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset: 0; }
 
+@container (height < 300px) {
+  .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset-block: 0 48px; }
+  .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage:has([role="alert"]) { inset: 0; }
+  .bb-preview-stage .bb-preview-angles { max-height: calc(100% - 58px); top: 4px; }
+  .bb-preview-controls { bottom: 5px; padding: 2px; }
+  .bb-preview-status { display: none; }
+  .bb-preview-angles .preview-view-button {
+    min-height: 34px;
+    min-width: 44px;
+    gap: 1px;
+    padding: 2px 6px;
+    line-height: 12px;
+  }
+  .bb-preview-angles .preview-view-button .part-icon { width: 15px; height: 15px; }
+}
+
 .bb-section-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; }
 .bb-section-reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .bb-section-reveal { transition: grid-template-rows 220ms ease, opacity 180ms ease; }
+}
+
+@media (min-width: 1200px) {
+  .bb-workspace { container-type: inline-size; }
+  .bb-inspector { --settings-width: max(270px, calc(24cqw - var(--rail-width) + 19px)); }
+}
+.bb-settings-body .bb-button[aria-pressed="true"],
+.bb-button.bb-fill-mode[aria-pressed="true"],
+.bb-placement-presets button[aria-pressed="true"] {
+  color: var(--bb-text);
+  background: var(--bb-surface-raised);
+  border-color: var(--bb-muted);
+}
+.bb-settings-body .bb-button[aria-pressed="true"]:enabled:hover,
+.bb-button.bb-fill-mode[aria-pressed="true"]:enabled:hover,
+.bb-placement-presets button[aria-pressed="true"]:hover {
+  color: var(--bb-text);
+  background: var(--bb-surface-raised);
+}
+@container (max-width: 250px) {
+  .bb-layer-list > div { padding-inline: 6px; }
+  .bb-layer-rows > li { padding-inline: 2px; gap: 2px; }
+  .bb-layer-rows button[aria-current] { gap: 4px; }
+}
+[data-pattern-piece][aria-pressed="true"], [data-pattern-piece]:hover, [data-pattern-piece]:focus-visible {
+  filter: drop-shadow(0 0 1px var(--bb-panel));
+  stroke: var(--bb-text);
+  stroke-width: 2.5;
+  outline: none;
+}
+@media (pointer: coarse) {
+  .bb-layer-list button, .bb-layer-menu button { min-height: 44px; }
+  .bb-layer-rows > li > button { min-width: 44px; }
+  /* The actions menu also offers Move up/down on touch screens. */
+  .bb-layer-rows button[draggable] { display: none; }
+  .bb-settings-body :is(select, button.bb-button:not(.bb-swatch, .rounded-none), button[aria-expanded]) {
+    min-height: 44px;
+  }
+  .bb-settings-body [aria-label="Fabric color presets"] .bb-swatch { min-height: 44px; min-width: 44px; }
+  .bb-editor .bb-view-dock button, .bb-editor .bb-pane-title button:not(.bb-pane-grip),
+  .bb-editor .bb-inspector :is(summary, button[aria-expanded]) { min-height: 44px; }
+  .bb-editor .bb-pane-title button:not(.bb-pane-grip) { min-width: 44px; }
+  .bb-editor .bb-pane-title { min-height: 44px; }
+
+  .bb-settings-body [aria-label="Fabric color presets"] { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+
 }

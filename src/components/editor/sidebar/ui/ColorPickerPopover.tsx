@@ -44,7 +44,7 @@ export function ColorWheelTrigger({
   const [open, setOpen] = useState(false);
   return (
     <Dialog.Root open={open} onOpenChange={next => { setOpen(next); setSampling(false); }}>
-      <Dialog.Trigger type="button" aria-label={`Open colour picker for ${title}`} data-tooltip={title}
+      <Dialog.Trigger type="button" aria-label={`Open color picker for ${title}`} data-tooltip={title}
         className={cn("flex items-center gap-3 text-left", children ? "bb-button bb-surface-button" : "bb-swatch", className)}
       >
         <span className={cn("block shrink-0 rounded-full border border-bb-border p-1", children ? "size-9" : "size-full")}
@@ -126,8 +126,8 @@ function ColorPickerPanel({
   };
 
   if (sampling) return (
-    <DesignEyedropper onCancel={() => setSampling(false)} onPick={colour => {
-      applyHex(colour);
+    <DesignEyedropper onCancel={() => setSampling(false)} onPick={color => {
+      applyHex(color);
       setSampling(false);
     }} />
   );
@@ -137,12 +137,12 @@ function ColorPickerPanel({
       <div className="flex items-start justify-between border-b border-bb-border px-3.5 py-3">
         <div>
           <Dialog.Title className="text-[15px] font-semibold text-bb-text">{title}</Dialog.Title>
-          <p className="text-[12px] text-bb-muted">Choose a colour</p>
+          <p className="text-[12px] text-bb-muted">Choose a color</p>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          className="bb-button bb-quiet p-1"
+          className="bb-button bb-quiet grid size-9 place-items-center"
           aria-label="Close"
         >
           <X className="h-4 w-4" />
@@ -156,7 +156,7 @@ function ColorPickerPanel({
           <div className="flex items-center gap-2">
             <button type="button"
               className="bb-button bb-surface-button grid size-8 shrink-0 place-items-center"
-              onClick={eyedropper} aria-label={native ? "Pick colour from screen" : "Pick colour from design"}>
+              onClick={eyedropper} aria-label={native ? "Pick color from screen" : "Pick color from design"}>
               <Pipette className="h-4 w-4" />
             </button>
             <span
@@ -168,7 +168,7 @@ function ColorPickerPanel({
                 Hex
               </Label>
               <Input
-                aria-label="Hex colour" value={hexInput}
+                aria-label="Hex color" value={hexInput}
                 onChange={(e) => {
                   const raw = e.target.value;
                   setHexInput(raw);
@@ -178,7 +178,7 @@ function ColorPickerPanel({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") applyHex(hexInput);
                 }}
-                className="h-7 border-bb-border bg-bb-surface font-mono text-[12px]"
+                className="h-9 border-bb-border bg-bb-surface font-mono text-[12px]"
               />
             </div>
           </div>
@@ -191,13 +191,14 @@ function ColorPickerPanel({
                 <Input
                   type="text"
                   inputMode="numeric"
+                  aria-label={{ r: "Red", g: "Green", b: "Blue" }[ch]}
                   value={rgb[ch]}
                   onChange={(e) => {
                     const digits = e.target.value.replace(/\D/g, "").slice(0, 3);
                     if (digits === "") return;
                     applyRgb(ch, parseInt(digits, 10));
                   }}
-                  className="h-7 border-bb-border bg-bb-surface pl-7 pr-2 text-[12px] tabular-nums"
+                  className="h-9 border-bb-border bg-bb-surface pl-7 pr-2 text-[12px] tabular-nums"
                 />
               </div>
             ))}
@@ -207,7 +208,7 @@ function ColorPickerPanel({
         <div>
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[13px] font-medium text-bb-text">
-              Saved colours
+              Saved colors
             </span>
             <button
               type="button"
@@ -219,7 +220,7 @@ function ColorPickerPanel({
                 }
               }}
               className="bb-button bb-quiet p-1"
-              aria-label="Save current colour"
+              aria-label="Save current color"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -231,9 +232,9 @@ function ColorPickerPanel({
                 type="button"
                 onClick={() => { if (hex === color) onChange(color); else applyHex(color); }}
                 aria-pressed={hex.toUpperCase() === color.toUpperCase()}
-                className="bb-swatch size-7 border-2 border-bb-border"
+                className="bb-swatch relative size-9 border-2 border-bb-border aria-pressed:after:absolute aria-pressed:after:inset-0 aria-pressed:after:rounded-full aria-pressed:after:border-2 aria-pressed:after:border-white aria-pressed:after:shadow-[0_0_0_1px_black]"
                 style={{ backgroundColor: color }}
-                aria-label={`Saved ${color}`}
+                aria-label={`Saved color ${color}`} data-tooltip={`Saved color · ${color}`}
               />
             ))}
           </div>
@@ -246,10 +247,10 @@ function ColorPickerPanel({
 
 function DesignEyedropper({ onCancel, onPick }: {
   onCancel: () => void;
-  onPick: (colour: string) => void;
+  onPick: (color: string) => void;
 }) {
   const [sample] = useState(createEditorSampler);
-  const [colour, setColour] = useState<string | null>(null);
+  const [color, setColor] = useState<string | null>(null);
   const lens = useRef<HTMLCanvasElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const request = useRef(0);
@@ -261,7 +262,7 @@ function DesignEyedropper({ onCancel, onPick }: {
     if (commit && picked) return onPick(picked);
     preview.current.style.left = (x + 152 > window.innerWidth ? x - 146 : x + 18) + "px";
     preview.current.style.top = (y + 178 > window.innerHeight ? y - 172 : y + 18) + "px";
-    setColour(picked);
+    setColor(picked);
   };
 
   return (
@@ -274,17 +275,17 @@ function DesignEyedropper({ onCancel, onPick }: {
           onCancel();
         }
       }}>
-      <div ref={preview} hidden={!colour} className="pointer-events-none absolute overflow-hidden rounded-xl border border-bb-border bg-bb-panel shadow-xl">
+      <div ref={preview} hidden={!color} className="pointer-events-none absolute overflow-hidden rounded-xl border border-bb-border bg-bb-panel shadow-xl">
         <div className="relative">
           <canvas ref={lens} width={11} height={11} className="block size-[121px] [image-rendering:pixelated]" />
           <span className="absolute inset-0 m-auto size-[11px] border border-white outline outline-black" />
         </div>
         <div className="flex items-center justify-center gap-2 py-1.5 font-mono text-xs text-bb-text">
-          <span className="size-4 rounded-full border border-bb-border" style={{ backgroundColor: colour ?? undefined }} />
-          {colour}
+          <span className="size-4 rounded-full border border-bb-border" style={{ backgroundColor: color ?? undefined }} />
+          {color}
         </div>
       </div>
-      <Dialog.Title className="sr-only">Pick a colour from the pattern or 3D preview</Dialog.Title>
+      <Dialog.Title className="sr-only">Pick a color from the pattern or 3D preview</Dialog.Title>
       <button type="button" className="bb-button bb-surface-button absolute right-4 bottom-4 px-3 py-2 text-[13px]"
         onClick={e => {
           e.stopPropagation();

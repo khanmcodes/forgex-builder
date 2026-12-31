@@ -2,27 +2,19 @@
 
 import { SidebarRow, SidebarSelect } from "./ui/SidebarControls";
 
-import type { PreviewSceneState } from "@/lib/previewSceneSettings";
-
 const MATERIALS = ["Cotton", "Polyester", "Fleece", "Jersey", "Linen"];
 
-type AppearanceSectionProps = {
-  scene: PreviewSceneState;
-  onPatch: (partial: Partial<PreviewSceneState>) => void;
-};
-
-export function AppearanceSection({ scene, onPatch }: AppearanceSectionProps) {
+export function AppearanceSection({ material, onChange }: { material: string; onChange: (value: string) => void }) {
   return (
     <section className="pt-2">
       <SidebarRow label="Material">
         <SidebarSelect
-          value={scene.material}
-          onChange={(material) => onPatch({ material })}
+          aria-label="Fabric material"
+          value={material}
+          onChange={onChange}
           options={MATERIALS}
         />
       </SidebarRow>
-
-
     </section>
   );
 }

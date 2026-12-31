@@ -8,12 +8,15 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import {
   createLayerId,
   defaultTransform,
   fitImageToMm,
+  IMAGE_TYPES,
+  IMAGE_LIMIT_MB,
   layerMeta,
   layerTitle,
   nextZIndex,
@@ -27,8 +30,23 @@ import {
   type ShapePrintLayer,
   type TextPrintLayer,
 } from "@/lib/designDocument";
+import { loadDraftFonts } from "@/lib/jerseyFonts";
+import { loadLocalDraft, storeLocalDraft } from "@/lib/localDraft";
 import { PATTERN_PIECES, MM_PER_CM } from "./sewing-pattern/patternData";
 import { measureTextLayerBoxMm } from "@/lib/textLayerMeasure";
+
+import { createDefaultPieceColors, type PieceColors } from "@/lib/pieceColors";
+import { createDefaultFabricGradient, type FabricGradient } from "@/lib/fabricGradient";
+import { DEFAULT_FABRIC_COLOR } from "@/lib/kitFabricColors";
+
+export type DesignAppearance = {
+  pieceColors: PieceColors;
+  colorMode: "solid" | "gradient";
+  fabricGradient: FabricGradient;
+  material: string;
+};
+type ImagePlacement = { pieceId: PatternPieceId; atMm?: { xMm: number; yMm: number } };
+
 
 function mirrorSleeveTransform(layer: PrintLayer, destination: PatternPieceId) {
   const source = PATTERN_PIECES.find(piece => piece.id === layer.pieceId)!;
@@ -58,22 +76,31 @@ type DesignAction =
   | { type: "reorderLayer"; fromId: string; toId: string }
   | { type: "selectLayer"; id: string | null }
   | { type: "setPatternSide"; side: PrintSide }
-  | { type: "setActivePieceId"; pieceId: PatternPieceId }
+  | { type: "setActivePieceId"; pieceId: PatternPieceId; inspect?: boolean }
   | { type: "toggleLayerVisible"; id: string }
   | { type: "duplicateLayer"; id: string }
   | { type: "syncSleeve"; id: string }
   | { type: "cloneLayerFrom"; layer: PrintLayer; offsetMm?: number }
   | { type: "setLayers"; layers: PrintLayer[]; selectedLayerId?: string | null }
+  | { type: "appearance"; patch: Partial<DesignAppearance>; recordHistory: boolean }
+  | { type: "restoreDraft"; draft: HistoryBundle }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "commitHistory" };
 
-type HistoryBundle = Pick<DesignLayersState, "layers" | "selectedLayerId">;
+type HistoryBundle = Pick<DesignLayersState, "layers" | "selectedLayerId"> & { appearance: DesignAppearance };
 
-function snapshot(state: DesignLayersState): HistoryBundle {
+type Draft = Pick<DesignReducerState, "layers" | "appearance"> & { version: 1 };
+
+function sameDraft(a: Draft | null, b: Draft | null) {
+  return a?.layers === b?.layers && a?.appearance === b?.appearance;
+}
+
+function snapshot(state: DesignReducerState): HistoryBundle {
   return {
     layers: state.layers.map((l) => ({ ...l, transform: { ...l.transform } })),
     selectedLayerId: state.selectedLayerId,
+    appearance: state.appearance,
   };
 }
 
@@ -88,22 +115,28 @@ function applySnapshot(
       transform: { ...l.transform },
     })) as PrintLayer[],
     selectedLayerId: snap.selectedLayerId,
+    activePieceId: snap.layers.find(layer => layer.id === snap.selectedLayerId)?.pieceId ?? state.activePieceId,
+    appearance: snap.appearance,
   };
 }
 
 type DesignReducerState = DesignLayersState & {
+  layerSelectionToken: number;
+  pieceSelectionToken: number;
+  appearance: DesignAppearance;
   past: HistoryBundle[];
   future: HistoryBundle[];
+  gestureStart?: HistoryBundle;
 };
 
 function withHistory(
   state: DesignReducerState,
-  next: DesignLayersState,
+  next: DesignLayersState & { appearance?: DesignAppearance },
   recordHistory: boolean,
 ): DesignReducerState {
-  if (!recordHistory) return { ...state, ...next };
-  const past = [...state.past, snapshot(state)].slice(-HISTORY_CAP);
-  return { ...state, ...next, past, future: [] };
+  if (!recordHistory) return { ...state, ...next, gestureStart: state.gestureStart ?? snapshot(state), future: [] };
+  const past = [...state.past, state.gestureStart ?? snapshot(state)].slice(-HISTORY_CAP);
+  return { ...state, ...next, past, future: [], gestureStart: undefined };
 }
 
 function designReducer(
@@ -113,6 +146,14 @@ function designReducer(
   const record = action.type === "updateLayer" ? action.recordHistory !== false : true;
 
   switch (action.type) {
+    case "appearance": {
+      const appearance = { ...state.appearance, ...action.patch };
+      if (JSON.stringify(appearance) === JSON.stringify(state.appearance)) return state;
+      return withHistory(state, { ...state, appearance }, action.recordHistory);
+    }
+    case "restoreDraft":
+      return { ...applySnapshot(state, action.draft), past: [], future: [] };
+
     case "addLayer": {
       const next = withHistory(
         state,
@@ -120,6 +161,7 @@ function designReducer(
           ...state,
           layers: [...state.layers, action.layer],
           selectedLayerId: action.layer.id,
+          activePieceId: action.layer.pieceId,
         },
         action.recordHistory !== false,
       );
@@ -130,12 +172,26 @@ function designReducer(
       if (!source) return state;
       const updated = typeof action.patch === "function" ? action.patch(source) : { ...source, ...action.patch } as PrintLayer;
       const broken = source.pieceId !== updated.pieceId;
-      const layers = state.layers.map(l => {
-        if (l.id === source.id) return broken ? { ...updated, sleeveSyncId: undefined } : updated;
-        if (!source.sleeveSyncId || l.sleeveSyncId !== source.sleeveSyncId) return l;
-        if (broken) return { ...l, sleeveSyncId: undefined };
-        return { ...updated, id: l.id, pieceId: l.pieceId, zIndex: l.zIndex,
-          transform: mirrorSleeveTransform(updated, l.pieceId) };
+      // Mirroring shares artwork and placement, never the other row's identity
+      // or visibility. A locked partner cannot be edited indirectly.
+      const localOnly = typeof action.patch !== "function" &&
+        Object.keys(action.patch).every(key => key === "name" || key === "locked" || key === "visible");
+      const unlink = broken || (!localOnly && !!source.sleeveSyncId &&
+        state.layers.some(other => other.id !== source.id && other.sleeveSyncId === source.sleeveSyncId && other.locked));
+      const layers = state.layers.map(other => {
+        if (other.id === source.id) return unlink ? { ...updated, sleeveSyncId: undefined } : updated;
+        if (!source.sleeveSyncId || other.sleeveSyncId !== source.sleeveSyncId || localOnly) return other;
+        if (unlink) return { ...other, sleeveSyncId: undefined };
+        return {
+          ...updated,
+          id: other.id,
+          pieceId: other.pieceId,
+          zIndex: other.zIndex,
+          name: other.name,
+          visible: other.visible,
+          locked: other.locked,
+          transform: mirrorSleeveTransform(updated, other.pieceId),
+        };
       });
       return withHistory(state, { ...state, layers }, record);
     }
@@ -163,20 +219,30 @@ function designReducer(
       const layers = next.map((l, i) => ({ ...l, zIndex: i }));
       return withHistory(state, { ...state, layers }, true);
     }
-    case "selectLayer":
-      return { ...state, selectedLayerId: action.id };
+    case "selectLayer": {
+      const selected = state.layers.find(layer => layer.id === action.id);
+      return {
+        ...state,
+        selectedLayerId: action.id,
+        activePieceId: selected?.pieceId ?? state.activePieceId,
+        layerSelectionToken: state.layerSelectionToken + 1,
+      };
+    }
     case "setPatternSide":
       // Outside-only sewing pattern — ignore inside.
       return { ...state, patternSide: "outside" };
     case "setActivePieceId":
-      return { ...state, activePieceId: action.pieceId };
-    case "toggleLayerVisible":
+      return { ...state, activePieceId: action.pieceId, pieceSelectionToken: state.pieceSelectionToken + (action.inspect ? 1 : 0) };
+    case "toggleLayerVisible": {
+      const layer = state.layers.find(item => item.id === action.id);
+      if (!layer) return state;
       return designReducer(state, {
         type: "updateLayer",
         id: action.id,
-        patch: (l) => ({ ...l, visible: !l.visible }),
+        patch: { visible: !layer.visible },
         recordHistory: true,
       });
+    }
     case "syncSleeve": {
       const source = state.layers.find(l => l.id === action.id);
       if (!source || source.type === "shape" || !["sleeve-left", "sleeve-right"].includes(source.pieceId)) return state;
@@ -207,7 +273,8 @@ function designReducer(
         ...source,
         id: createLayerId(),
         sleeveSyncId: undefined,
-        name: / copy$/.test(source.name) ? source.name : `${source.name} copy`,
+        locked: false,
+        name: `${layerTitle(source)} copy`,
         zIndex: nextZIndex(state.layers),
         transform: {
           ...source.transform,
@@ -231,6 +298,7 @@ function designReducer(
         true,
       );
     case "undo": {
+      if (state.gestureStart) return { ...applySnapshot(state, state.gestureStart), gestureStart: undefined, future: [snapshot(state), ...state.future] };
       if (state.past.length === 0) return state;
       const past = [...state.past];
       const prev = past.pop()!;
@@ -253,13 +321,21 @@ function designReducer(
       };
     }
     case "commitHistory":
-      return withHistory(state, state, true);
+      return state.gestureStart ? withHistory(state, state, true) : state;
     default:
       return state;
   }
 }
 
 const initialState: DesignReducerState = {
+  layerSelectionToken: 0,
+  pieceSelectionToken: 0,
+  appearance: {
+    pieceColors: createDefaultPieceColors(DEFAULT_FABRIC_COLOR),
+    colorMode: "solid",
+    fabricGradient: createDefaultFabricGradient(DEFAULT_FABRIC_COLOR),
+    material: "Cotton",
+  },
   layers: [],
   selectedLayerId: null,
   patternSide: "outside",
@@ -269,6 +345,13 @@ const initialState: DesignReducerState = {
 };
 
 export type EditorDesignContextValue = {
+  layerSelectionToken: number;
+  pieceSelectionToken: number;
+  appearance: DesignAppearance;
+  updateAppearance: (patch: Partial<DesignAppearance>) => void;
+  saveStatus: "loading" | "saving" | "saved" | "error";
+  saveDraft: () => void;
+  imageImportStatus: string | null;
   layers: PrintLayer[];
   selectedLayerId: string | null;
   selectedLayer: PrintLayer | null;
@@ -276,14 +359,6 @@ export type EditorDesignContextValue = {
   activePieceId: PatternPieceId;
   canUndo: boolean;
   canRedo: boolean;
-  addImageLayer: (opts: {
-    src: string;
-    naturalSize: { w: number; h: number };
-    name?: string;
-    pieceId?: PatternPieceId;
-    side?: PrintSide;
-    atMm?: { xMm: number; yMm: number };
-  }) => void;
   addTextLayer: (opts?: {
     text?: string;
     pieceId?: PatternPieceId;
@@ -310,12 +385,13 @@ export type EditorDesignContextValue = {
   reorderLayer: (fromId: string, toId: string) => void;
   selectLayer: (id: string | null) => void;
   setPatternSide: (side: PrintSide) => void;
-  setActivePieceId: (pieceId: PatternPieceId) => void;
+  setActivePieceId: (pieceId: PatternPieceId, inspect?: boolean) => void;
   toggleLayerVisible: (id: string) => void;
   duplicateLayer: (id: string) => void;
   syncSleeve: (id: string) => void;
   pasteLayerClone: (layer: PrintLayer) => void;
-  pasteImageFromClipboard: (file: File) => Promise<boolean>;
+  importImageFile: (file: File, placement?: ImagePlacement) => Promise<boolean>;
+  clearImageImportStatus: () => void;
   undo: () => void;
   redo: () => void;
   commitHistory: () => void;
@@ -330,6 +406,156 @@ const EditorDesignContext = createContext<EditorDesignContextValue | null>(
 
 export function EditorDesignProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(designReducer, initialState);
+
+  const [imageImportStatus, setImageImportStatus] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
+  const [draftReady, setDraftReady] = useState(false);
+  const lastSaved = useRef<Draft | null>(null);
+  const currentDraft = useRef<Draft | null>(null);
+  const pendingSave = useRef<Draft | null>(null);
+  const editGesture = useRef(false);
+  const updateAppearance = useCallback((patch: Partial<DesignAppearance>) => {
+    dispatch({ type: "appearance", patch, recordHistory: !editGesture.current });
+  }, []);
+  const beginEditGesture = useCallback(() => {
+    if (editGesture.current) return;
+    editGesture.current = true;
+    dispatch({ type: "commitHistory" });
+  }, []);
+
+  const saveDraft = useCallback(() => {
+    const draft = currentDraft.current;
+    if (!draft || pendingSave.current === draft) return;
+    pendingSave.current = draft;
+    const complete = () => {
+      if (pendingSave.current !== draft) return;
+      pendingSave.current = null;
+      lastSaved.current = draft;
+      if (currentDraft.current === draft) setSaveStatus("saved");
+    };
+    const failed = () => {
+      if (pendingSave.current !== draft) return;
+      pendingSave.current = null;
+      if (currentDraft.current === draft) setSaveStatus("error");
+    };
+    try {
+      // Serialize once after a burst of edits, not on every frame of a drag.
+      const write = storeLocalDraft(JSON.stringify(draft));
+      if (write) void write.then(complete, failed);
+      else complete();
+    } catch {
+      failed();
+    }
+  }, []);
+
+  useEffect(() => {
+    let canceled = false;
+    async function restore() {
+      try {
+        const raw = await loadLocalDraft();
+        if (canceled) return;
+        if (raw) {
+          const draft = JSON.parse(raw);
+          if (draft.version !== 1 || !Array.isArray(draft.layers) ||
+            !draft.layers.every((layer: PrintLayer) => layer?.id && layer.transform &&
+              PATTERN_PIECES.some(piece => piece.id === layer.pieceId)) || !draft.appearance?.pieceColors ||
+            !Array.isArray(draft.appearance?.fabricGradient?.stops)) throw new Error("Invalid draft");
+          await loadDraftFonts(draft.layers);
+          // Older drafts stored only dimensions. Keep existing custom wrapping.
+          for (const layer of draft.layers as PrintLayer[]) {
+            if (layer.type === "text" && layer.fixedWidth == null) {
+              const natural = measureTextLayerBoxMm(layer);
+              layer.fixedWidth = Math.abs(layer.transform.widthMm - natural.widthMm) > 0.1;
+            }
+          }
+          if (canceled) return;
+          dispatch({ type: "restoreDraft", draft: { ...draft, selectedLayerId: null } });
+        }
+        setSaveStatus("saved");
+      } catch {
+        if (canceled) return;
+        setSaveStatus("error");
+      }
+      setDraftReady(true);
+    }
+    void restore();
+    return () => { canceled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    const draft: Draft = { version: 1, layers: state.layers, appearance: state.appearance };
+    // The first render after recovery is already the stored version. This also
+    // keeps an unreadable stored copy intact until an explicit save or edit.
+    if (!currentDraft.current) {
+      currentDraft.current = lastSaved.current = draft;
+      return;
+    }
+    currentDraft.current = draft;
+    if (!pendingSave.current && sameDraft(draft, lastSaved.current)) {
+      queueMicrotask(() => setSaveStatus("saved"));
+      return;
+    }
+    queueMicrotask(() => setSaveStatus("saving"));
+    const timer = window.setTimeout(saveDraft, 450);
+    return () => window.clearTimeout(timer);
+  }, [draftReady, state.layers, state.appearance, saveDraft]);
+
+  useEffect(() => {
+    const begin = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('.react-colorful, [data-slot="slider"], input[type="range"]')) {
+        beginEditGesture();
+      }
+    };
+    const end = () => {
+      if (editGesture.current) dispatch({ type: "commitHistory" });
+      editGesture.current = false;
+    };
+    const leave = (event: BeforeUnloadEvent) => {
+      if (!pendingSave.current && sameDraft(currentDraft.current, lastSaved.current)) return;
+      saveDraft();
+      if (pendingSave.current || !sameDraft(currentDraft.current, lastSaved.current)) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    document.addEventListener("pointerdown", begin, true);
+    document.addEventListener("pointerup", end, true);
+    window.addEventListener("blur", end);
+    document.addEventListener("pointercancel", end, true);
+    const flushDraft = () => {
+      if (pendingSave.current || !sameDraft(currentDraft.current, lastSaved.current)) saveDraft();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushDraft();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", flushDraft);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      document.removeEventListener("pointerdown", begin, true);
+      document.removeEventListener("pointerup", end, true);
+      window.removeEventListener("blur", end);
+      document.removeEventListener("pointercancel", end, true);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", flushDraft);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, [saveDraft, beginEditGesture]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select"))) return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      dispatch({ type: key === "y" || event.shiftKey ? "redo" : "undo" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const selectedLayer = useMemo(
     () => state.layers.find((l) => l.id === state.selectedLayerId) ?? null,
@@ -358,6 +584,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         type: "image",
         id: createLayerId(),
         sleeveSyncId: undefined,
+        locked: false,
         name: opts.name ?? "Image",
         side: opts.side ?? state.patternSide,
         pieceId,
@@ -405,6 +632,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       const id = createLayerId();
       const layer: TextPrintLayer = {
         type: "text",
+        fixedWidth: false,
         id,
         name: "Text",
         side: opts?.side ?? state.patternSide,
@@ -458,6 +686,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         type: "shape",
         id: createLayerId(),
         sleeveSyncId: undefined,
+        locked: false,
         name: shapeName,
         side: opts.side ?? state.patternSide,
         pieceId,
@@ -480,7 +709,7 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
       patch: Partial<PrintLayer> | ((layer: PrintLayer) => PrintLayer),
       recordHistory?: boolean,
     ) => {
-      dispatch({ type: "updateLayer", id, patch, recordHistory });
+      dispatch({ type: "updateLayer", id, patch, recordHistory: recordHistory ?? !editGesture.current });
     },
     [],
   );
@@ -562,37 +791,59 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const pasteImageFromClipboard = useCallback(
-    async (file: File) => {
-      if (!file.type.startsWith("image/")) return false;
-      const src = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const dims = await new Promise<{ w: number; h: number }>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-        img.onerror = () => resolve({ w: 100, h: 100 });
-        img.src = src;
-      });
-      addImageLayer({ src, naturalSize: dims, name: file.name || "Image" });
-      return true;
+  const importImageFile = useCallback(
+    async (file: File, placement?: ImagePlacement) => {
+      // Fast local imports finish before the loading notice needs to appear.
+      const loadingTimer = setTimeout(() => setImageImportStatus("Loading image…"), 180);
+      setImageImportStatus(null);
+      try {
+        if (!IMAGE_TYPES.includes(file.type))
+          throw new Error("Choose a PNG, JPEG, WebP, SVG, GIF, or AVIF image.");
+        if (file.size > IMAGE_LIMIT_MB * 1024 * 1024)
+          throw new Error(`This image is larger than ${IMAGE_LIMIT_MB} MB. Choose a smaller file.`);
+        const src = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error("Could not read the image. Try choosing it again."));
+          reader.readAsDataURL(file);
+        });
+        const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+          img.onerror = () => reject(new Error("This image could not be opened. Try exporting it as PNG or JPEG."));
+          img.src = src;
+        });
+        addImageLayer({ ...placement, src, naturalSize: dims, name: file.name || "Image" });
+        setImageImportStatus(null);
+        return true;
+      } catch (error) {
+        setImageImportStatus(error instanceof Error ? error.message : "Image upload failed. Try again.");
+        return false;
+      } finally {
+        clearTimeout(loadingTimer);
+      }
     },
+
     [addImageLayer],
   );
 
   const value = useMemo<EditorDesignContextValue>(
     () => ({
+      layerSelectionToken: state.layerSelectionToken,
+      pieceSelectionToken: state.pieceSelectionToken,
+      appearance: state.appearance,
+      updateAppearance,
+      saveStatus,
+      imageImportStatus,
+      clearImageImportStatus: () => setImageImportStatus(null),
+      saveDraft,
       layers: state.layers,
       selectedLayerId: state.selectedLayerId,
       selectedLayer,
       patternSide: state.patternSide,
       activePieceId: state.activePieceId,
-      canUndo: state.past.length > 0,
+      canUndo: state.past.length > 0 || !!state.gestureStart,
       canRedo: state.future.length > 0,
-      addImageLayer,
       addTextLayer,
       addShapeLayer,
       updateLayer,
@@ -602,14 +853,14 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "reorderLayer", fromId: from, toId: to }),
       selectLayer: (id) => dispatch({ type: "selectLayer", id }),
       setPatternSide: (side) => dispatch({ type: "setPatternSide", side }),
-      setActivePieceId: (pieceId) =>
-        dispatch({ type: "setActivePieceId", pieceId }),
+      setActivePieceId: (pieceId, inspect) =>
+        dispatch({ type: "setActivePieceId", pieceId, inspect }),
       toggleLayerVisible: (id) => dispatch({ type: "toggleLayerVisible", id }),
       duplicateLayer: (id) => dispatch({ type: "duplicateLayer", id }),
       syncSleeve: (id) => dispatch({ type: "syncSleeve", id }),
       pasteLayerClone: (layer) =>
         dispatch({ type: "cloneLayerFrom", layer, offsetMm: 8 }),
-      pasteImageFromClipboard,
+      importImageFile,
       undo: () => dispatch({ type: "undo" }),
       redo: () => dispatch({ type: "redo" }),
       commitHistory: () => {
@@ -641,18 +892,25 @@ export function EditorDesignProvider({ children }: { children: ReactNode }) {
     }),
     [
       state.layers,
+      state.appearance,
+      state.pieceSelectionToken,
+      state.layerSelectionToken,
+      updateAppearance,
+      saveStatus,
+      imageImportStatus,
+      saveDraft,
       state.selectedLayerId,
       state.patternSide,
       state.activePieceId,
+      state.gestureStart,
       state.past.length,
       state.future.length,
       selectedLayer,
-      addImageLayer,
       addTextLayer,
       addShapeLayer,
       updateLayer,
       updateLayerTransform,
-      pasteImageFromClipboard,
+      importImageFile,
     ],
   );
 

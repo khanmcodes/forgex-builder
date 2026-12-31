@@ -10,7 +10,6 @@ import {
   Shirt,
   Video,
 } from "lucide-react";
-import { cn } from "@/lib/cn";
 import {
   Popover,
   PopoverContent,
@@ -27,30 +26,30 @@ type ExportOption = {
 const exportOptions: ExportOption[] = [
   {
     id: "catalogue",
-    title: "Catalogue render",
+    title: "Catalog render",
     description:
-      "Photo-quality pictures for your website and catalogue",
+      "A PNG of the garment from the current camera angle",
     icon: Camera,
   },
   {
     id: "pattern-svg",
     title: "Sewing pattern (SVG)",
     description:
-      "One vector file with every piece, fabric colours, and prints — for Illustrator, Inkscape, or laser cutting",
+      "One vector file with every piece, fabric colors, and prints — for Illustrator, Inkscape, or laser cutting",
     icon: FileCode2,
   },
   {
     id: "print-zip",
     title: "Print files (ZIP)",
     description:
-      "Each pattern piece as a layered SVG and a PNG, named as on the pattern, plus each print separately and the spec sheet, for a print shop",
+      "Each pattern piece as a grouped SVG and a PNG, named as on the pattern, plus each print separately and the spec sheet, for a print shop",
     icon: Printer,
   },
   {
     id: "sublimation-zip",
     title: "Sublimation panels (ZIP)",
     description:
-      "Each pattern piece as one full file with bleed, for sublimation and all-over print",
+      "SVG and PNG panels with extra fabric around the edges for all-over heat printing",
     icon: Shirt,
   },
   {
@@ -69,20 +68,30 @@ const exportOptions: ExportOption[] = [
 
 export function ExportMenu({
   onExportId,
+  busy = false,
+  visualExportReason,
 }: {
   onExportId?: (id: string) => void;
+  busy?: boolean;
+  visualExportReason?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const videoUnavailable = open && !visualExportReason && (
+    typeof MediaRecorder === "undefined" ||
+    !HTMLCanvasElement.prototype.captureStream ||
+    !MediaRecorder.isTypeSupported("video/webm")
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
       <div className="bb-export flex rounded-lg">
         <button
           type="button"
+          aria-expanded={open} aria-haspopup="dialog"
           className="bb-button bb-primary rounded-r-none focus-visible:z-10 px-3 py-2 text-[13px]"
           onClick={() => setOpen((v) => !v)}
         >
-          Export
+          {busy ? "Exporting…" : "Export"}
         </button>
         <PopoverTrigger
           type="button"
@@ -98,35 +107,27 @@ export function ExportMenu({
         sideOffset={8}
         className="w-[min(400px,calc(100vw-1rem))] max-h-[min(var(--available-height),calc(100dvh-4rem))] gap-0 overflow-y-auto overscroll-contain rounded-xl border-bb-border bg-bb-panel p-1 shadow-xl ring-bb-border"
       >
-        <ul className="flex flex-col">
-          {exportOptions.map((option, index) => (
-            <li key={option.id}>
-              <button
-                type="button"
-                className={cn(
-                  "bb-button flex w-full gap-3 px-2 py-2.5 text-left",
-                  index < exportOptions.length - 1 && "border-b border-bb-border/80",
-                )}
-                onClick={() => {
-                  onExportId?.(option.id);
-                  setOpen(false);
-                }}
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-bb-border bg-bb-surface text-bb-muted">
-                  <option.icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
-                </span>
-                <span className="min-w-0 flex-1 py-0.5">
-                  <span className="block text-[13px] font-semibold text-bb-text">
-                    {option.title}
-                  </span>
-                  <span className="mt-0.5 block text-[12px] leading-snug text-bb-muted">
-                    {option.description}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {["Production", "Visuals"].map(group => (
+          <div key={group}>
+            <h3 className="px-3 pb-1 pt-3 text-xs font-semibold text-bb-muted">{group}</h3>
+            {group === "Visuals" && visualExportReason && <p className="px-3 pb-2 text-xs text-bb-muted">{visualExportReason}</p>}
+            <ul>
+              {exportOptions.filter(option => (option.id === "catalogue" || option.id === "turntable") === (group === "Visuals")).map(option => (
+                <li key={option.id}>
+                  <button type="button" disabled={busy || (group === "Visuals" && !!visualExportReason) || (option.id === "turntable" && videoUnavailable)}
+                    className="bb-button flex w-full gap-3 px-2 py-2.5 text-left disabled:opacity-40"
+                    onClick={() => { onExportId?.(option.id); setOpen(false); }}>
+                    <option.icon size={18} className="mt-1 shrink-0 text-bb-muted" />
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-semibold text-bb-text">{option.title}</span>
+                      <span className="mt-0.5 block text-xs leading-snug text-bb-muted">{option.id === "turntable" && videoUnavailable ? "This browser cannot record WebM video." : option.description}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </PopoverContent>
     </Popover>
   );

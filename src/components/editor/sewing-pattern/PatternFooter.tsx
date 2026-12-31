@@ -2,6 +2,7 @@
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import { RulerDimensionLineIcon } from "@hugeicons/core-free-icons";
+import { PaneDock } from "../WorkspaceStage";
 import { Minus, Plus } from "lucide-react";
 import { PatternUnits } from "./PatternToolbar";
 import { PATTERN_ZOOM_MIN, PATTERN_ZOOM_MAX, usePatternViewport } from "./PatternViewportContext";
@@ -16,11 +17,7 @@ export function PatternFooter() {
   } = usePatternViewport();
 
   return (
-    <div
-      role="group"
-      aria-label="Pattern view controls"
-      data-keep-layer-selection
-      className="bb-pattern-zoom absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+    <PaneDock label="Pattern view controls" className="bb-pattern-zoom">
       <PatternUnits />
       <div className="mx-1 h-5 w-px bg-bb-border" />
       <button
@@ -63,6 +60,6 @@ export function PatternFooter() {
       >
         <HugeiconsIcon icon={RulerDimensionLineIcon} size={16} strokeWidth={1.75} />
       </button>
-    </div>
+    </PaneDock>
   );
 }

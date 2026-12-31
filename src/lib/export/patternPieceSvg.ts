@@ -1,11 +1,11 @@
+import { hexToRgb, rgbToHex } from "@/lib/color";
 import type { PatternPieceId } from "@/lib/designDocument";
 import type { FabricGradient } from "@/lib/fabricGradient";
-import { fabricGradientSvgStops } from "@/lib/fabricGradient";
+import { fabricGradientSvgStops, gradientForPiece } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
 import {
   PATTERN_PIECES,
   MM_PER_CM,
-  patternBoundsMm,
   patternSvgMetrics,
 } from "@/components/editor/sewing-pattern/patternData";
 import { buildPiecePath } from "@/components/editor/sewing-pattern/patternShapes";
@@ -23,12 +23,23 @@ export type PieceExportOptions = {
   patternSide: "outside" | "inside";
 };
 
+// Flatten translucent stops over white, as in the preview. Print readers may
+// only understand SVG 1.1 colors and silently drop CSS color-mix() values.
+function gradientMarkup(gradient: FabricGradient) {
+  return fabricGradientSvgStops(gradient).map(({ color, offset, opacity }) => {
+    const { r, g, b } = hexToRgb(color);
+    const blend = (channel: number) => 255 + (channel - 255) * opacity;
+    const fill = rgbToHex({ r: blend(r), g: blend(g), b: blend(b) });
+    return `<stop offset="${offset}" stop-color="${fill}"/>`;
+  }).join("");
+}
+
 function pieceFabricFill(
   pieceId: PatternPieceId,
   opts: PieceExportOptions,
 ): string {
-  if (opts.colorMode === "gradient") {
-    return "url(#fabric-gradient)";
+  if (opts.colorMode === "gradient" && gradientForPiece(opts.fabricGradient, pieceId)) {
+    return `url(#fabric-gradient-${pieceId})`;
   }
   return opts.pieceColors[pieceId] ?? opts.fabricColor;
 }
@@ -48,15 +59,10 @@ export function buildPatternPieceSvg(
   const path = buildPiecePath(piece, bleed, bleed, w, h);
   const fabricFill = pieceFabricFill(pieceId, opts);
 
-  const gradientStops =
-    opts.colorMode === "gradient"
-      ? `<linearGradient id="fabric-gradient" x1="0" y1="0" x2="0" y2="${totalH}" gradientUnits="userSpaceOnUse">${fabricGradientSvgStops(opts.fabricGradient)
-          .map(
-            (stop) =>
-              `<stop offset="${stop.offset}" stop-color="${stop.color}" stop-opacity="${stop.opacity}"/>`,
-          )
-          .join("")}</linearGradient>`
-      : "";
+  const gradient = opts.colorMode === "gradient" ? gradientForPiece(opts.fabricGradient, pieceId) : null;
+  const gradientStops = gradient
+    ? `<linearGradient id="fabric-gradient-${pieceId}" x1="0" y1="${bleed}" x2="0" y2="${bleed + h}" gradientUnits="userSpaceOnUse">${gradientMarkup(gradient)}</linearGradient>`
+    : "";
 
   const centerLine =
     opts.includeAnnotations &&
@@ -107,17 +113,6 @@ export function pieceSizeMm(pieceId: PatternPieceId): { w: number; h: number } {
 /** Full sewing-pattern sheet: all pieces, fabric, and prints in one SVG (mm user units). */
 export function buildFullPatternSheetSvg(opts: Omit<PieceExportOptions, "bleedMm">) {
   const metrics = patternSvgMetrics();
-  const bounds = patternBoundsMm();
-  const gradientDef =
-    opts.colorMode === "gradient"
-      ? `<linearGradient id="fabric-gradient" x1="0" y1="${bounds.minY}" x2="0" y2="${bounds.minY + bounds.height}" gradientUnits="userSpaceOnUse">${fabricGradientSvgStops(opts.fabricGradient)
-          .map(
-            (stop) =>
-              `<stop offset="${stop.offset}" stop-color="${stop.color}" stop-opacity="${stop.opacity}"/>`,
-          )
-          .join("")}</linearGradient>`
-      : "";
-
   const pieceMarkup = PATTERN_PIECES.map((piece) => {
     const pieceId = piece.id as PatternPieceId;
     const x = piece.xCm * MM_PER_CM;
@@ -129,6 +124,8 @@ export function buildFullPatternSheetSvg(opts: Omit<PieceExportOptions, "bleedMm
       ...opts,
       bleedMm: 0,
     });
+    const gradient = opts.colorMode === "gradient" ? gradientForPiece(opts.fabricGradient, pieceId) : null;
+    const gradientDef = gradient ? `<defs><linearGradient id="fabric-gradient-${pieceId}" x1="0" y1="${y}" x2="0" y2="${y + h}" gradientUnits="userSpaceOnUse">${gradientMarkup(gradient)}</linearGradient></defs>` : "";
     const cx = x + w / 2;
     const centerLine =
       opts.includeAnnotations &&
@@ -139,12 +136,11 @@ export function buildFullPatternSheetSvg(opts: Omit<PieceExportOptions, "bleedMm
     const clipId = `piece-print-clip-${pieceId}`;
     const localPath = buildPiecePath(piece, 0, 0, w, h);
     const prints = `<defs><clipPath id="${clipId}"><path d="${localPath}"/></clipPath></defs><g transform="translate(${x}, ${y})" clip-path="url(#${clipId})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
-  return `<g id="piece-${piece.id}"><path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>${centerLine}${label}${prints}</g>`;
+  return `<g id="piece-${piece.id}">${gradientDef}<path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>${centerLine}${label}${prints}</g>`;
   }).join("");
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${metrics.widthMm}mm" height="${metrics.heightMm}mm" viewBox="${metrics.viewBox}">
-  <defs>${gradientDef}</defs>
   ${pieceMarkup}
 </svg>`;
 }

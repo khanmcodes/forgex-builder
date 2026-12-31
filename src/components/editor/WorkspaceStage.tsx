@@ -1,6 +1,6 @@
 "use client";
 
-import { GripVertical } from "lucide-react";
+import { GripVertical, Maximize2, Minimize2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -15,10 +15,12 @@ import {
 import { createPortal } from "react-dom";
 import type { ViewMode } from "./EditorWorkspace";
 
+const PaneModes = createContext<{ mode: ViewMode; onChange: (mode: ViewMode) => void } | null>(null);
+
 const SwapPanes = createContext<(() => void) | null>(null);
 
-export function WorkspaceStage({ mode, children }: { mode: ViewMode; children: ReactNode }) {
-  const [reversed, setReversed] = useState(true);
+export function WorkspaceStage({ mode, children, onModeChange }: { mode: ViewMode; children: ReactNode; onModeChange: (mode: ViewMode) => void }) {
+  const [reversed, setReversed] = useState(false);
   const swap = useCallback(() => setReversed(previous => !previous), []);
   const stage = useRef<HTMLDivElement>(null);
   const grabOffset = useRef(0);
@@ -27,7 +29,7 @@ export function WorkspaceStage({ mode, children }: { mode: ViewMode; children: R
   const { stacked, minimum } = layout;
   const maximum = 100 - minimum;
   const clampShare = (value: number) => Math.max(minimum, Math.min(maximum, value));
-  const share = clampShare(preferred ?? (stacked ? 50 : 48.5));
+  const share = clampShare(preferred ?? (stacked ? 50 : 100 * 46 / 76));
 
   useLayoutEffect(() => {
     const el = stage.current;
@@ -61,7 +63,7 @@ export function WorkspaceStage({ mode, children }: { mode: ViewMode; children: R
   return (
     <div ref={stage} className="bb-stage" data-mode={mode} data-reversed={reversed || undefined}
       style={{ "--pattern-share": share } as CSSProperties}>
-      <SwapPanes value={mode === "split" ? swap : null}>{children}</SwapPanes>
+      <PaneModes value={{ mode, onChange: onModeChange }}><SwapPanes value={mode === "split" ? swap : null}>{children}</SwapPanes></PaneModes>
       {mode === "split" && (
         <div
           role="separator"
@@ -104,8 +106,21 @@ export function WorkspaceStage({ mode, children }: { mode: ViewMode; children: R
 
 type Point = { x: number; y: number };
 
-export function PaneHeader({ title, detail }: { title: string; detail?: string }) {
+export function PaneDock({ label, className, children }: { label: string; className: string; children: ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      data-keep-layer-selection
+      className={`bb-view-dock ${className} absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md`}>
+      {children}
+    </div>
+  );
+}
+
+export function PaneHeader({ title, detail, view, children }: { title: string; detail?: string; view: "sewing" | "3d"; children?: ReactNode }) {
   const swap = useContext(SwapPanes);
+  const layout = useContext(PaneModes);
   const start = useRef<Point | null>(null);
   const [drag, setDrag] = useState<(Point & { overTarget: boolean }) | null>(null);
 
@@ -159,6 +174,14 @@ export function PaneHeader({ title, detail }: { title: string; detail?: string }
           <GripVertical size={18} aria-hidden="true" />
         </button>
       )}
+      <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1">
+        {children}
+        {layout && <button type="button" onClick={() => layout.onChange(layout.mode === "split" ? view : "split")}
+        aria-label={layout.mode === "split" ? `Maximize ${title}` : "Return to Split"}
+        className="bb-button bb-quiet grid size-9 shrink-0 place-items-center">
+        {layout.mode === "split" ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+      </button>}
+      </div>
       {drag && createPortal(
         <div aria-hidden="true" style={{ left: drag.x, top: drag.y }}
           className="pointer-events-none fixed z-50 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-lg border border-bb-border bg-bb-panel px-3 py-2 text-xs font-medium text-bb-text shadow-lg">

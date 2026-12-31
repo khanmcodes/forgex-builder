@@ -108,24 +108,24 @@ export function measureTextLayerBoxMm(layer: TextMeasureFields, widthMm?: number
   const { blockWidthMm, lines, fontMm, lineHeight } = layoutTextMm(layer, widthMm);
   const paddedWidth = blockWidthMm + (TEXT_PAD_X_MM + (layer.backgroundPadding ?? 0)) * 2;
   return {
-    // Leave room for at least one glyph even when dragged down to the minimum.
-    widthMm: widthMm == null
-      ? Math.ceil(Math.max(fontMm, paddedWidth) * 10) / 10
-      : Math.max(widthMm, paddedWidth),
+    widthMm: widthMm ?? Math.ceil((blockWidthMm ? paddedWidth : Math.max(fontMm, paddedWidth)) * 10) / 10,
     heightMm: Math.ceil((lineHeight * lines.length + (TEXT_PAD_Y_MM + (layer.backgroundPadding ?? 0)) * 2) * 10) / 10,
   };
 }
 
-/** Preserve the field width and centre while typing, styling or resizing. */
+/** Keep the aligned edge midpoint (or centre) fixed in pattern coordinates. */
 export function fitTextTransformToContent(
-  layer: TextMeasureFields & Pick<TextPrintLayer, "transform">,
-  widthMm = layer.transform.widthMm,
+  layer: TextMeasureFields & Pick<TextPrintLayer, "transform" | "fixedWidth" | "align">,
+  widthMm = layer.fixedWidth ? layer.transform.widthMm : undefined,
 ) {
   const box = measureTextLayerBoxMm(layer, widthMm);
   const t = layer.transform;
+  const halfGrowth = (box.widthMm - t.widthMm) / 2;
+  const shift = layer.align === "left" ? halfGrowth : layer.align === "right" ? -halfGrowth : 0;
+  const angle = t.rotationDeg * Math.PI / 180;
   return {
     ...box,
-    xMm: t.xMm + (t.widthMm - box.widthMm) / 2,
-    yMm: t.yMm + (t.heightMm - box.heightMm) / 2,
+    xMm: t.xMm - halfGrowth + shift * Math.cos(angle),
+    yMm: t.yMm + (t.heightMm - box.heightMm) / 2 + shift * Math.sin(angle),
   };
 }

@@ -71,7 +71,7 @@ export function TextLayerInlineEditor({
     <textarea
       ref={textareaRef}
       value={layer.text}
-      wrap="soft"
+      wrap={layer.fixedWidth ? "soft" : "off"}
       spellCheck={false}
       aria-label="Edit text"
       onChange={(e) => onChange(e.target.value)}
@@ -131,14 +131,14 @@ export function TextLayerInlineEditor({
         outline: `${1.5 / mmToPx}px solid var(--bb-accent)`,
         boxShadow: "0 0 0 3px color-mix(in srgb, var(--bb-accent) 25%, transparent)",
         caretColor: layer.fill,
-        whiteSpace: "pre-wrap",
-        overflowWrap: "normal",
+        whiteSpace: layer.fixedWidth ? "pre-wrap" : "pre",
+        overflowWrap: layer.fixedWidth ? "anywhere" : "normal",
       }}
     />
   );
 }
 
-/** Apply typed text and grow/shrink the box around its centre. */
+/** Resize while keeping the text's alignment anchor in place. */
 export function textLayerFromEditedContent(
   layer: TextPrintLayer,
   text: string,

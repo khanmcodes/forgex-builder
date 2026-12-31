@@ -9,7 +9,7 @@ export const PIECE_COLOR_TARGETS = [
   { id: "back" as const, label: "Back" },
   { id: "sleeve-left" as const, label: "Left sleeve" },
   { id: "sleeve-right" as const, label: "Right sleeve" },
-  { id: "neck-rib" as const, label: "Neck rib" },
+  { id: "neck-rib" as const, label: "Neckband" },
 ];
 
 export type PieceColorTarget = (typeof PIECE_COLOR_TARGETS)[number]["id"];
@@ -36,7 +36,7 @@ export const SOLID_ACCENT_TARGETS = [
   { id: "accents" as const, label: "All accents" },
   { id: "sleeve-left" as const, label: "Left sleeve" },
   { id: "sleeve-right" as const, label: "Right sleeve" },
-  { id: "neck-rib" as const, label: "Neck rib" },
+  { id: "neck-rib" as const, label: "Neckband" },
 ];
 
 export type SolidAccentTarget = (typeof SOLID_ACCENT_TARGETS)[number]["id"];

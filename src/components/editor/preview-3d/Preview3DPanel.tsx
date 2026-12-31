@@ -1,8 +1,8 @@
 "use client";
 
-import { PaneHeader } from "../WorkspaceStage";
+import { PaneDock, PaneHeader } from "../WorkspaceStage";
 
-import { useCallback } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import type { PreviewSceneState } from "@/lib/previewSceneSettings";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
@@ -15,7 +15,11 @@ import { PreviewPartIcon } from "./PreviewPartIcon";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
 
+import { PreviewRecovery } from "./PreviewErrorBoundary";
+import { subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus } from "@/lib/previewExportBridge";
+
 type Preview3DPanelProps = {
+  onContinueIn2d: () => void;
   className?: string;
   resetToken: number;
   previewView: GarmentPreviewView;
@@ -44,6 +48,7 @@ const views = [
 ];
 
 export function Preview3DPanel({
+  onContinueIn2d,
   className,
   resetToken,
   previewView,
@@ -64,6 +69,9 @@ export function Preview3DPanel({
   uvCustomizePanels = null,
 }: Preview3DPanelProps) {
 
+  const status = useSyncExternalStore(subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus);
+  const unavailable = status !== "ready";
+
   const toggleView360 = useCallback(() => {
     onView360Change(!view360);
   }, [onView360Change, view360]);
@@ -73,13 +81,13 @@ export function Preview3DPanel({
       data-keep-layer-selection
       className={cn("bb-preview-panel flex min-h-0 flex-col bg-bb-panel", className)}
     >
-      <PaneHeader title="3D Preview" />
+      <PaneHeader view="3d" title="3D Preview" />
 
       <div
         className="bb-preview-stage relative min-h-0 flex-1 overflow-hidden"
         style={{ backgroundColor: backdropColor }}
       >
-        <Preview3DSceneBridge
+        <PreviewRecovery value={onContinueIn2d}><Preview3DSceneBridge
           selectedModelId={selectedModelId}
           glbUrl={getGlbUrlForModel(selectedModelId)}
           fabricColor={fabricColor}
@@ -96,22 +104,30 @@ export function Preview3DPanel({
           resetToken={resetToken}
           previewScene={previewScene}
           uvCustomizePanels={uvCustomizePanels}
-        />
+        /></PreviewRecovery>
 
-        <div className="bb-preview-angles absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]">
+        <fieldset
+          disabled={unavailable}
+          hidden={status === "unavailable"}
+          className="disabled:pointer-events-none disabled:opacity-40 bb-preview-angles absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]"
+        >
           <ViewToggles
             previewView={view360 ? null : previewView}
             onPreviewViewChange={onPreviewViewChange}
           />
-        </div>
+        </fieldset>
 
-        <LivePreviewBadge />
-
-        <PreviewControls
-          view360={view360}
-          onView360Change={toggleView360}
-          onResetView={() => onPreviewViewChange("front")}
-        />
+        <fieldset
+          disabled={unavailable}
+          className={status === "unavailable" ? "hidden" : "contents disabled:[&_button]:opacity-40 disabled:[&_button]:pointer-events-none"}
+        >
+          <PreviewControls
+            loading={status === "loading"}
+            view360={view360}
+            onView360Change={toggleView360}
+            onResetView={() => onPreviewViewChange("front")}
+          />
+        </fieldset>
       </div>
     </section>
   );
@@ -144,7 +160,7 @@ function ViewToggles({
 
 function LivePreviewBadge() {
   return (
-    <div className="bb-live-badge absolute bottom-4 left-3 z-20 flex items-center gap-1.5 rounded-lg border border-bb-border bg-white/90 px-2.5 py-1.5 text-[12px] text-bb-text shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-black/45 dark:text-white/90 dark:shadow-none">
+    <div className="bb-live-badge flex items-center gap-1.5 px-2 text-xs text-bb-muted">
       <span className="relative flex h-2 w-2">
         <span className="bb-pulse-dot absolute inline-flex h-full w-full rounded-full bg-bb-accent opacity-75" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-bb-accent" />
@@ -155,36 +171,41 @@ function LivePreviewBadge() {
 }
 
 function PreviewControls({
+  loading,
   view360,
   onView360Change,
   onResetView,
 }: {
+  loading: boolean;
   view360: boolean;
   onView360Change: () => void;
   onResetView: () => void;
 }) {
-  const buttonClass = "bb-button bb-surface-button bb-floating flex items-center gap-1.5 px-2.5 py-1.5 text-xs";
-
   return (
-    <div className="bb-preview-controls absolute bottom-4 right-3 z-20 flex items-center gap-2">
+    <PaneDock label="3D preview controls" className="bb-preview-controls">
+      <div className="bb-preview-status flex items-center">
+        {loading ? <span role="status" className="px-2 text-xs text-bb-muted">Loading preview…</span> : <LivePreviewBadge />}
+        <div className="mx-1 h-5 w-px bg-bb-border" />
+      </div>
       <button
         type="button"
         aria-pressed={view360}
         data-tooltip={view360 ? "Stop rotation" : "Rotate the full garment"}
         onClick={onView360Change}
-        className={buttonClass}
+        className="bb-button bb-quiet flex items-center gap-1.5 py-1.5 text-xs"
       >
         <HugeiconsIcon icon={RotateThreeDIcon} className="h-4 w-4" />
         360°
       </button>
+      <div className="mx-1 h-5 w-px bg-bb-border" />
       <button
         type="button"
         data-tooltip="Return to the front view"
         onClick={onResetView}
-        className={buttonClass}
+        className="bb-button px-3 py-1 text-xs"
       >
         Reset view
       </button>
-    </div>
+    </PaneDock>
   );
 }

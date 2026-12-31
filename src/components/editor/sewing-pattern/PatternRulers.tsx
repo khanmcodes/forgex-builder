@@ -2,17 +2,16 @@
 
 import { usePatternViewport } from "./PatternViewportContext";
 
-const CM_MAJORS_H = [0, 25, 50, 75, 100, 125];
-const CM_MAJORS_V = [0, 25, 50, 75, 100, 125];
-
-const RULER_INSET_LEFT = 28;
-const RULER_INSET_TOP = 24;
+const CM_MAJORS = [0, 25, 50, 75, 100, 125];
 
 export function PatternRulers() {
   const { unit, renderZoomPercent, pan, pxPerCm } = usePatternViewport();
   const scale = renderZoomPercent / 100;
+  const majorStep = 25 * pxPerCm * scale;
+  const horizontalStride = Math.max(1, Math.ceil((unit === "mm" ? 40 : 30) / majorStep));
+  const verticalStride = Math.max(1, Math.ceil((unit === "mm" ? 38 : 28) / majorStep));
 
-  const majorsH = CM_MAJORS_H.map((cm) => ({
+  const ticks = CM_MAJORS.map((cm) => ({
     cm,
     label:
       unit === "mm"
@@ -26,15 +25,15 @@ export function PatternRulers() {
   return (
     <>
       <div className="bb-pattern-ruler pointer-events-none absolute left-0 right-0 top-0 z-10 flex h-6 border-b border-bb-border pl-7">
-        <div className="bb-pattern-ruler absolute left-0 top-0 flex h-6 w-7 items-center justify-center border-r border-bb-border text-[9px] font-medium uppercase text-bb-muted-dim">
+        <div className="bb-pattern-ruler absolute left-0 top-0 flex h-6 w-7 items-center justify-center border-r border-bb-border text-[11px] font-medium uppercase text-bb-muted">
           {unit}
         </div>
         <div className="relative h-full flex-1 overflow-hidden">
-          {majorsH.map(({ cm, label, px }) => (
+          {ticks.map(({ cm, label, px }, index) => (
             <RulerTickH
               key={cm}
-              left={pan.x + px + RULER_INSET_LEFT}
-              label={label}
+              left={pan.x + px}
+              label={index % horizontalStride === 0 ? label : undefined}
               major
             />
           ))}
@@ -43,7 +42,7 @@ export function PatternRulers() {
             .map((cm) => (
               <RulerTickH
                 key={`m-${cm}`}
-                left={pan.x + cm * pxPerCm * scale + RULER_INSET_LEFT}
+                left={pan.x + cm * pxPerCm * scale}
                 major={false}
               />
             ))}
@@ -51,24 +50,20 @@ export function PatternRulers() {
       </div>
       <div className="bb-pattern-ruler pointer-events-none absolute bottom-0 left-0 top-6 z-10 w-7 overflow-hidden border-r border-bb-border">
         <div className="relative h-full w-full overflow-hidden">
-          {CM_MAJORS_V.map((cm) => {
-            const label =
-              unit === "mm"
-                ? String(cm * 10)
-                : unit === "in"
-                  ? (cm / 2.54).toFixed(0)
-                  : String(cm);
-            const top = pan.y + cm * pxPerCm * scale + RULER_INSET_TOP;
-            return (
-              <RulerTickV key={cm} top={top} label={label} major />
-            );
-          })}
+          {ticks.map(({ cm, label, px }, index) => (
+            <RulerTickV
+              key={cm}
+              top={pan.y + px}
+              label={index % verticalStride === 0 ? label : undefined}
+              major
+            />
+          ))}
           {Array.from({ length: 24 }, (_, i) => (i + 1) * 5)
             .filter((cm) => cm % 25 !== 0)
             .map((cm) => (
               <RulerTickV
                 key={`v-${cm}`}
-                top={pan.y + cm * pxPerCm * scale + RULER_INSET_TOP}
+                top={pan.y + cm * pxPerCm * scale}
                 major={false}
               />
             ))}
@@ -93,7 +88,7 @@ function RulerTickH({
       style={{ left, transform: "translateX(-50%)" }}
     >
       {major && label !== undefined && (
-        <span className="mb-0.5 text-[9px] tabular-nums text-bb-muted-dim">
+        <span className="mb-0.5 text-[11px] tabular-nums text-bb-muted">
           {label}
         </span>
       )}
@@ -123,7 +118,7 @@ function RulerTickV({
       style={{ top, transform: "translateY(-50%)" }}
     >
       {major && label !== undefined && (
-        <span className="text-[8px] tabular-nums text-bb-muted-dim">{label}</span>
+        <span className="text-[11px] tabular-nums text-bb-muted [writing-mode:vertical-rl] rotate-180">{label}</span>
       )}
       <div
         className={

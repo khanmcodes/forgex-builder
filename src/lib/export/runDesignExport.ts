@@ -1,8 +1,9 @@
+import { embedJerseyFonts } from "@/lib/jerseyFonts";
 import { zipSync, strToU8 } from "fflate";
 import type { PrintLayer } from "@/lib/designDocument";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
-import { sortLayersByZIndex, layerTitle } from "@/lib/designDocument";
+import { sortLayersByZIndex, layerTitle, PNG_PIXELS_PER_MM } from "@/lib/designDocument";
 import { downloadBlob, slugFilename } from "@/lib/export/download";
 import {
   buildFullPatternSheetSvg,
@@ -28,6 +29,7 @@ function delay(ms: number) {
 
 export type DesignExportSnapshot = {
   modelName: string;
+  material?: string;
   layers: PrintLayer[];
   patternSide: "outside" | "inside";
   fabricColor: string;
@@ -43,7 +45,6 @@ export type DesignExportHelpers = {
 
 const PRINT_BLEED_MM = 0;
 const SUBLIMATION_BLEED_MM = 8;
-const PNG_SCALE = 3;
 
 function zipToBlob(files: Record<string, Uint8Array>) {
   const zipped = zipSync(files, { level: 6 });
@@ -75,11 +76,11 @@ async function addPieceFiles(
   const opts = basePieceOptions(snapshot, bleedMm);
   for (const pieceId of patternPieceIds()) {
     const label = slugFilename(pieceLabel(pieceId));
-    const svg = buildPatternPieceSvg(pieceId, opts);
+    const svg = await embedJerseyFonts(buildPatternPieceSvg(pieceId, opts));
     const { w, h } = pieceSizeMm(pieceId);
     const totalW = w + bleedMm * 2;
     const totalH = h + bleedMm * 2;
-    const png = await svgStringToPngBlob(svg, totalW, totalH, PNG_SCALE);
+    const png = await svgStringToPngBlob(svg, totalW, totalH, PNG_PIXELS_PER_MM);
     const pngBuf = new Uint8Array(await png.arrayBuffer());
     files[`${folder}/${label}/${label}.svg`] = strToU8(svg);
     files[`${folder}/${label}/${label}.png`] = pngBuf;
@@ -93,10 +94,10 @@ async function addPrintAssets(
   const prints = sortLayersByZIndex(snapshot.layers).filter((l) => l.visible);
   for (const layer of prints) {
     const name = slugFilename(layerTitle(layer) || layer.id);
-    const svg = standalonePrintLayerSvg(layer);
+    const svg = await embedJerseyFonts(standalonePrintLayerSvg(layer));
     files[`prints/${name}-${layer.id.slice(0, 8)}.svg`] = strToU8(svg);
     const { widthMm, heightMm } = layer.transform;
-    const png = await svgStringToPngBlob(svg, widthMm + 8, heightMm + 8, PNG_SCALE);
+    const png = await svgStringToPngBlob(svg, widthMm + 8, heightMm + 8, PNG_PIXELS_PER_MM);
     files[`prints/${name}-${layer.id.slice(0, 8)}.png`] = new Uint8Array(
       await png.arrayBuffer(),
     );
@@ -109,6 +110,8 @@ async function exportPrintZip(snapshot: DesignExportSnapshot) {
   await addPrintAssets(files, snapshot);
   const spec = buildSpecSheetPdf({
     modelName: snapshot.modelName,
+    material: snapshot.material,
+    fabricGradient: snapshot.fabricGradient,
     patternSide: snapshot.patternSide,
     fabricColor: snapshot.fabricColor,
     pieceColors: snapshot.pieceColors,
@@ -136,8 +139,8 @@ async function exportSublimationZip(snapshot: DesignExportSnapshot) {
   downloadBlob("forgex-sublimation-panels.zip", zipToBlob(files));
 }
 
-function exportPatternSvg(snapshot: DesignExportSnapshot) {
-  const svg = buildFullPatternSheetSvg({
+async function exportPatternSvg(snapshot: DesignExportSnapshot) {
+  const svg = await embedJerseyFonts(buildFullPatternSheetSvg({
     includeAnnotations: true,
     fabricColor: snapshot.fabricColor,
     pieceColors: snapshot.pieceColors,
@@ -145,7 +148,7 @@ function exportPatternSvg(snapshot: DesignExportSnapshot) {
     fabricGradient: snapshot.fabricGradient,
     layers: snapshot.layers,
     patternSide: snapshot.patternSide,
-  });
+  }));
   downloadBlob(
     "forgex-sewing-pattern.svg",
     new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
@@ -155,6 +158,8 @@ function exportPatternSvg(snapshot: DesignExportSnapshot) {
 async function exportSpecPdf(snapshot: DesignExportSnapshot) {
   const pdf = buildSpecSheetPdf({
     modelName: snapshot.modelName,
+    material: snapshot.material,
+    fabricGradient: snapshot.fabricGradient,
     patternSide: snapshot.patternSide,
     fabricColor: snapshot.fabricColor,
     pieceColors: snapshot.pieceColors,

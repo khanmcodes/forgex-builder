@@ -77,7 +77,7 @@
   --bb-muted: #5c5c66;
   --bb-control-track: #c5c5ce;
   --bb-switch-off: #747480;
-  --bb-muted-dim: #8a8a94;
+  --bb-muted-dim: #696973;
   --bb-accent: #ec0220;
   --bb-accent-hover: #d4011c;
   --bb-accent-muted: #e11d48;
@@ -136,7 +136,7 @@
   --bb-muted: #94949e;
   --bb-control-track: #50505a;
   --bb-switch-off: #676773;
-  --bb-muted-dim: #6b6b73;
+  --bb-muted-dim: #9999a4;
   --bb-accent: #ec0220;
   --bb-accent-hover: #d4011c;
   --bb-accent-muted: #5a0a14;
@@ -406,7 +406,7 @@ body {
 
   .bb-swatch[aria-pressed="true"] {
     border-color: var(--bb-panel);
-    box-shadow: 0 0 0 2px var(--bb-accent);
+    box-shadow: 0 0 0 2px var(--bb-text);
   }
 
   :is(.bb-button, .bb-swatch):focus-visible {

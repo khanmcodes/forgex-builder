@@ -4,9 +4,8 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useSyncExternalStore,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
 
@@ -28,28 +27,22 @@ function applyThemeClass(theme: ThemeMode) {
   root.dataset.theme = theme;
 }
 
-function readStoredTheme(): ThemeMode {
-  if (typeof window === "undefined") return "dark";
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-  } catch {
-    /* ignore */
-  }
-  return "dark";
+// The layout applies the saved theme before paint. Read that same value
+// during hydration so icons and the garment preview follow the root class.
+function readTheme(): ThemeMode {
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("dark");
-
-  useEffect(() => {
-    const initial = readStoredTheme();
-    setThemeState(initial);
-    applyThemeClass(initial);
-  }, []);
+  const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "dark" as const);
 
   const setTheme = useCallback((next: ThemeMode) => {
-    setThemeState(next);
     applyThemeClass(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);

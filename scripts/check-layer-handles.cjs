@@ -69,7 +69,32 @@ for (const rotationDeg of [0, 23, 90, -90, 156, 270]) {
 const { fitTextTransformToContent, measureTextLayerBoxMm } = require('@/lib/textLayerMeasure.ts');
 const layout = l => getTextLayerSvgLayout(l, l.transform.widthMm, l.transform.heightMm, 'id');
 const name = { ...label, text: 'West Coast Team' };
+// Automatic width tracks the longest hard line and preserves the alignment anchor.
+const natural = fitTextTransformToContent(name);
+const larger = fitTextTransformToContent({ ...name, fontSize: name.fontSize * 2 });
+const shorter = fitTextTransformToContent({ ...name, text: '11' });
+assert.ok(larger.widthMm > natural.widthMm && shorter.widthMm < natural.widthMm);
+close(larger.xMm + larger.widthMm / 2, transform.xMm + transform.widthMm / 2);
+close(fitTextTransformToContent({ ...name, text: name.text + '\n11' }).widthMm, natural.widthMm);
+const auto = { ...name, transform: { ...transform, ...natural } };
+for (const [align, anchor] of [['left', -1], ['center', 0], ['right', 1]]) {
+  for (const rotationDeg of [0, 37, -90, 180]) {
+    const start = { ...auto.transform, rotationDeg };
+    for (const text of ['11', 'West Coast Team 23']) {
+      const box = fitTextTransformToContent({ ...auto, align, text, transform: start });
+      const after = fixedPoint({ ...start, ...box }, anchor, 0);
+      fixedPoint(start, anchor, 0).forEach((v, i) => close(after[i], v));
+    }
+  }
+}
+const scaled = drag(auto, 'se', 30, 25);
+assert.ok(!scaled.fixedWidth);
+close(scaled.transform.widthMm, measureTextLayerBoxMm(scaled).widthMm);
 const narrow = drag(name, 'w', 40, 0);
+assert.equal(narrow.fixedWidth, true);
+close(fitTextTransformToContent({ ...narrow, fontSize: 180 }).widthMm, 120);
+close(fitTextTransformToContent({ ...narrow, text: '1' }).widthMm, 120);
+close(fitTextTransformToContent({ ...narrow, fixedWidth: false }).widthMm, natural.widthMm);
 close(narrow.fontSize, name.fontSize);
 close(narrow.transform.widthMm, 120);
 close(narrow.transform.xMm + narrow.transform.widthMm, transform.xMm + transform.widthMm);
@@ -120,3 +145,50 @@ drawImageFrame({
 assert.deepEqual(calls[0], [0, 0, 120, 80, 20]);
 calls[1].forEach((n, i) => close(n, [-40, 0, 160, 80][i]));
 console.log('Selection checks passed: anchored resizing, flips, cropping, text width, SVG and canvas');
+
+// Movement must reuse the decoded print and update both ends of a drag, even
+// when the old and new footprints don't overlap. No browser or GPU required.
+const { decalStampContentKey, paintDesignTextureFast } = require('@/lib/uvConfigurator/designTexture.ts');
+const { printLayerToUvDecal } = require('@/lib/uvConfigurator/printLayerBridge.ts');
+const uvSize = 1024;
+const noop = () => {};
+const atlasCalls = [];
+const atlasContext = {
+  save: noop, restore: noop, setTransform: noop, beginPath: noop, rect: noop,
+  clip: noop, translate: noop, rotate: noop, scale: noop,
+  drawImage(image) { atlasCalls.push(image); },
+};
+const atlas = { getContext: () => atlasContext };
+const fabric = {}, stamp = {};
+const originalPath = global.Path2D;
+global.Path2D = class { };
+try {
+  for (const artwork of [label, photo]) {
+    const before = printLayerToUvDecal(artwork, 'model_R_neck_shirt', artwork.side);
+    const after = printLayerToUvDecal({
+      ...artwork,
+      transform: { ...artwork.transform, yMm: 470, rotationDeg: 31 },
+    }, 'model_R_neck_shirt', artwork.side);
+    assert.ok(before && after);
+    assert.equal(decalStampContentKey(before, uvSize), decalStampContentKey(after, uvSize));
+    const stamps = new Map([[before.id, stamp]]);
+    const paint = (decals, prior) => paintDesignTextureFast(atlas, fabric, decals, stamps, uvSize, prior);
+    const initial = paint([before]);
+    atlasCalls.length = 0;
+    const moved = paint([after], initial.footprints);
+    assert.equal(moved.dirty.length, 2);
+    for (const {u,v} of [before,after]) {
+      assert.ok(moved.dirty.some(r => r.x <= u*uvSize && u*uvSize < r.x+r.w && r.y <= v*uvSize && v*uvSize < r.y+r.h));
+    }
+    assert.deepEqual(atlasCalls, [fabric, stamp]);
+    assert.deepEqual(paint([after], moved.footprints).dirty, []);
+    atlasCalls.length = 0;
+    const removed = paint([], moved.footprints);
+    assert.deepEqual(removed.dirty, [moved.footprints.get(after.id).rect]);
+    assert.deepEqual(atlasCalls, [fabric]);
+  }
+} finally {
+  if (originalPath) global.Path2D = originalPath;
+  else delete global.Path2D;
+}
+console.log('3D print checks passed: text and image reuse, old/new coverage, idle frames and deletion');
