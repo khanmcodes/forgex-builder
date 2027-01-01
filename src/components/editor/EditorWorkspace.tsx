@@ -281,7 +281,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
   const onExport = useCallback(
     async (exportId: string) => {
       if (exportBusy) return;
-      if ((exportId === "catalogue" || exportId === "turntable") && (visibleMode === "sewing" || previewStatus !== "ready")) {
+      if ((exportId === "catalogue" || exportId.startsWith("turntable-")) && (visibleMode === "sewing" || previewStatus !== "ready")) {
         setNotice("Open a working 3D preview before exporting a render or video.");
         return;
       }

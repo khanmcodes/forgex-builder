@@ -786,61 +786,80 @@ function applyMeshMaterial(
   }
 }
 
-/** Registers canvas capture for catalogue PNG and turntable WebM exports. */
+/** Registers canvas capture for 3D render PNG and turntable MP4 exports. */
 function PreviewExportRegistrar() {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, controls } = useThree();
+  const getControls = useRef(controls);
+  useEffect(() => { getControls.current = controls; }, [controls]);
 
   useEffect(() => {
     registerPreviewExport({
       capturePng: async () => {
-        gl.render(scene, camera);
-        return await new Promise<Blob | null>((resolve) => {
-          gl.domElement.toBlob((blob) => resolve(blob), "image/png", 1);
-        });
+        const size = gl.getSize(new THREE.Vector2());
+        if (!size.x || !size.y) return null;
+        const ratio = gl.getPixelRatio();
+        const context = gl.getContext();
+        const maxBuffer = context.getParameter(context.MAX_RENDERBUFFER_SIZE) as number;
+        const exportRatio = Math.min(2560 / Math.max(size.x, size.y), maxBuffer / Math.max(size.x, size.y));
+        try {
+          gl.setPixelRatio(exportRatio);
+          gl.render(scene, camera);
+          return await new Promise<Blob | null>(resolve => {
+            gl.domElement.toBlob(resolve, "image/png");
+          });
+        } finally {
+          gl.setPixelRatio(ratio);
+          gl.render(scene, camera);
+        }
       },
-      captureTurntableVideo: async (durationMs, onTick) => {
-        gl.render(scene, camera);
+      captureTurntableVideo: async (durationMs, mimeType, onTick) => {
         const canvas = gl.domElement;
-        if (!canvas.captureStream) return null;
-
-        const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-          ? "video/webm;codecs=vp9"
-          : "video/webm";
+        const controls = getControls.current as OrbitControlsHandle | null;
+        if (!canvas.captureStream || !controls || !MediaRecorder.isTypeSupported(mimeType)) return null;
+        const origin = camera.position.clone();
+        const target = controls.target.clone();
+        const offset = origin.clone().sub(target);
+        const axis = camera.up.clone().normalize();
+        const enabled = controls.enabled;
+        const autoRotate = controls.autoRotate;
         const stream = canvas.captureStream(30);
-        const recorder = new MediaRecorder(stream, { mimeType: mime });
-        const chunks: Blob[] = [];
-        recorder.ondataavailable = (event) => {
-          if (event.data.size > 0) chunks.push(event.data);
-        };
-        const finished = new Promise<Blob>((resolve) => {
-          recorder.onstop = () =>
-            resolve(new Blob(chunks, { type: mime.split(";")[0] }));
-        });
-
-        const totalSec = Math.max(1, durationMs / 1000);
-        let remainingSec = Math.ceil(totalSec);
-        onTick?.(remainingSec);
-        recorder.start(100);
-
-        const started = performance.now();
-        await new Promise<void>((resolve) => {
-          const interval = window.setInterval(() => {
-            const elapsed = performance.now() - started;
-            remainingSec = Math.max(
-              0,
-              Math.ceil(totalSec - elapsed / 1000),
-            );
-            onTick?.(remainingSec);
-            if (elapsed >= durationMs) {
-              window.clearInterval(interval);
-              resolve();
-            }
-          }, 200);
-        });
-
-        recorder.stop();
-        stream.getTracks().forEach((track) => track.stop());
-        return finished;
+        try {
+          const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_000_000 });
+          const chunks: Blob[] = [];
+          const finished = new Promise<Blob>((resolve, reject) => {
+            recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+            recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType.split(";")[0] }));
+            recorder.onerror = () => reject(new Error("Video recording failed."));
+          });
+          controls.enabled = false;
+          controls.autoRotate = false;
+          controls.update();
+          gl.render(scene, camera);
+          recorder.start();
+          const started = performance.now();
+          await new Promise<void>(resolve => {
+            const frame = () => {
+              const progress = Math.min(1, (performance.now() - started) / durationMs);
+              camera.position.copy(offset).applyAxisAngle(axis, progress * Math.PI * 2).add(target);
+              camera.lookAt(target);
+              controls.update();
+              gl.render(scene, camera);
+              onTick?.((1 - progress) * durationMs / 1000);
+              if (progress < 1) requestAnimationFrame(frame);
+              else resolve();
+            };
+            requestAnimationFrame(frame);
+          });
+          recorder.stop();
+          return await finished;
+        } finally {
+          camera.position.copy(origin);
+          controls.target.copy(target);
+          controls.enabled = enabled;
+          controls.autoRotate = autoRotate;
+          controls.update();
+          stream.getTracks().forEach(track => track.stop());
+        }
       },
     });
     return () => registerPreviewExport(null);

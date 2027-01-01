@@ -5,6 +5,7 @@ export type PreviewExportApi = {
    */
   captureTurntableVideo: (
     durationMs: number,
+    mimeType: string,
     onTick?: (secondsRemaining: number) => void,
   ) => Promise<Blob | null>;
 };

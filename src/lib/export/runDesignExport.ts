@@ -19,14 +19,12 @@ import { buildSpecSheetPdf } from "@/lib/export/specSheetPdf";
 import { HOODIE_SCALE_NOTE } from "@/components/editor/sewing-pattern/patternData";
 import { getPreviewExport } from "@/lib/previewExportBridge";
 import {
-  TURNTABLE_COUNTDOWN_SECONDS,
+  videoFormats,
   TURNTABLE_RECORD_SECONDS,
   type TurntableExportOverlayState,
 } from "@/lib/export/turntableExport";
 
-function delay(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
+
 
 export type DesignExportSnapshot = {
   modelName: string;
@@ -185,52 +183,27 @@ async function exportCatalogue(snapshot: DesignExportSnapshot) {
   void snapshot;
   const api = getPreviewExport();
   if (!api) {
-    throw new Error("Open the 3D preview to export a catalogue render.");
+    throw new Error("Open the 3D preview to export a 3D render image.");
   }
   const blob = await api.capturePng();
   if (!blob) throw new Error("Could not capture 3D render.");
-  downloadBlob("forgex-catalogue-render.png", blob);
+  downloadBlob("forgex-3d-render.png", blob);
 }
 
-async function exportTurntable(helpers: DesignExportHelpers) {
+async function exportTurntable(helpers: DesignExportHelpers, formatId: string) {
   const api = getPreviewExport();
-  if (!api) {
-    throw new Error("Open the 3D preview to export a turntable video.");
-  }
-
-  const setOverlay = helpers.setTurntableOverlay;
-  const recordSec = TURNTABLE_RECORD_SECONDS;
-
+  const format = videoFormats.find(item => item.id === formatId);
+  if (!api || !format) throw new Error("Open the 3D preview to export a video.");
+  const seconds = TURNTABLE_RECORD_SECONDS;
   try {
-    for (let s = TURNTABLE_COUNTDOWN_SECONDS; s >= 1; s--) {
-      setOverlay?.({
-        phase: "countdown",
-        secondsLeft: s,
-        recordDurationSec: recordSec,
-      });
-      await delay(1000);
-    }
-
-    setOverlay?.({
-      phase: "recording",
-      secondsLeft: recordSec,
-      recordDurationSec: recordSec,
+    helpers.setTurntableOverlay?.({ phase: "recording", secondsLeft: seconds, recordDurationSec: seconds });
+    const blob = await api.captureTurntableVideo(seconds * 1000, format.mime, secondsLeft => {
+      helpers.setTurntableOverlay?.({ phase: "recording", secondsLeft, recordDurationSec: seconds });
     });
-
-    const blob = await api.captureTurntableVideo(
-      recordSec * 1000,
-      (secondsRemaining) => {
-        setOverlay?.({
-          phase: "recording",
-          secondsLeft: secondsRemaining,
-          recordDurationSec: recordSec,
-        });
-      },
-    );
-    if (!blob) throw new Error("Could not record turntable video.");
-    downloadBlob("forgex-turntable.webm", blob);
+    if (!blob) throw new Error("This video format is unavailable in your browser.");
+    downloadBlob(`forgex-turntable.${format.id}`, blob);
   } finally {
-    setOverlay?.(null);
+    helpers.setTurntableOverlay?.(null);
   }
 }
 
@@ -250,8 +223,8 @@ export async function runDesignExport(
       return exportPatternSvg(snapshot);
     case "spec-pdf":
       return exportSpecPdf(snapshot);
-    case "turntable":
-      return exportTurntable(helpers);
+    case "turntable-mp4":
+      return exportTurntable(helpers, exportId.slice("turntable-".length));
     default:
       throw new Error(`Unknown export: ${exportId}`);
   }

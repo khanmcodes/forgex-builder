@@ -1,5 +1,7 @@
 "use client";
 
+import { supportsVideoFormat, videoFormats, TURNTABLE_RECORD_SECONDS } from "@/lib/export/turntableExport";
+
 import { useState, type ElementType } from "react";
 import {
   Camera,
@@ -26,42 +28,38 @@ type ExportOption = {
 const exportOptions: ExportOption[] = [
   {
     id: "catalogue",
-    title: "Catalog render",
-    description:
-      "A PNG of the garment from the current camera angle",
+    title: "3D render image",
+    description: "High-resolution PNG of the current 3D view",
     icon: Camera,
   },
   {
     id: "pattern-svg",
     title: "Sewing pattern (SVG)",
-    description:
-      "One vector file with every piece, fabric colors, and prints — for Illustrator, Inkscape, or laser cutting",
+    description: "Vector pattern with colors and artwork",
     icon: FileCode2,
   },
   {
     id: "print-zip",
     title: "Print files (ZIP)",
-    description:
-      "SVG and 150–300 PPI PNG files for each pattern piece and print, plus the spec sheet",
+    description: "Print-ready SVG and PNG files with spec sheet",
     icon: Printer,
   },
   {
     id: "sublimation-zip",
     title: "Sublimation panels (ZIP)",
-    description:
-      "SVG and 150–300 PPI PNG panels with extra fabric around the edges for all-over heat printing",
+    description: "Heat-print panels with extra edge coverage",
     icon: Shirt,
   },
   {
     id: "spec-pdf",
     title: "Spec sheet (PDF)",
-    description: "Print sizes and positions, for sewing and production",
+    description: "Artwork sizes and placement for production",
     icon: FileText,
   },
   {
     id: "turntable",
     title: "Turntable video",
-    description: "A short 360° video of the garment, for Reels and stories",
+    description: "Automatic 360° rotation of the garment",
     icon: Video,
   },
 ];
@@ -76,11 +74,7 @@ export function ExportMenu({
   visualExportReason?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const videoUnavailable = open && !visualExportReason && (
-    typeof MediaRecorder === "undefined" ||
-    !HTMLCanvasElement.prototype.captureStream ||
-    !MediaRecorder.isTypeSupported("video/webm")
-  );
+  const videoSupported = open && supportsVideoFormat(videoFormats[0].mime);
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal={false}>
@@ -114,13 +108,15 @@ export function ExportMenu({
             <ul>
               {exportOptions.filter(option => (option.id === "catalogue" || option.id === "turntable") === (group === "Visuals")).map(option => (
                 <li key={option.id}>
-                  <button type="button" disabled={busy || (group === "Visuals" && !!visualExportReason) || (option.id === "turntable" && videoUnavailable)}
-                    className="bb-button flex w-full gap-3 px-2 py-2.5 text-left disabled:opacity-40"
-                    onClick={() => { onExportId?.(option.id); setOpen(false); }}>
-                    <option.icon size={18} className="mt-1 shrink-0 text-bb-muted" />
+                  <button type="button" disabled={busy || (group === "Visuals" && !!visualExportReason) || (option.id === "turntable" && !videoSupported)}
+                    className="bb-button flex w-full items-center gap-3 px-2 py-2 text-left disabled:opacity-40"
+                    onClick={() => { onExportId?.(option.id === "turntable" ? "turntable-mp4" : option.id); setOpen(false); }}>
+                    <option.icon size={18} className="shrink-0 text-bb-muted" />
                     <span className="min-w-0">
                       <span className="block text-[13px] font-semibold text-bb-text">{option.title}</span>
-                      <span className="mt-0.5 block text-xs leading-snug text-bb-muted">{option.id === "turntable" && videoUnavailable ? "This browser cannot record WebM video." : option.description}</span>
+                      <span className="block text-xs text-bb-muted">{option.id === "turntable"
+                        ? videoSupported ? `MP4 · 360° rotation · ~${(TURNTABLE_RECORD_SECONDS * videoFormats[0].bitrate / 8_000_000).toFixed(1)} MB` : "MP4 recording unavailable in this browser"
+                        : option.description}</span>
                     </span>
                   </button>
                 </li>
