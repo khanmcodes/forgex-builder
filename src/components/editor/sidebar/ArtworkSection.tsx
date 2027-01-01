@@ -63,7 +63,7 @@ export function ArtworkSection({ tool }: { tool: "text" | "image" }) {
           <span className="text-xs text-bb-muted">Browse files</span>
         </button>
       )}
-      {!isText && <p className="text-xs leading-relaxed text-bb-muted">Max {IMAGE_LIMIT_MB} MB · SVG or {IMAGE_START_MM * PNG_PIXELS_PER_MM}+ px recommended.</p>}
+      {!isText && <p className="text-xs leading-relaxed text-bb-muted">Max {IMAGE_LIMIT_MB} MB · SVG or {Math.ceil(IMAGE_START_MM * PNG_PIXELS_PER_MM)}+ px recommended.</p>}
       {isText && <button type="button" disabled={!text.trim()} onClick={addArtwork}
         className="bb-button bb-primary flex min-h-10 w-full items-center justify-center gap-2 text-[13px]">
         <Plus size={17} aria-hidden /> Add text

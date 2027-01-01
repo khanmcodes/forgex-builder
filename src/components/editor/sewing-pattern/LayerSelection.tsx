@@ -9,11 +9,12 @@ import { cn } from "@/lib/utils";
 import type { PrintLayer } from "@/lib/designDocument";
 import { resizePrintLayer, type ResizeHandle } from "@/lib/patternLayerGeometry";
 import { PATTERN_DOCK_SPACE } from "./PatternViewportContext";
-import type { PatternUnit } from "./patternData";
+import { MM_PER_UNIT, type PatternUnit } from "./patternData";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { LayerOrderButtons } from "../LayerOrderButtons";
 import { ImageCornerControl } from "../ImageCornerControl";
 import { canMirrorSleeve, SleeveMirrorButton } from "../SleeveMirrorButton";
+import { needsStitchReview } from "./printBounds";
 import { useEditorDesign } from "../EditorDesignContext";
 
 type Grip = ResizeHandle | "rotate";
@@ -52,6 +53,7 @@ function resizeCursor(handle: ResizeHandle, degrees: number) {
 }
 
 type Props = {
+  onPlacementEnd?: (id: string) => void;
   layer: PrintLayer;
   centerX: number;
   centerY: number;
@@ -61,13 +63,14 @@ type Props = {
 };
 
 /** Screen-space controls: zoom affects the print, never the size of the tools. */
-export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, unit = "cm" }: Props) {
+export function LayerSelection({ onPlacementEnd, layer, centerX, centerY, pxPerMm, viewport, unit = "cm" }: Props) {
   const { updateLayer, updateLayerTransform, removeLayer, duplicateLayer, commitHistory } = useEditorDesign();
   const gesture = useRef<Gesture | null>(null);
   const [dragging, setDragging] = useState<Grip | null>(null);
   const [corners, setCorners] = useState(false);
   const [bounds, setBounds] = useState({ width: Infinity, height: Infinity });
   const t = layer.transform;
+  const clipping = needsStitchReview(layer);
 
   useEffect(() => {
     const el = viewport.current;
@@ -156,12 +159,15 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
 
   function finish(e: ReactPointerEvent) {
     if (gesture.current?.id !== e.pointerId) return;
-    if (gesture.current.changed) commitHistory();
+    if (gesture.current.changed) {
+      commitHistory();
+      if (e.type === "pointerup") onPlacementEnd?.(layer.id);
+    }
     gesture.current = null;
     setDragging(null);
   }
 
-  const mmPerUnit = unit === "in" ? 25.4 : unit === "cm" ? 10 : 1;
+  const mmPerUnit = MM_PER_UNIT[unit];
   const dimension = (mm: number) => Number((mm / mmPerUnit).toFixed(unit === "mm" ? 1 : 2));
   const feedback = dragging === "rotate"
     ? `${Number(t.rotationDeg.toFixed(1))}°`
@@ -174,8 +180,8 @@ export function LayerSelection({ layer, centerX, centerY, pxPerMm, viewport, uni
       <div className="absolute" style={{
         left: centerX, top: centerY, width, height,
         transform: `translate(-50%, -50%) rotate(${t.rotationDeg}deg)`,
-        outline: "2px solid var(--bb-accent)",
-        boxShadow: "0 0 0 3px rgb(0 0 0 / 12%)",
+        outline: clipping ? "3px solid #ef233c" : "2px solid #7164ed",
+        boxShadow: clipping ? "0 0 0 4px rgb(255 255 255 / 85%)" : "0 0 0 3px rgb(0 0 0 / 12%)",
       }}>
         {grips.map(grip => {
           const corner = grip.length === 2;

@@ -9,7 +9,7 @@ import { useId, useRef, useState } from "react";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, Check,
   Plus, ImagePlus, ChevronDown, ChevronUp, FlipHorizontal2, FlipVertical2, Link2,
-  MoveHorizontal, MoveVertical, Type, ArrowUpDown, ArrowLeftRight,
+  MoveHorizontal, MoveVertical, Type,
   type LucideIcon,
   AlignLeft,
   AlignRight,
@@ -32,7 +32,8 @@ import type {
   TextPrintLayer,
 } from "@/lib/designDocument";
 import { presetCenter, presetsForLayer, transformForPlaceAt, type PlaceAtPreset } from "@/lib/placeAtPresets";
-import { ALL_PATTERN_PIECES, MM_PER_CM } from "../sewing-pattern/patternData";
+import { usePatternUnit } from "../editorPreferences";
+import { ALL_PATTERN_PIECES, MM_PER_CM, MM_PER_UNIT } from "../sewing-pattern/patternData";
 import { MM_PER_FONT_UNIT, textFontSizeMm, fitTextTransformToContent } from "@/lib/textLayerMeasure";
 
 const FONT_FAMILIES = [
@@ -82,8 +83,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
     updateLayer(text.id, { fixedWidth, transform: { ...text.transform, ...box } });
   };
 
-  const resize = (axis: "widthMm" | "heightMm", cm: number) => {
-    const mm = cm * MM_PER_CM;
+  const resize = (axis: "widthMm" | "heightMm", mm: number) => {
     if (layer.type === "shape") return patch({ [axis]: mm });
     if (layer.type === "text") {
       if (axis === "widthMm") {
@@ -145,7 +145,7 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
       </div>
 
       {layer.type === "text" && (
-        <SidebarSection title="Text" collapsible={false}>
+        <SidebarSection title="Text" open>
           <TextStylePanel layer={layer} updateLayer={updateLayer} />
         </SidebarSection>
       )}
@@ -180,16 +180,16 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
           )}
         </div>
         <div className="grid grid-cols-2 gap-2.5">
-          <NumberField icon={MoveHorizontal} label="Width" unit="cm" min={0.5}
-            value={t.widthMm / MM_PER_CM} onChange={v => resize("widthMm", v)} />
-          <NumberField icon={MoveVertical} label="Height" unit="cm" min={0.5}
-            value={t.heightMm / MM_PER_CM} onChange={v => resize("heightMm", v)} />
+          <LengthField icon={MoveHorizontal} label="Width" min={5}
+            value={t.widthMm} onChange={v => resize("widthMm", v)} />
+          <LengthField icon={MoveVertical} label="Height" min={5}
+            value={t.heightMm} onChange={v => resize("heightMm", v)} />
         </div>
         <div className="grid grid-cols-2 gap-2.5">
-          <NumberField label="Position X" unit="cm" value={t.xMm / MM_PER_CM}
-            onChange={v => patch({ xMm: v * MM_PER_CM })} />
-          <NumberField label="Position Y" unit="cm" value={t.yMm / MM_PER_CM}
-            onChange={v => patch({ yMm: v * MM_PER_CM })} />
+          <LengthField label="Position X" value={t.xMm}
+            onChange={v => patch({ xMm: v })} />
+          <LengthField label="Position Y" value={t.yMm}
+            onChange={v => patch({ yMm: v })} />
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <NumberField label="Rotation" unit="°" step={1} value={t.rotationDeg} onChange={rotationDeg => patch({ rotationDeg })} />
@@ -374,6 +374,19 @@ function ToolButton({ label, icon: Icon, onClick, pressed, danger }: {
   );
 }
 
+// Geometry, font metrics and slider limits are always stored in millimetres.
+// Convert at the field boundary so changing the ruler never changes artwork.
+function LengthField({ value, onChange, min, max, step = 1, ...props }:
+  Omit<React.ComponentProps<typeof NumberField>, "unit">) {
+  const [unit] = usePatternUnit();
+  const mm = MM_PER_UNIT[unit];
+  return <NumberField key={unit} {...props} unit={unit}
+    value={value / mm} onChange={next => onChange(next * mm)}
+    min={min === undefined ? undefined : min / mm}
+    max={max === undefined ? undefined : max / mm}
+    step={step / mm} />;
+}
+
 function NumberField({ label, value, onChange, unit, step = 0.1, min = -Infinity, max = Infinity, icon: Icon, hideLabel }: {
   label: string;
   value: number;
@@ -387,11 +400,12 @@ function NumberField({ label, value, onChange, unit, step = 0.1, min = -Infinity
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const inputId = useId();
-  const shown = Number(value.toFixed(2));
+  const precision = unit === "in" ? 3 : 2;
+  const shown = Number(value.toFixed(precision));
   const apply = (n: number) => {
     setDraft(null);
     if (!Number.isFinite(n)) return;
-    const next = Math.min(max, Math.max(min, Number(n.toFixed(2))));
+    const next = Math.min(max, Math.max(min, Number(n.toFixed(precision))));
     if (next !== shown) onChange(next);
   };
   return (
@@ -489,7 +503,7 @@ function LayerAppearance({ layer, updateLayer }: {
                 onChange={(v, record) => updateLayer(layer.id, { backgroundOpacity: v / 100 }, record)} />
               {layer.type === "text" && (
                 <>
-                  <NumberField label="Padding" unit="mm" min={0} max={30} step={5}
+                  <LengthField label="Padding" min={0} max={30} step={5}
                     value={layer.backgroundPadding ?? 0}
                     onChange={backgroundPadding => {
                       const styled = { ...layer, backgroundPadding };
@@ -506,7 +520,7 @@ function LayerAppearance({ layer, updateLayer }: {
             </>
           )}
           {key === "outlineColor" && layer.type === "text" && (
-            <NumberField label="Outline width" unit="mm" min={0} step={1}
+            <LengthField label="Outline width" min={0} step={1}
               value={layer.outlineWidth ?? 2}
               onChange={outlineWidth => updateLayer(layer.id, { outlineWidth })} />
           )}
@@ -613,7 +627,7 @@ function TextStylePanel({ layer, updateLayer }: {
           const box = fitTextTransformToContent({ ...current, fontFamily });
           return { ...current, fontFamily, transform: { ...current.transform, ...box } };
         })} />
-        <NumberField label="Font size" unit="mm" value={textFontSizeMm(layer.fontSize)} min={2} step={0.5} onChange={size => fit({ fontSize: size / MM_PER_FONT_UNIT })} />
+        <LengthField label="Font size" value={textFontSizeMm(layer.fontSize)} min={2} step={0.5} onChange={size => fit({ fontSize: size / MM_PER_FONT_UNIT })} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="min-w-0 space-y-1">
@@ -643,12 +657,6 @@ function TextStylePanel({ layer, updateLayer }: {
               pressed={layer.align === align} onClick={() => updateLayer(layer.id, { align })} />
           ))}
         </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <NumberField icon={ArrowUpDown} label="Line spacing" value={layer.lineHeight ?? 1.2}
-          min={1.2} max={2.4} step={0.05} unit="×" onChange={lineHeight => fit({lineHeight})} />
-        <NumberField icon={ArrowLeftRight} label="Letter spacing" value={layer.letterSpacing ?? 0}
-          min={-2} max={20} unit="mm" onChange={letterSpacing => fit({letterSpacing})} />
       </div>
     </div>
   );

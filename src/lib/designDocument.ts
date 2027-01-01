@@ -22,6 +22,8 @@ export type PrintTransform = {
 };
 
 export type PrintLayerBase = {
+  /** The designer accepted clipping at this placement. */
+  allowOverhang?: boolean;
   locked?: boolean;
   backgroundColor?: string;
   backgroundOpacity?: number;
@@ -194,7 +196,8 @@ export function nextZIndex(layers: PrintLayer[]): number {
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "image/avif"];
 export const IMAGE_LIMIT_MB = 10;
 export const IMAGE_START_MM = 180;
-export const PNG_PIXELS_PER_MM = 3;
+export const PRINT_PPI = 300;
+export const PNG_PIXELS_PER_MM = PRINT_PPI / 25.4;
 
 export function fitImageToMm(
   naturalW: number,

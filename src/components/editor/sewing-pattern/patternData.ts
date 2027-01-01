@@ -122,6 +122,12 @@ export function piecesForId(id: string): PatternPieceData[] {
 
 export const PX_PER_CM = 9;
 export const MM_PER_CM = 10;
+export const MM_PER_UNIT: Record<PatternUnit, number> = { mm: 1, cm: MM_PER_CM, in: 25.4 };
+
+/** One grid interval equals one minor ruler tick. */
+export function rulerIntervalCm(unit: PatternUnit) {
+  return unit === "in" ? 2 * MM_PER_UNIT.in / MM_PER_CM : 5;
+}
 
 export function formatPieceSize(
   widthCm: number,

@@ -16,6 +16,7 @@ type SewingPatternPanelProps = {
   focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   className?: string;
   thumbnail?: boolean;
+  onPlacementEnd?: (id: string) => void;
   fabricColor: string;
   pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
@@ -45,6 +46,7 @@ function SewingPatternPanelInner({
   focusLayerRequest,
   className,
   thumbnail,
+  onPlacementEnd,
   fabricColor,
   pieceColors,
   colorMode,
@@ -61,6 +63,7 @@ function SewingPatternPanelInner({
         {!thumbnail && <PatternRulers />}
         <PatternCanvas
           thumbnail={thumbnail}
+          onPlacementEnd={onPlacementEnd}
           fitRequest={fitRequest}
           focusLayerRequest={focusLayerRequest}
           fabricColor={fabricColor}

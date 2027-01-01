@@ -42,14 +42,14 @@ const exportOptions: ExportOption[] = [
     id: "print-zip",
     title: "Print files (ZIP)",
     description:
-      "Each pattern piece as a grouped SVG and a PNG, named as on the pattern, plus each print separately and the spec sheet, for a print shop",
+      "SVG and 150–300 PPI PNG files for each pattern piece and print, plus the spec sheet",
     icon: Printer,
   },
   {
     id: "sublimation-zip",
     title: "Sublimation panels (ZIP)",
     description:
-      "SVG and PNG panels with extra fabric around the edges for all-over heat printing",
+      "SVG and 150–300 PPI PNG panels with extra fabric around the edges for all-over heat printing",
     icon: Shirt,
   },
   {

@@ -31,7 +31,6 @@ import {
   type ShapePrintLayer,
   type TextPrintLayer,
 } from "@/lib/designDocument";
-import { transferGarmentDesign, type GarmentDesign } from "@/lib/transferGarmentDesign";
 import { loadDraftFonts } from "@/lib/jerseyFonts";
 import { draftKeyForModel, loadLocalDraft, storeLocalDraft } from "@/lib/localDraft";
 import { piecesForModel, ALL_PATTERN_PIECES, MM_PER_CM } from "./sewing-pattern/patternData";
@@ -67,7 +66,7 @@ function mirrorSleeveTransform(layer: PrintLayer, destination: PatternPieceId) {
 const HISTORY_CAP = 50;
 
 type DesignAction =
-  | { type: "reset"; defaults: DesignReducerState }
+  | { type: "reset"; defaults: DesignReducerState; fresh: boolean }
   | { type: "addLayer"; layer: PrintLayer; recordHistory?: boolean }
   | {
       type: "updateLayer";
@@ -87,9 +86,9 @@ type DesignAction =
   | { type: "setLayers"; layers: PrintLayer[]; selectedLayerId?: string | null }
   | { type: "appearance"; patch: Partial<DesignAppearance>; recordHistory: boolean }
   | { type: "restoreDraft"; draft: HistoryBundle }
-  | { type: "syncModel"; design: GarmentDesign; initial: boolean }
   | { type: "undo" }
   | { type: "redo" }
+  | { type: "acceptClipping"; ids: string[] }
   | { type: "commitHistory" };
 
 type HistoryBundle = Pick<DesignLayersState, "layers" | "selectedLayerId"> & { appearance: DesignAppearance };
@@ -102,7 +101,8 @@ function sameDraft(a: Draft | null, b: Draft | null) {
 
 function snapshot(state: DesignReducerState): HistoryBundle {
   return {
-    layers: state.layers.map((l) => ({ ...l, transform: { ...l.transform } })),
+    // Immutable layer references let undo return to the exact saved revision.
+    layers: state.layers,
     selectedLayerId: state.selectedLayerId,
     appearance: state.appearance,
   };
@@ -114,10 +114,7 @@ function applySnapshot(
 ): DesignReducerState {
   return {
     ...state,
-    layers: snap.layers.map((l) => ({
-      ...l,
-      transform: { ...l.transform },
-    })) as PrintLayer[],
+    layers: snap.layers,
     selectedLayerId: snap.selectedLayerId,
     activePieceId: snap.layers.find(layer => layer.id === snap.selectedLayerId)?.pieceId ?? state.activePieceId,
     appearance: snap.appearance,
@@ -143,6 +140,14 @@ function withHistory(
   return { ...state, ...next, past, future: [], gestureStart: undefined };
 }
 
+function checkPlacementChange(before: PrintLayer, after: PrintLayer) {
+  if (!before.allowOverhang) return after;
+  const a = before.transform, b = after.transform;
+  if (before.pieceId === after.pieceId && a.xMm === b.xMm && a.yMm === b.yMm &&
+      a.widthMm === b.widthMm && a.heightMm === b.heightMm && a.rotationDeg === b.rotationDeg) return after;
+  return { ...after, allowOverhang: undefined };
+}
+
 function designReducer(
   state: DesignReducerState,
   action: DesignAction,
@@ -155,18 +160,14 @@ function designReducer(
       if (JSON.stringify(appearance) === JSON.stringify(state.appearance)) return state;
       return withHistory(state, { ...state, appearance }, action.recordHistory);
     }
-    case "syncModel": {
-      const selected = action.design.layers.find(layer => layer.id === state.selectedLayerId);
-      const next = {
+    case "acceptClipping":
+      // Acknowledgement is local to this placement, outside the undo step for the drag.
+      return {
         ...state,
-        ...action.design,
-        selectedLayerId: selected?.id ?? null,
-        activePieceId: selected?.pieceId ?? state.activePieceId,
+        layers: state.layers.map(layer => action.ids.includes(layer.id) ? { ...layer, allowOverhang: true } : layer),
       };
-      return action.initial ? next : withHistory(state, next, true);
-    }
     case "reset":
-      return action.defaults;
+      return action.fresh ? action.defaults : withHistory(state, action.defaults, true);
     case "restoreDraft":
       return { ...applySnapshot(state, action.draft), past: [], future: [] };
 
@@ -186,7 +187,8 @@ function designReducer(
     case "updateLayer": {
       const source = state.layers.find(l => l.id === action.id);
       if (!source) return state;
-      const updated = typeof action.patch === "function" ? action.patch(source) : { ...source, ...action.patch } as PrintLayer;
+      const updated = checkPlacementChange(source, typeof action.patch === "function"
+        ? action.patch(source) : { ...source, ...action.patch } as PrintLayer);
       const broken = source.pieceId !== updated.pieceId;
       // Mirroring shares artwork and placement, never the other row's identity
       // or visibility. A locked partner cannot be edited indirectly.
@@ -198,8 +200,9 @@ function designReducer(
         if (other.id === source.id) return unlink ? { ...updated, sleeveSyncId: undefined } : updated;
         if (!source.sleeveSyncId || other.sleeveSyncId !== source.sleeveSyncId || localOnly) return other;
         if (unlink) return { ...other, sleeveSyncId: undefined };
-        return {
+        return checkPlacementChange(other, {
           ...updated,
+          allowOverhang: other.allowOverhang,
           id: other.id,
           pieceId: other.pieceId,
           zIndex: other.zIndex,
@@ -207,7 +210,7 @@ function designReducer(
           visible: other.visible,
           locked: other.locked,
           transform: mirrorSleeveTransform(updated, other.pieceId),
-        };
+        });
       });
       return withHistory(state, { ...state, layers }, record);
     }
@@ -268,7 +271,7 @@ function designReducer(
         return withHistory(state, { ...state, layers }, true);
       }
       const syncId = createLayerId();
-      const copy = { ...source, id: createLayerId(), sleeveSyncId: syncId,
+      const copy = { ...source, allowOverhang: undefined, id: createLayerId(), sleeveSyncId: syncId,
         pieceId: destination,
         zIndex: nextZIndex(state.layers), transform: mirrorSleeveTransform(source, destination) } as PrintLayer;
       const layers = [...state.layers.map(l => l.id === source.id ? { ...l, sleeveSyncId: syncId } : l), copy];
@@ -288,6 +291,7 @@ function designReducer(
       const offset = action.offsetMm ?? 8;
       const copy = {
         ...source,
+        allowOverhang: undefined,
         id: createLayerId(),
         sleeveSyncId: undefined,
         locked: false,
@@ -362,13 +366,13 @@ const initialState: DesignReducerState = {
 };
 
 export type EditorDesignContextValue = {
-  hasDesign: boolean;
   patternPieces: typeof ALL_PATTERN_PIECES;
   layerSelectionToken: number;
   pieceSelectionToken: number;
   appearance: DesignAppearance;
   updateAppearance: (patch: Partial<DesignAppearance>) => void;
-  saveStatus: "loading" | "saving" | "saved" | "error";
+  saveStatus: "loading" | "new" | "unsaved" | "saving" | "saved" | "error";
+  clearDesign: (fresh: boolean) => void;
   saveDraft: () => void;
   imageImportStatus: string | null;
   layers: PrintLayer[];
@@ -413,6 +417,7 @@ export type EditorDesignContextValue = {
   clearImageImportStatus: () => void;
   undo: () => void;
   redo: () => void;
+  acceptClipping: (ids: string[]) => void;
   commitHistory: () => void;
   setLayers: (layers: PrintLayer[], selectedLayerId?: string | null) => void;
   layerMeta: (layer: PrintLayer) => string;
@@ -423,12 +428,10 @@ const EditorDesignContext = createContext<EditorDesignContextValue | null>(
   null,
 );
 
-export function EditorDesignProvider({ children, modelId, active = true, incoming, resetVersion = 0 }: {
-  resetVersion?: number;
+export function EditorDesignProvider({ children, modelId, active = true }: {
   children: ReactNode;
   modelId?: string;
   active?: boolean;
-  incoming?: GarmentDesign | null;
 }) {
   const patternPieces = piecesForModel(modelId);
   const draftKey = draftKeyForModel(modelId);
@@ -445,13 +448,9 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
   });
 
   const [defaults] = useState(state);
-  const blankAppearance = defaults.appearance;
   const lastReset = useRef(0);
-  const emptyDraft = useRef(false);
-  const appliedTransfer = useRef<GarmentDesign | null>(null);
   const [imageImportStatus, setImageImportStatus] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
-  const [draftReady, setDraftReady] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<EditorDesignContextValue["saveStatus"]>("loading");
   const lastSaved = useRef<Draft | null>(null);
   const currentDraft = useRef<Draft | null>(null);
   const pendingSave = useRef<Draft | null>(null);
@@ -467,21 +466,22 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
 
   const saveDraft = useCallback(() => {
     const draft = currentDraft.current;
-    if (!draft || pendingSave.current === draft) return;
+    if (!draft || pendingSave.current) return;
+    setSaveStatus("saving");
     pendingSave.current = draft;
     const complete = () => {
       if (pendingSave.current !== draft) return;
       pendingSave.current = null;
       lastSaved.current = draft;
-      if (currentDraft.current === draft) setSaveStatus("saved");
+      setSaveStatus(sameDraft(currentDraft.current, draft) ? "saved" : "unsaved");
     };
     const failed = () => {
       if (pendingSave.current !== draft) return;
       pendingSave.current = null;
-      if (currentDraft.current === draft) setSaveStatus("error");
+      setSaveStatus("error");
     };
     try {
-      // Serialize once after a burst of edits, not on every frame of a drag.
+      // Serialize the exact design requested by this Save click.
       const write = storeLocalDraft(JSON.stringify(draft), draftKey);
       if (write) void write.then(complete, failed);
       else complete();
@@ -490,29 +490,21 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
     }
   }, [draftKey]);
 
-  // Both providers stay mounted. Invalidate outstanding imports and draft reads
-  // before saving the blank designs, including the inactive garment's trims.
-  useLayoutEffect(() => {
-    if (lastReset.current === resetVersion) return;
-    lastReset.current = resetVersion;
-    appliedTransfer.current = null;
+  const clearDesign = useCallback((fresh: boolean) => {
+    // Invalidate any image still being decoded for the previous design.
+    lastReset.current++;
     editGesture.current = false;
-    emptyDraft.current = true;
     setImageImportStatus(null);
-    dispatch({ type: "reset", defaults });
-    currentDraft.current = { version: 2, layers: defaults.layers, appearance: defaults.appearance };
-    setDraftReady(true);
-    saveDraft();
-  }, [resetVersion, defaults, saveDraft]);
+    dispatch({ type: "reset", defaults, fresh });
+    setSaveStatus("unsaved");
+  }, [defaults]);
 
   useEffect(() => {
-    if (lastReset.current) return;
     let canceled = false;
     async function restore() {
       try {
         const raw = await loadLocalDraft(draftKey);
         if (canceled || lastReset.current) return;
-        emptyDraft.current = raw === null;
         if (raw) {
           const draft = JSON.parse(raw);
           if (![1, 2].includes(draft.version) || !Array.isArray(draft.layers) ||
@@ -535,48 +527,28 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
           if (canceled || lastReset.current) return;
           dispatch({ type: "restoreDraft", draft: { ...draft, selectedLayerId: null } });
         }
-        setSaveStatus("saved");
+        setSaveStatus(raw ? "saved" : "new");
       } catch {
         if (canceled || lastReset.current) return;
         setSaveStatus("error");
       }
-      setDraftReady(true);
     }
     void restore();
     return () => { canceled = true; };
   }, [draftKey, patternPieces]);
 
-  // Wait for the target draft so its private pieces are available. Apply a
-  // switch once, even under Strict Mode or when the user clears all artwork.
+  // Keep working edits in memory. Only the explicit Save action writes a draft.
   useLayoutEffect(() => {
-    if (!draftReady || !active || !incoming || !modelId || appliedTransfer.current === incoming) return;
-    appliedTransfer.current = incoming;
-    const initial = emptyDraft.current && !state.layers.length &&
-      !state.past.length && !state.future.length && !state.gestureStart;
-    const design = transferGarmentDesign(incoming, modelId, state, initial);
-    if (design.layers !== state.layers || design.appearance !== state.appearance) {
-      dispatch({ type: "syncModel", design, initial });
-    }
-  }, [active, draftReady, incoming, modelId, state]);
-
-  useEffect(() => {
-    if (!draftReady) return;
+    if (saveStatus === "loading") return;
     const draft: Draft = { version: 2, layers: state.layers, appearance: state.appearance };
-    // The first render after recovery is already the stored version. This also
-    // keeps an unreadable stored copy intact until an explicit save or edit.
-    if (!currentDraft.current) {
-      currentDraft.current = lastSaved.current = draft;
-      return;
-    }
+    if (sameDraft(currentDraft.current, draft)) return;
+    if (!currentDraft.current && saveStatus === "saved") lastSaved.current = draft;
     currentDraft.current = draft;
-    if (!pendingSave.current && sameDraft(draft, lastSaved.current)) {
-      queueMicrotask(() => setSaveStatus("saved"));
-      return;
-    }
-    queueMicrotask(() => setSaveStatus("saving"));
-    const timer = window.setTimeout(saveDraft, 450);
-    return () => window.clearTimeout(timer);
-  }, [draftReady, state.layers, state.appearance, saveDraft]);
+    if (pendingSave.current || saveStatus === "error") return;
+    const blank = !lastSaved.current && draft.layers === defaults.layers && draft.appearance === defaults.appearance;
+    const next = blank ? "new" : sameDraft(draft, lastSaved.current) ? "saved" : "unsaved";
+    if (saveStatus !== next) queueMicrotask(() => setSaveStatus(next));
+  }, [state.layers, state.appearance, saveStatus, defaults]);
 
   useEffect(() => {
     const begin = (event: PointerEvent) => {
@@ -589,36 +561,25 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
       editGesture.current = false;
     };
     const leave = (event: BeforeUnloadEvent) => {
-      if (!pendingSave.current && sameDraft(currentDraft.current, lastSaved.current)) return;
-      saveDraft();
-      if (pendingSave.current || !sameDraft(currentDraft.current, lastSaved.current)) {
-        event.preventDefault();
-        event.returnValue = true;
-      }
+      const draft = currentDraft.current;
+      if (!draft || (!pendingSave.current && (sameDraft(draft, lastSaved.current) ||
+          (!lastSaved.current && draft.layers === defaults.layers && draft.appearance === defaults.appearance)))) return;
+      event.preventDefault();
+      event.returnValue = true;
     };
     document.addEventListener("pointerdown", begin, true);
     document.addEventListener("pointerup", end, true);
     window.addEventListener("blur", end);
     document.addEventListener("pointercancel", end, true);
-    const flushDraft = () => {
-      if (pendingSave.current || !sameDraft(currentDraft.current, lastSaved.current)) saveDraft();
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") flushDraft();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("pagehide", flushDraft);
     window.addEventListener("beforeunload", leave);
     return () => {
       document.removeEventListener("pointerdown", begin, true);
       document.removeEventListener("pointerup", end, true);
       window.removeEventListener("blur", end);
       document.removeEventListener("pointercancel", end, true);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("pagehide", flushDraft);
       window.removeEventListener("beforeunload", leave);
     };
-  }, [saveDraft, beginEditGesture]);
+  }, [defaults, beginEditGesture]);
 
   useEffect(() => {
     if (!active) return;
@@ -913,13 +874,11 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
   const value = useMemo<EditorDesignContextValue>(
     () => ({
       patternPieces,
-      // A deliberate clear or undo-to-empty is authoritative on the next switch.
-      hasDesign: state.layers.length > 0 || state.appearance !== blankAppearance ||
-        !!state.past.length || !!state.future.length || !!state.gestureStart,
       layerSelectionToken: state.layerSelectionToken,
       pieceSelectionToken: state.pieceSelectionToken,
       appearance: state.appearance,
       updateAppearance,
+      clearDesign,
       saveStatus,
       imageImportStatus,
       clearImageImportStatus: () => setImageImportStatus(null),
@@ -950,6 +909,7 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
       importImageFile,
       undo: () => dispatch({ type: "undo" }),
       redo: () => dispatch({ type: "redo" }),
+      acceptClipping: ids => dispatch({ type: "acceptClipping", ids }),
       commitHistory: () => {
         if (transformRafRef.current) {
           cancelAnimationFrame(transformRafRef.current);
@@ -978,13 +938,13 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
       layerTitle,
     }),
     [
-      blankAppearance,
       patternPieces,
       state.layers,
       state.appearance,
       state.pieceSelectionToken,
       state.layerSelectionToken,
       updateAppearance,
+      clearDesign,
       saveStatus,
       imageImportStatus,
       saveDraft,

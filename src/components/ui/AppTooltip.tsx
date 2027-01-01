@@ -16,7 +16,7 @@ export function AppTooltip() {
     let anchor: Element | null = null;
     let timer: number | undefined;
     let lastClose = -Infinity;
-    // An autosave can finish while the pointer stays on the same control.
+    // A save can finish while the pointer stays on the same control.
     const labelChanges = new MutationObserver(() => {
       if (anchor && !tip.hidden) show(anchor);
     });

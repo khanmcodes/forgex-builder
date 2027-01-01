@@ -4,26 +4,17 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import Image from "next/image";
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Check, ChevronDown, LayoutDashboard, LoaderCircle, FileWarning, RotateCcw, Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, FilePlus2, FileWarning, RotateCcw, Moon, Redo2, Save, SaveCheck, Sun, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import type { ViewMode } from "./EditorWorkspace";
 import { ExportMenu } from "./ExportMenu";
 import { AVAILABLE_MODELS, formatModelSubtitle } from "./modelCatalog";
 
-const layouts = [
-  { id: "classic", name: "Classic", description: "Tools left, pattern and 3D side by side" },
-  { id: "focus", name: "Pattern focus", description: "Layers left, tools right, tap to swap views" },
-  { id: "mirror", name: "Right tools", description: "3D left, pattern in the middle" },
-  { id: "preview", name: "3D focus", description: "Large 3D view with a pattern inset" },
-] as const;
-
-export type WorkspaceLayout = (typeof layouts)[number]["id"];
+export type WorkspaceLayout = "classic" | "focus" | "mirror" | "preview";
 
 type TopHeaderProps = {
-  layout: WorkspaceLayout;
-  onLayoutChange: (layout: WorkspaceLayout) => void;
-  onReset: () => void;
+  onReset: (newDesign: boolean) => void;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   selectedModelId: string;
@@ -33,7 +24,7 @@ type TopHeaderProps = {
   onUndo: () => void;
   onRedo: () => void;
   onSave?: () => void;
-  saveStatus: "loading" | "saving" | "saved" | "error";
+  saveStatus: "loading" | "new" | "saving" | "saved" | "unsaved" | "error";
   exportBusy?: boolean;
   visualExportReason?: string;
   onExport: (exportId: string) => void;
@@ -46,15 +37,15 @@ const viewModes: { id: ViewMode; label: string }[] = [
 ];
 
 const draftMessages = {
+  new: "Save design on this device",
+  unsaved: "Click to save changes",
   loading: "Restoring draft…",
   saving: "Saving on this device…",
-  saved: "Saved on this device",
+  saved: "All changes saved",
   error: "Draft could not be saved. Retry saving",
 };
 
 export function TopHeader({
-  layout,
-  onLayoutChange,
   onReset,
   viewMode,
   onViewModeChange,
@@ -70,7 +61,6 @@ export function TopHeader({
   visualExportReason,
   onExport,
 }: TopHeaderProps) {
-  const [layoutOpen, setLayoutOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const model = AVAILABLE_MODELS.find(option => option.id === selectedModelId) ?? AVAILABLE_MODELS[0];
   const { theme, toggleTheme } = useTheme();
@@ -123,40 +113,35 @@ export function TopHeader({
           </PopoverContent>
         </Popover>
 
-        <Popover open={layoutOpen} onOpenChange={setLayoutOpen} modal={false}>
-          <PopoverTrigger type="button" aria-label="Choose workspace layout" disabled={exportBusy}
-            className="bb-button bb-quiet flex shrink-0 items-center gap-1.5 px-2 py-2 text-[13px]">
-            <LayoutDashboard size={17} />
-            <span className="max-[1199px]:hidden">Layout</span>
-            <ChevronDown size={14} className={cn("text-bb-muted transition-transform", layoutOpen && "rotate-180")} />
-          </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={8} aria-label="Layout options" data-keep-layer-selection
-            className="w-[min(304px,calc(100vw-1rem))] max-h-[var(--available-height)] gap-1 overflow-y-auto rounded-xl bg-bb-panel p-1.5 shadow-xl ring-bb-border">
-            {layouts.map(option => (
-              <button key={option.id} type="button" aria-pressed={layout === option.id}
-                className="bb-button flex w-full items-center gap-3 rounded-lg p-2 text-left"
-                onClick={() => { setLayoutOpen(false); onLayoutChange(option.id); }}>
-                <span aria-hidden className="bb-layout-diagram" data-layout={option.id}>
-                  <span /><span /><span />
-                </span>
-                <span className="flex-1">
-                  <span className="block text-[13px] font-semibold text-bb-text">{option.name}</span>
-                  <span className="block text-xs leading-4 text-bb-muted">{option.description}</span>
-                </span>
-                {layout === option.id && <Check size={16} className="text-bb-accent" />}
-              </button>
-            ))}
-          </PopoverContent>
-        </Popover>
-
-        <button type="button" onClick={onSave} disabled={saveStatus === "loading"}
-          aria-label={draftMessages[saveStatus]} aria-busy={saving}
-          className="bb-button bb-quiet grid size-9 shrink-0 place-items-center">
+        <Dialog>
+          <DialogTrigger type="button" aria-label="New design" data-tooltip="New design" disabled={exportBusy || saving}
+            className="bb-button bb-quiet grid size-9 shrink-0 place-items-center">
+            <FilePlus2 size={18} aria-hidden />
+          </DialogTrigger>
+          <DialogContent data-keep-layer-selection showCloseButton={false} className="bg-bb-panel p-5 text-bb-text ring-bb-border">
+            <DialogTitle className="text-lg font-semibold">Start a new design?</DialogTitle>
+            <DialogDescription className="text-sm leading-5 text-bb-muted">
+              Start with a blank {model.label} and a fresh undo history. Unsaved changes will be lost.
+              Your saved design stays on this device until you press Save to replace it.
+            </DialogDescription>
+            <div className="mt-1 flex justify-end gap-2">
+              <DialogClose className="bb-button bb-surface-button px-4 py-2">Cancel</DialogClose>
+              <DialogClose className="bb-button bb-primary px-4 py-2" onClick={() => onReset(true)}>New design</DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>
+        <span className="inline-flex" data-tooltip={saveStatus === "saved" ? draftMessages.saved : undefined}>
+        <button type="button" onClick={onSave} disabled={saving || saveStatus === "saved"}
+          aria-label="Save design" data-tooltip={draftMessages[saveStatus]} aria-busy={saving}
+          className="disabled:pointer-events-none bb-button bb-quiet relative grid size-9 shrink-0 place-items-center">
           {saving ? <LoaderCircle aria-hidden size={17} className="motion-safe:animate-spin" />
             : saveStatus === "error" ? <FileWarning aria-hidden size={17} className="text-[var(--bb-danger)]" />
+            : saveStatus === "saved" ? <SaveCheck aria-hidden size={17} />
             : <Save aria-hidden size={17} />}
+          {saveStatus === "unsaved" && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-bb-accent" />}
           <span role="status" className="sr-only">{draftMessages[saveStatus]}</span>
         </button>
+        </span>
       </div>
 
       <div className="bb-view-modes flex items-center gap-2">
@@ -203,18 +188,18 @@ export function TopHeader({
           <Redo2 className="h-5 w-5" />
         </IconButton>
         <Dialog>
-          <DialogTrigger type="button" aria-label="Reset design" disabled={exportBusy || saveStatus === "loading"}
+          <DialogTrigger type="button" aria-label="Reset design" disabled={exportBusy || saving}
             className="bb-button bb-quiet grid size-9 place-items-center">
             <RotateCcw size={19} />
           </DialogTrigger>
           <DialogContent data-keep-layer-selection showCloseButton={false} className="bg-bb-panel p-5 text-bb-text ring-bb-border">
             <DialogTitle className="text-lg font-semibold">Reset design?</DialogTitle>
             <DialogDescription className="text-sm leading-5 text-bb-muted">
-              Both the T-shirt and hoodie will return to their defaults. This removes all edits from both saved drafts, including artwork on individual parts. You can’t undo this.
+              This clears the current artwork and fabric changes. You can undo the reset. Your saved design only changes when you press Save.
             </DialogDescription>
             <div className="mt-1 flex justify-end gap-2">
               <DialogClose className="bb-button bb-surface-button px-4 py-2">Cancel</DialogClose>
-              <DialogClose className="bb-button bb-primary px-4 py-2" onClick={onReset}>Reset design</DialogClose>
+              <DialogClose className="bb-button bb-primary px-4 py-2" onClick={() => onReset(false)}>Reset design</DialogClose>
             </div>
           </DialogContent>
         </Dialog>

@@ -1,18 +1,21 @@
 "use client";
 
 import { Activity, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Layers, PanelLeftClose } from "lucide-react";
+import { TriangleAlert, Layers, PanelLeftClose } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { layerTitle } from "@/lib/designDocument";
+import { needsStitchReview } from "./sewing-pattern/printBounds";
 import type { GarmentPreviewView } from "@/lib/garmentPreview";
 import type { PlaceAtPreset } from "@/lib/placeAtPresets";
-import type { GarmentDesign } from "@/lib/transferGarmentDesign";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
 import { LayersSection } from "./sidebar/LayersSection";
-import { TopHeader, type WorkspaceLayout } from "./TopHeader";
+import { TopHeader } from "./TopHeader";
 import { WorkspaceStage } from "./WorkspaceStage";
 import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
 import { Preview3DPanel } from "./preview-3d/Preview3DPanel";
 import { SidebarResizer } from "./sidebar/SidebarResizer";
 import { DesignSidebar, type EditorTool } from "./sidebar/DesignSidebar";
+import { useSelectedModel } from "./editorPreferences";
 import { AVAILABLE_MODELS, DEFAULT_MODEL_ID } from "./modelCatalog";
 import { DEFAULT_PREVIEW_SCENE } from "@/lib/previewSceneSettings";
 import { subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus } from "@/lib/previewExportBridge";
@@ -52,24 +55,11 @@ function isCompactLayout() {
 }
 
 export function EditorWorkspace() {
-  const [selectedModelId, setSelectedModelId] = useState(DEFAULT_MODEL_ID);
-  const [incoming, setIncoming] = useState<GarmentDesign | null>(null);
-  const [layout, setLayout] = useState<WorkspaceLayout>("classic");
-  const [resetVersion, setResetVersion] = useState(0);
-  function resetDesign() {
-    setIncoming(null);
-    setResetVersion(value => value + 1);
-  }
-  function switchModel(id: string, design: GarmentDesign | null) {
-    if (id === selectedModelId) return;
-    setIncoming(design);
-    setSelectedModelId(id);
-  }
+  const [selectedModelId, setSelectedModelId] = useSelectedModel();
   // Keep each design and undo stack alive, but mount only one WebGL scene.
   return AVAILABLE_MODELS.map(({ id }) => (
-    <EditorDesignProvider key={id} modelId={id} resetVersion={resetVersion} active={selectedModelId === id}
-      incoming={selectedModelId === id ? incoming : null}>
-      {selectedModelId === id && <EditorWorkspaceInner layout={layout} onLayoutChange={setLayout} onReset={resetDesign} selectedModelId={id} onModelChange={switchModel} />}
+    <EditorDesignProvider key={id} modelId={id} active={selectedModelId === id}>
+      {selectedModelId === id && <EditorWorkspaceInner selectedModelId={id} onModelChange={setSelectedModelId} />}
     </EditorDesignProvider>
   ));
 }
@@ -81,20 +71,17 @@ function viewForPiece(id: string): GarmentPreviewView {
   return id.endsWith("back") ? "back" : "front";
 }
 
-function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayoutChange, onReset }: {
-  layout: WorkspaceLayout;
-  onLayoutChange: (layout: WorkspaceLayout) => void;
-  onReset: () => void;
+function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
   selectedModelId: string;
-  onModelChange: (id: string, design: GarmentDesign | null) => void;
+  onModelChange: (id: string) => void;
 }) {
   const {
-    hasDesign,
     layers,
     appearance,
     updateAppearance,
     saveStatus,
     saveDraft,
+    clearDesign,
     imageImportStatus,
     clearImageImportStatus,
     patternSide,
@@ -104,6 +91,8 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
     canRedo,
     selectLayer,
     selectedLayerId,
+    acceptClipping,
+    patternPieces,
     layerSelectionToken,
     pieceSelectionToken,
     selectedLayer,
@@ -192,7 +181,8 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
   const editingArtwork = activeTool === "text" || activeTool === "image";
   const toolsView = editingArtwork || inspectingPiece || previewStatus === "unavailable" ? "sewing" : "3d";
   const expanded = compact ? toolsOpen : !collapsed;
-  const inset = layout === "focus" || layout === "preview";
+  const layout = "classic";
+  const inset = false;
   const visibleMode = compact && toolsOpen && viewMode === "split" && !inset ? toolsView : viewMode;
 
   function changeView(mode: ViewMode) {
@@ -348,13 +338,32 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
       if (compact) setToolsOpen(true);
       setActivePieceId(layer.pieceId);
       selectPreviewView(viewForPiece(layer.pieceId));
-      if (viewMode === "3d" || layout === "preview") {
-        if (layout === "preview") onLayoutChange("focus");
+      if (viewMode === "3d") {
         setViewMode("split");
       }
       if (focus) setFocusLayerRequest(previous => ({ id: layer.id, token: (previous?.token ?? 0) + 1 }));
     },
   };
+
+  // The last pointer move may still be coalesced when the gesture ends.
+  // Review the committed transforms, including any linked sleeve partner.
+  const [review, setReview] = useState<{ layerId: string } | { exportId: string } | null>(null);
+  const checkPlacement = useCallback((layerId: string) => setReview({ layerId }), []);
+  const moved = review && "layerId" in review ? layers.find(layer => layer.id === review.layerId) : null;
+  const issues = review ? layers.filter(layer => {
+    const affected = "exportId" in review || layer.id === review.layerId ||
+      (moved?.sleeveSyncId && moved.sleeveSyncId === layer.sleeveSyncId);
+    return affected && needsStitchReview(layer);
+  }) : [];
+  const issue = issues.find(item => item.id === moved?.id) ?? issues[0];
+  // A clean drop must not re-open the warning when the layer changes later.
+  if (review && !issue) setReview(null);
+
+  function requestExport(exportId: string) {
+    if (layers.some(needsStitchReview)) setReview({ exportId });
+    else void onExport(exportId);
+  }
+
 
   const showSewing = visibleMode === "sewing" || visibleMode === "split";
   const show3d = visibleMode === "3d" || visibleMode === "split";
@@ -369,15 +378,52 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
       onPointerDown={onWorkspacePointerDown}
     >
       <TurntableExportOverlay state={turntableOverlay} />
+      {review && issue && (
+        <Dialog open onOpenChange={open => { if (!open) setReview(null); }}>
+          <DialogContent data-keep-layer-selection showCloseButton={false}
+            className="gap-4 rounded-2xl bg-bb-panel p-5 text-bb-text shadow-xl ring-bb-border sm:max-w-[408px]">
+            <div className="flex items-start gap-3">
+              <div aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-bb-accent/10 text-bb-danger">
+                <TriangleAlert size={21} strokeWidth={1.8} />
+              </div>
+              <div className="min-w-0">
+                <DialogTitle className="text-base font-semibold leading-6">Artwork may be cut off</DialogTitle>
+                <DialogDescription className="mt-1 text-sm leading-5 text-bb-muted">
+                  Anything past the stitch line will be cropped on the finished garment.
+                </DialogDescription>
+              </div>
+            </div>
+            <ul className="max-h-[25dvh] divide-y divide-bb-border overflow-y-auto rounded-xl bg-bb-surface px-3">
+              {issues.map(item => (
+                <li key={item.id} className="flex min-w-0 items-center gap-2.5 py-2.5">
+                  <span aria-hidden className="size-2 shrink-0 rounded-full bg-bb-accent" />
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{layerTitle(item)}</span>
+                  <span className="text-xs text-bb-muted">{patternPieces.find(piece => piece.id === item.pieceId)?.label}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[13px] leading-5 text-bb-muted">
+              {issue.locked ? "Unlock the marked layer to move it." : "Choose Fix to move the marked artwork back inside the pattern."}
+              {" "}Ignore keeps {issues.length > 1 ? "all listed placements" : "this placement"}{"exportId" in review ? " and continues the export." : "."}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <DialogClose className="bb-button bb-surface-button min-h-10 px-5 text-sm" onClick={() => {
+                acceptClipping(issues.map(layer => layer.id));
+                setReview(null);
+                if ("exportId" in review) void onExport(review.exportId);
+              }}>Ignore</DialogClose>
+              <DialogClose className="bb-button bb-primary min-h-10 px-6 text-sm" onClick={() => {
+                setReview(null);
+                selectLayer(issue.id);
+                layerProps.onLayerSelect(issue, true);
+              }}>Fix</DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       <TopHeader
-        layout={layout}
-        onLayoutChange={next => {
-          if (layout === next) return;
-          onLayoutChange(next);
-          changeView("split");
-        }}
-        onReset={() => {
-          onReset();
+        onReset={fresh => {
+          clearDesign(fresh);
           setActiveTool("color");
           setFocusLayerRequest(null);
           setFitRequest(value => value + 1);
@@ -388,10 +434,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
         viewMode={visibleMode}
         onViewModeChange={changeView}
         selectedModelId={selectedModelId}
-        onModelChange={id => {
-          saveDraft();
-          onModelChange(id, hasDesign ? { layers, appearance } : null);
-        }}
+        onModelChange={onModelChange}
         canUndo={canUndo}
         canRedo={canRedo}
         onUndo={undo}
@@ -400,12 +443,11 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
         visualExportReason={visibleMode === "sewing" ? "Open Split or 3D to export visuals." : previewStatus !== "ready" ? "Visual exports require a working 3D preview." : undefined}
         saveStatus={saveStatus}
         onSave={saveDraft}
-        onExport={onExport}
+        onExport={requestExport}
       />
       {saveStatus === "error" && (
         <div role="alert" className="flex items-center justify-between gap-3 border-b border-bb-border bg-bb-panel px-4 py-2 text-sm text-bb-text">
-          <span>Draft storage is unavailable. Check browser storage or reduce image sizes before leaving.</span>
-          <button type="button" className="bb-button bb-surface-button shrink-0 px-3 py-2" onClick={saveDraft}>Retry save</button>
+          <span>Draft storage is unavailable. Check browser storage or reduce image sizes, then press Save to retry.</span>
         </div>
       )}
       {imageImportStatus && (
@@ -458,14 +500,15 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
         {expanded && <SidebarResizer panel="tools" detachedLayers={inset} />}
         <WorkspaceStage
           layoutId={layout}
-          onSwapInset={() => onLayoutChange(layout === "focus" ? "preview" : "focus")}
+          onSwapInset={() => {}}
           mode={visibleMode}
           onModeChange={changeView}
         >
           {/* Keep the pattern tool, units and viewport when a phone switches to 3D. */}
           <Activity mode={showSewing ? "visible" : "hidden"}>
             <SewingPatternPanel
-              thumbnail={visibleMode === "split" && layout === "preview"}
+              onPlacementEnd={checkPlacement}
+              thumbnail={false}
               fitRequest={fitRequest}
               focusLayerRequest={focusLayerRequest}
               className="min-w-0 flex-1"
@@ -479,7 +522,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayout
           </Activity>
           <Activity mode={show3d ? "visible" : "hidden"}>
             <Preview3DPanel
-              thumbnail={visibleMode === "split" && layout === "focus"}
+              thumbnail={false}
               onContinueIn2d={() => changeView("sewing")}
               className="min-w-0 flex-1"
               previewView={previewView}

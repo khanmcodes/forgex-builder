@@ -751,12 +751,12 @@ html[data-keyboard] .bb-editor[data-tools-open] .bb-inspector:has(textarea:focus
   .bb-editor-header { padding-inline: 6px; gap: 4px; }
 }
 @media (max-width: 639px) {
-  .bb-editor-header { grid-template-columns: auto auto auto minmax(0, 1fr); }
+  .bb-editor-header { grid-template-columns: auto auto auto auto minmax(0, 1fr); }
   .bb-brand { display: contents; }
-  .bb-brand > div:first-child { grid-area: 1 / 1 / 2 / 5; max-width: calc(100% - 226px); }
+  .bb-brand > div:first-child { grid-area: 1 / 1 / 2 / 6; max-width: calc(100% - 226px); }
   .bb-brand > button { grid-row: 2; min-height: 34px; }
-  .bb-header-actions { grid-area: 1 / 1 / 2 / 5; justify-self: end; }
-  .bb-view-modes { grid-area: 2 / 4; }
+  .bb-header-actions { grid-area: 1 / 1 / 2 / 6; justify-self: end; }
+  .bb-view-modes { grid-area: 2 / 5; }
   .bb-view-modes button { padding-inline: 4px; font-size: 12px; }
   .bb-header-actions > button { width: 33px; }
   .bb-editor-header .bb-export button:first-child { padding-inline: 6px; }
@@ -767,7 +767,53 @@ html[data-keyboard] .bb-editor[data-tools-open] .bb-inspector:has(textarea:focus
   .bb-editor-header { gap: 3px; padding-inline: 4px; }
   .bb-header-actions > button { width: 30px; }
 }
-@media (max-width: 359px), (500px <= width < 720px) and (max-height: 639px) {
+@media (max-width: 389px) {
+  .bb-brand > button.bb-quiet { width: 32px; }
+  .bb-editor-header { column-gap: 3px; }
+}
+@media (max-width: 389px), (500px <= width < 720px) and (max-height: 639px) {
   .bb-model-picker img { display: none; }
   .bb-brand .bb-model-picker { padding-inline: 7px; }
+}
+
+/* Keep all three workspace headers aligned. */
+.bb-stage .bb-pane-title,
+.bb-tools-title {
+  display: flex;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding-inline: 10px;
+}
+.bb-stage .bb-pane-title h2 { min-width: 0; }
+.bb-pane-title .bb-preview-angles {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bb-pane-title .bb-preview-angles > div {
+  flex-direction: row;
+  width: auto;
+  padding: 2px;
+  box-shadow: none;
+}
+.bb-pane-title .preview-view-button {
+  flex-direction: row;
+  width: auto;
+  min-width: 46px;
+  min-height: 32px;
+  height: 32px;
+  gap: 0;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 16px;
+}
+@container (width < 350px) {
+  .bb-pane-title:has(.bb-preview-angles) h2 { display: none; }
+  .bb-pane-title .preview-view-button { min-width: 36px; padding-inline: 5px; }
 }

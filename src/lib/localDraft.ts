@@ -49,7 +49,7 @@ export async function loadLocalDraft(key = KEY): Promise<string | null> {
   });
 }
 
-/** Small drafts can still be flushed synchronously during beforeunload. */
+/** Store an explicitly saved draft, falling back to IndexedDB for large images. */
 export function storeLocalDraft(raw: string, key = KEY): Promise<void> | void {
   // Once a large write starts, queue subsequent edits (including an undo to
   // a small design) on the same connection so the latest save wins.

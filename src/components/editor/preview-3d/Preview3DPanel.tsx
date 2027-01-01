@@ -11,7 +11,6 @@ import { RotateThreeDIcon } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/cn";
 import { getGlbUrlForModel } from "../modelCatalog";
 import type { GarmentPreviewView } from "@/lib/garmentPreview";
-import { PreviewPartIcon } from "./PreviewPartIcon";
 import type { CustomizePanel } from "@/lib/uvConfigurator/types";
 import { Preview3DSceneBridge } from "./Preview3DSceneBridge";
 
@@ -83,7 +82,12 @@ export function Preview3DPanel({
       data-keep-layer-selection
       className={cn("bb-preview-panel flex min-h-0 flex-col bg-bb-panel", className)}
     >
-      <PaneHeader view="3d" title="3D Preview" />
+      <PaneHeader view="3d" title="3D Preview">
+        <fieldset disabled={unavailable} hidden={status === "unavailable"} className="bb-preview-angles">
+          <ViewToggles previewView={view360 ? null : previewView}
+            onPreviewViewChange={onPreviewViewChange} />
+        </fieldset>
+      </PaneHeader>
 
       <div
         className="bb-preview-stage relative min-h-0 flex-1 overflow-hidden"
@@ -110,18 +114,6 @@ export function Preview3DPanel({
 
         <fieldset
           disabled={unavailable}
-          hidden={status === "unavailable"}
-          className="disabled:pointer-events-none disabled:opacity-40 bb-preview-angles absolute right-3 top-3 z-20 max-w-[calc(100%-1.5rem)]"
-        >
-          <ViewToggles
-            hoodie={selectedModelId === "hoodie"}
-            previewView={view360 ? null : previewView}
-            onPreviewViewChange={onPreviewViewChange}
-          />
-        </fieldset>
-
-        <fieldset
-          disabled={unavailable}
           className={status === "unavailable" ? "hidden" : "contents disabled:[&_button]:opacity-40 disabled:[&_button]:pointer-events-none"}
         >
           <PreviewControls
@@ -137,25 +129,22 @@ export function Preview3DPanel({
 }
 
 function ViewToggles({
-  hoodie,
   previewView,
   onPreviewViewChange,
 }: {
-  hoodie: boolean;
   previewView: GarmentPreviewView | null;
   onPreviewViewChange: (v: GarmentPreviewView) => void;
 }) {
   return (
-    <div role="group" aria-label="Preview angle" className="flex gap-0.5 rounded-xl border border-bb-border bg-bb-panel/95 p-1 shadow-sm backdrop-blur-md">
+    <div role="group" aria-label="Preview angle" className="flex gap-0.5 rounded-lg border border-bb-border bg-bb-surface p-0.5">
       {views.map((v) => (
         <button
           key={v.id}
           type="button"
           onClick={() => onPreviewViewChange(v.id)}
           aria-pressed={previewView === v.id}
-          className="bb-button bb-quiet preview-view-button flex min-w-12 flex-col items-center gap-1 px-2.5 py-2 text-[11px]"
+          className="bb-button bb-segment bb-quiet preview-view-button flex min-w-12 flex-col items-center gap-1 px-2.5 py-2 text-[11px]"
         >
-          <PreviewPartIcon view={v.id} hoodie={hoodie} />
           {v.label}
         </button>
       ))}

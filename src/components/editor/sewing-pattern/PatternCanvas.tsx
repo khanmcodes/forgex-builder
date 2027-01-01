@@ -6,6 +6,7 @@ import {
   cutHeightCm,
   formatPieceSize,
   MM_PER_CM,
+  rulerIntervalCm,
   patternSvgMetrics,
   type PatternPieceData,
 } from "./patternData";
@@ -50,6 +51,7 @@ import {
 
 type PatternCanvasProps = {
   thumbnail?: boolean;
+  onPlacementEnd?: (id: string) => void;
   fitRequest?: number;
   focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   fabricColor: string;
@@ -65,6 +67,7 @@ const subscribeToHydration = () => () => {};
 
 export function PatternCanvas({
   thumbnail,
+  onPlacementEnd,
   fitRequest,
   focusLayerRequest,
   fabricColor,
@@ -542,6 +545,7 @@ export function PatternCanvas({
           lastTextTapRef.current = null;
         }
         commitHistory();
+        if (origin && pt && movedMm > 0.01) onPlacementEnd?.(drag.layerId);
       }
       moveOriginRef.current = null;
       dragRef.current = null;
@@ -551,6 +555,7 @@ export function PatternCanvas({
     [
       beginTextEdit,
       commitHistory,
+      onPlacementEnd,
       flushViewport,
       layers,
       patternPointFromEvent,
@@ -651,7 +656,7 @@ export function PatternCanvas({
     viewportRef,
   ]);
 
-  const gridSize = Math.max(10, pxPerCm * 5 * liveViewport.renderScale);
+  const gridSize = Math.max(10, pxPerCm * rulerIntervalCm(unit) * liveViewport.renderScale);
 
   const resizeViewport = useEffectEvent((inspectorResized: boolean) => {
     const zoom = inspectorResized && selectedLayerId ? getViewportLive().zoom : 100;
@@ -825,6 +830,8 @@ export function PatternCanvas({
     [registerSheetElement],
   );
 
+  const selectionId = !thumbnail && activeTool === "select" ? selected?.id : undefined;
+
   // Zoom and pan only move the sheet. Reuse the SVG including its text
   // layout, print clips and uploaded images while the viewport changes.
   const artwork = useMemo(() => (
@@ -884,6 +891,7 @@ export function PatternCanvas({
             pieceYMm={y}
             layers={layers}
             patternSide={patternSide}
+            selectionId={selectionId}
             editingTextId={editingTextId}
           />
         );
@@ -891,7 +899,7 @@ export function PatternCanvas({
     </>
   ), [
     colorMode, fabricGradient, patternPieces, activePieceId, selectLayer, setActivePieceId,
-    pieceColors, fabricColor, unit, showAnnotations, layers, patternSide, editingTextId,
+    pieceColors, fabricColor, unit, showAnnotations, layers, patternSide, editingTextId, selectionId,
   ]);
 
   return (
@@ -983,6 +991,7 @@ export function PatternCanvas({
       </div>
       {!thumbnail && activeTool === "select" && selected && center && (
         <LayerSelection
+          onPlacementEnd={onPlacementEnd}
           key={selected.id}
           layer={selected}
           viewport={viewportRef}

@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  rulerIntervalCm,
   MM_PER_CM,
   PATTERN_PIECES, patternSvgMetrics,
   PX_PER_CM,
@@ -20,6 +21,7 @@ import {
   PATTERN_RULER_INSET_LEFT as RULER_INSET_LEFT,
   PATTERN_RULER_INSET_TOP as RULER_INSET_TOP,
 } from "@/lib/patternCoordinates";
+import { usePatternUnit } from "../editorPreferences";
 import { registerPatternToolController } from "./patternToolBridge";
 
 export type PatternTool = "select" | "image" | "text";
@@ -170,7 +172,7 @@ export function PatternViewportProvider({
   const [zoom, setZoom] = useState(PATTERN_ZOOM_DEFAULT);
   const [fitBaselineZoom, setFitBaselineZoom] = useState(100);
   const [pan, setPanState] = useState<PanState>({ x: 0, y: 0 });
-  const [unit, setUnit] = useState<PatternUnit>("cm");
+  const [unit, setUnit] = usePatternUnit();
   const [showAnnotationsInternal, setShowAnnotationsInternal] = useState(true);
   const showAnnotationsControlled = showAnnotationsProp !== undefined;
   const showAnnotations = showAnnotationsControlled
@@ -221,12 +223,12 @@ export function PatternViewportProvider({
     const chrome = viewportChromeRef.current;
     if (chrome) {
       chrome.style.backgroundPosition = `${x}px ${y}px`;
-      const grid = Math.max(10, PX_PER_CM * 5 * scale);
+      const grid = Math.max(10, PX_PER_CM * rulerIntervalCm(unit) * scale);
       chrome.style.setProperty("--pattern-dot-size", `${grid}px`);
     }
     setPanState(panRef.current);
     setZoom(zoomRef.current);
-  }, []);
+  }, [unit]);
 
   const scheduleCommit = useCallback((inFrame = false) => {
     const size = lastSize.current;
@@ -419,6 +421,7 @@ export function PatternViewportProvider({
       renderZoomPercent,
       pan,
       unit,
+      setUnit,
       showAnnotations,
       setShowAnnotations,
       activeTool,

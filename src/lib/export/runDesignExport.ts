@@ -3,7 +3,7 @@ import { zipSync, strToU8 } from "fflate";
 import type { PrintLayer } from "@/lib/designDocument";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
-import { sortLayersByZIndex, layerTitle, PNG_PIXELS_PER_MM } from "@/lib/designDocument";
+import { sortLayersByZIndex, layerTitle } from "@/lib/designDocument";
 import { downloadBlob, slugFilename } from "@/lib/export/download";
 import {
   buildFullPatternSheetSvg,
@@ -48,6 +48,8 @@ export type DesignExportHelpers = {
 const PRINT_BLEED_MM = 0;
 const SUBLIMATION_BLEED_MM = 8;
 
+const PRINT_RESOLUTION_NOTE = "PNG files are rendered at 300 PPI, or 150 PPI if a panel exceeds the browser’s canvas limit. Each file includes its print density.\n";
+
 function zipToBlob(files: Record<string, Uint8Array>) {
   const zipped = zipSync(files, { level: 6 });
   return new Blob([zipped], { type: "application/zip" });
@@ -83,7 +85,7 @@ async function addPieceFiles(
     const { w, h } = pieceSizeMm(pieceId);
     const totalW = w + bleedMm * 2;
     const totalH = h + bleedMm * 2;
-    const png = await svgStringToPngBlob(svg, totalW, totalH, PNG_PIXELS_PER_MM);
+    const png = await svgStringToPngBlob(svg, totalW, totalH);
     const pngBuf = new Uint8Array(await png.arrayBuffer());
     files[`${folder}/${label}/${label}.svg`] = strToU8(svg);
     files[`${folder}/${label}/${label}.png`] = pngBuf;
@@ -100,7 +102,7 @@ async function addPrintAssets(
     const svg = await embedJerseyFonts(standalonePrintLayerSvg(layer));
     files[`prints/${name}-${layer.id.slice(0, 8)}.svg`] = strToU8(svg);
     const { widthMm, heightMm } = layer.transform;
-    const png = await svgStringToPngBlob(svg, widthMm + 8, heightMm + 8, PNG_PIXELS_PER_MM);
+    const png = await svgStringToPngBlob(svg, widthMm + 8, heightMm + 8);
     files[`prints/${name}-${layer.id.slice(0, 8)}.png`] = new Uint8Array(
       await png.arrayBuffer(),
     );
@@ -125,6 +127,7 @@ async function exportPrintZip(snapshot: DesignExportSnapshot) {
   files["spec-sheet.pdf"] = new Uint8Array(await spec.arrayBuffer());
   files["README.txt"] = strToU8(
     "Forgex print package: each pattern piece (SVG+PNG), individual print files, and spec-sheet.pdf.\n" +
+    PRINT_RESOLUTION_NOTE +
     (snapshot.modelId === "hoodie" ? HOODIE_SCALE_NOTE : ""),
   );
   downloadBlob("forgex-print-files.zip", zipToBlob(files));
@@ -140,6 +143,7 @@ async function exportSublimationZip(snapshot: DesignExportSnapshot) {
   );
   files["README.txt"] = strToU8(
     `Sublimation panels include ${SUBLIMATION_BLEED_MM} mm bleed on each piece.\n` +
+    PRINT_RESOLUTION_NOTE +
     (snapshot.modelId === "hoodie" ? HOODIE_SCALE_NOTE : ""),
   );
   downloadBlob("forgex-sublimation-panels.zip", zipToBlob(files));

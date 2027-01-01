@@ -15,6 +15,7 @@ import {
   svgLetterSpacingValue,
 } from "@/lib/textLayerSvgShared";
 import { MM_PER_CM, ALL_PATTERN_PIECES } from "./patternData";
+import { needsStitchReview } from "./printBounds";
 import { buildPiecePath } from "./patternShapes";
 
 /**
@@ -92,6 +93,7 @@ function TextLayerSvg({
 }
 
 type PrintLayersOverlayProps = {
+  selectionId?: string;
   pieceId: PatternPieceId;
   pieceXMm: number;
   pieceYMm: number;
@@ -102,6 +104,7 @@ type PrintLayersOverlayProps = {
 };
 
 export function PrintLayersOverlay({
+  selectionId,
   pieceId,
   pieceXMm,
   pieceYMm,
@@ -136,6 +139,14 @@ export function PrintLayersOverlay({
           />
         ))}
       </g>
+      {/* Keep unresolved placement warnings visible even after deselection. */}
+      {pieceLayers.map(layer => {
+        if (layer.id === selectionId || !needsStitchReview(layer)) return null;
+        const { xMm, yMm, widthMm, heightMm, rotationDeg } = layer.transform;
+        return <rect key={layer.id} x={xMm} y={yMm} width={widthMm} height={heightMm}
+          transform={`rotate(${rotationDeg} ${xMm + widthMm / 2} ${yMm + heightMm / 2})`}
+          fill="none" stroke="#ef233c" strokeWidth={2} vectorEffect="non-scaling-stroke" />;
+      })}
     </g>
   );
 }

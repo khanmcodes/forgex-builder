@@ -2,7 +2,7 @@
 
 import { ImageIcon, PaintBucket, Type, X } from "lucide-react";
 import { useEditorDesign } from "../EditorDesignContext";
-import { useRef, useLayoutEffect, useState, type CSSProperties } from "react";
+import { useRef, useLayoutEffect, type CSSProperties } from "react";
 import { cn } from "@/lib/cn";
 import type { DesignAppearance } from "../EditorDesignContext";
 import type { FabricGradient } from "@/lib/fabricGradient";
@@ -10,7 +10,7 @@ import type { PrintLayer } from "@/lib/designDocument";
 import { PIECE_COLOR_TARGETS } from "@/lib/pieceColors";
 import type { PieceColors } from "@/lib/pieceColors";
 import type { PlaceAtPreset } from "@/lib/placeAtPresets";
-import { SidebarAccordion, SidebarSection, SidebarSectionTrigger } from "./ui/SidebarSection";
+import { SidebarAccordion, SidebarSection } from "./ui/SidebarSection";
 import { TransformSection } from "./TransformSection";
 import { LayersSection } from "./LayersSection";
 import { FabricSection } from "./FabricSection";
@@ -57,7 +57,6 @@ export function DesignSidebar({
   fabricGradient,
 }: DesignSidebarProps) {
   const { selectedLayer, updateLayer, activePieceId, pieceSelectionToken, layerSelectionToken } = useEditorDesign();
-  const [layersOpen, setLayersOpen] = useState(false);
   const artwork = activeTool === "text" || activeTool === "image";
   const editing = selectedLayer && (selectedLayer.type === activeTool ||
     (selectedLayer.type === "shape" && activeTool === "image"));
@@ -116,7 +115,7 @@ export function DesignSidebar({
       </nav>
 
       <div id="editor-settings" inert={!open} aria-hidden={!open} className="min-h-0 min-w-0">
-        <header className="flex h-11 shrink-0 items-center justify-between border-b border-bb-border pl-4 pr-1">
+        <header className="bb-tools-title flex shrink-0 items-center justify-between border-b border-bb-border pl-4 pr-1">
           <h2 ref={titleRef} className="text-base font-semibold">{editing && selectedLayer.type === "shape" ? "Shape" : tools.find(tool => tool.id === activeTool)?.label}</h2>
           <button type="button" aria-label="Collapse settings" onClick={onClose}
             className="bb-button bb-quiet grid size-9 place-items-center">
@@ -124,6 +123,12 @@ export function DesignSidebar({
           </button>
         </header>
         <div ref={scroll} className="bb-settings-body bb-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+          {activeTool !== "color" && !detachedLayers && (
+            <section aria-label="Layers" className="bb-layer-list mb-3 border-b border-bb-border pb-3">
+              <h3 className="py-2 text-base font-semibold text-bb-text">Layers</h3>
+              <LayersSection onLayerSelect={onLayerSelect} pieceColors={pieceColors} colorMode={colorMode} fabricGradient={fabricGradient} />
+            </section>
+          )}
           <SidebarAccordion tab={activeTool} requested={{ token: pieceSelectionToken, title: PIECE_COLOR_TARGETS.find(part => part.id === activePieceId)?.label ?? "All parts" }}>
             <div hidden={activeTool !== "color"}>
               <FabricSection
@@ -151,15 +156,7 @@ export function DesignSidebar({
 
           </SidebarAccordion>
         </div>
-        <div className={cn("bb-layer-list flex max-h-[34%] min-h-0 shrink-0 flex-col border-t border-bb-border", detachedLayers && "min-[1100px]:hidden")}>
-          <div className="shrink-0">
-            <SidebarSectionTrigger title="Layers" expanded={layersOpen} controls="editor-layers"
-              onToggle={() => setLayersOpen(open => !open)} />
-          </div>
-          <div id="editor-layers" hidden={!layersOpen} className="bb-scrollbar min-h-0 overflow-y-auto overscroll-contain pb-2 pt-1">
-            <LayersSection onLayerSelect={onLayerSelect} pieceColors={pieceColors} colorMode={colorMode} fabricGradient={fabricGradient} />
-          </div>
-        </div>
+
       </div>
     </aside>
   );

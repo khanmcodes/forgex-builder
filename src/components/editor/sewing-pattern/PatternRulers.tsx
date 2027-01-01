@@ -1,26 +1,28 @@
 "use client";
 
 import { usePatternViewport } from "./PatternViewportContext";
-
-const CM_MAJORS = [0, 25, 50, 75, 100, 125];
+import { MM_PER_CM, rulerIntervalCm, patternSvgMetrics } from "./patternData";
+import { useEditorDesign } from "../EditorDesignContext";
 
 export function PatternRulers() {
   const { unit, renderZoomPercent, pan, pxPerCm } = usePatternViewport();
   const scale = renderZoomPercent / 100;
-  const majorStep = 25 * pxPerCm * scale;
+  const { patternPieces } = useEditorDesign();
+  const metrics = patternSvgMetrics(patternPieces);
+  // Use exact whole-inch intervals instead of rounding 25 cm to an inch label.
+  const major = unit === "in" ? 10 : unit === "cm" ? 25 : 250;
+  const majorMm = 5 * rulerIntervalCm(unit) * MM_PER_CM;
+  const majorStep = majorMm / MM_PER_CM * pxPerCm * scale;
   const horizontalStride = Math.max(1, Math.ceil((unit === "mm" ? 40 : 30) / majorStep));
   const verticalStride = Math.max(1, Math.ceil((unit === "mm" ? 38 : 28) / majorStep));
 
-  const ticks = CM_MAJORS.map((cm) => ({
-    cm,
-    label:
-      unit === "mm"
-        ? String(cm * 10)
-        : unit === "in"
-          ? (cm / 2.54).toFixed(0)
-          : String(cm),
-    px: cm * pxPerCm * scale,
+  const count = Math.ceil(Math.max(metrics.widthMm, metrics.heightMm) / majorMm);
+  const ticks = Array.from({ length: count + 1 }, (_, index) => ({
+    label: String(index * major),
+    px: index * majorStep,
   }));
+  const minorTicks = Array.from({ length: count * 5 }, (_, i) => i + 1)
+    .filter(i => i % 5 !== 0);
 
   return (
     <>
@@ -29,20 +31,18 @@ export function PatternRulers() {
           {unit}
         </div>
         <div className="relative h-full flex-1 overflow-hidden">
-          {ticks.map(({ cm, label, px }, index) => (
+          {ticks.map(({ label, px }, index) => (
             <RulerTickH
-              key={cm}
+              key={label}
               left={pan.x + px}
               label={index % horizontalStride === 0 ? label : undefined}
               major
             />
           ))}
-          {Array.from({ length: 26 }, (_, i) => (i + 1) * 5)
-            .filter((cm) => cm % 25 !== 0)
-            .map((cm) => (
+          {minorTicks.map(i => (
               <RulerTickH
-                key={`m-${cm}`}
-                left={pan.x + cm * pxPerCm * scale}
+                key={`m-${i}`}
+                left={pan.x + i * majorStep / 5}
                 major={false}
               />
             ))}
@@ -50,20 +50,18 @@ export function PatternRulers() {
       </div>
       <div className="bb-pattern-ruler pointer-events-none absolute bottom-0 left-0 top-6 z-10 w-7 overflow-hidden border-r border-bb-border">
         <div className="relative h-full w-full overflow-hidden">
-          {ticks.map(({ cm, label, px }, index) => (
+          {ticks.map(({ label, px }, index) => (
             <RulerTickV
-              key={cm}
+              key={label}
               top={pan.y + px}
               label={index % verticalStride === 0 ? label : undefined}
               major
             />
           ))}
-          {Array.from({ length: 24 }, (_, i) => (i + 1) * 5)
-            .filter((cm) => cm % 25 !== 0)
-            .map((cm) => (
+          {minorTicks.map(i => (
               <RulerTickV
-                key={`v-${cm}`}
-                top={pan.y + cm * pxPerCm * scale}
+                key={`v-${i}`}
+                top={pan.y + i * majorStep / 5}
                 major={false}
               />
             ))}
