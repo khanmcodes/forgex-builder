@@ -1,6 +1,6 @@
 "use client";
 
-import { GripVertical, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowUpRight, Box, PanelsTopLeft, GripVertical, Maximize2, Minimize2 } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -13,15 +13,26 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import type { WorkspaceLayout } from "./TopHeader";
 import type { ViewMode } from "./EditorWorkspace";
 
 const PaneModes = createContext<{ mode: ViewMode; onChange: (mode: ViewMode) => void } | null>(null);
 
 const SwapPanes = createContext<(() => void) | null>(null);
 
-export function WorkspaceStage({ mode, children, onModeChange }: { mode: ViewMode; children: ReactNode; onModeChange: (mode: ViewMode) => void }) {
-  const [reversed, setReversed] = useState(false);
-  const swap = useCallback(() => setReversed(previous => !previous), []);
+export function WorkspaceStage({ mode, children, onModeChange, layoutId, onSwapInset }: {
+  mode: ViewMode;
+  children: ReactNode;
+  onModeChange: (mode: ViewMode) => void;
+  layoutId: WorkspaceLayout;
+  onSwapInset: () => void;
+}) {
+  const inset = mode === "split" && (layoutId === "focus" || layoutId === "preview");
+  const [swapped, setSwapped] = useState(false);
+  const reversed = (layoutId === "mirror") !== swapped;
+  const swap = useCallback(() => setSwapped(previous => !previous), []);
+  const divided = mode === "split" && !inset;
+  const swapPanes = inset ? onSwapInset : divided ? swap : null;
   const stage = useRef<HTMLDivElement>(null);
   const grabOffset = useRef(0);
   const [preferred, setPreferred] = useState<number | null>(null);
@@ -33,7 +44,7 @@ export function WorkspaceStage({ mode, children, onModeChange }: { mode: ViewMod
 
   useLayoutEffect(() => {
     const el = stage.current;
-    if (!el || mode !== "split") return;
+    if (!el || !divided) return;
     const measure = () => {
       const stacked = getComputedStyle(el).flexDirection === "column";
       const length = (stacked ? el.clientHeight : el.clientWidth) - 1;
@@ -47,7 +58,29 @@ export function WorkspaceStage({ mode, children, onModeChange }: { mode: ViewMod
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [mode]);
+  }, [divided]);
+
+  // Animate the existing canvases so the WebGL scene and pattern tools stay live.
+  const previousLayout = useRef(layoutId);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    const before = previousLayout.current;
+    previousLayout.current = layoutId;
+    if (!el || before === layoutId || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Keep transforms off the viewport ancestors. Both renderers measure
+    // their bounds on resize, including the first frame after a swap.
+    const animations: Animation[] = [];
+    for (const pane of el.querySelectorAll<HTMLElement>(":scope > section")) {
+      const target = inset ? pane.querySelector<HTMLElement>(".bb-preview-stage, .bb-pattern-stage") : pane;
+      if (!target || !target.clientWidth || !target.clientHeight) continue;
+      const offset = pane.hasAttribute("data-thumbnail") ? -5 : 0;
+      animations.push(target.animate(
+        [{ opacity: 0.4, transform: `translateY(${offset}px)` }, { opacity: 1, transform: "none" }],
+        { duration: 220, easing: "ease-out" },
+      ));
+    }
+    return () => animations.forEach(animation => animation.cancel());
+  }, [layoutId, inset]);
 
   function resize(event: PointerEvent<HTMLDivElement>) {
     const el = stage.current;
@@ -61,10 +94,20 @@ export function WorkspaceStage({ mode, children, onModeChange }: { mode: ViewMod
   }
 
   return (
-    <div ref={stage} className="bb-stage" data-mode={mode} data-reversed={reversed || undefined}
+    <div ref={stage} className="bb-stage" data-mode={mode} data-inset={inset ? layoutId : undefined} data-reversed={reversed || undefined}
       style={{ "--pattern-share": share } as CSSProperties}>
-      <PaneModes value={{ mode, onChange: onModeChange }}><SwapPanes value={mode === "split" ? swap : null}>{children}</SwapPanes></PaneModes>
-      {mode === "split" && (
+      <PaneModes value={{ mode, onChange: onModeChange }}><SwapPanes value={swapPanes}>{children}</SwapPanes></PaneModes>
+      {inset && (
+        <button type="button" onClick={onSwapInset} data-keep-layer-selection
+          className="bb-swap-inset" aria-label={layoutId === "focus" ? "Switch to 3D preview" : "Switch to sewing pattern"}>
+          <span>
+            {layoutId === "focus" ? <Box size={13} /> : <PanelsTopLeft size={13} />}
+            {layoutId === "focus" ? "3D" : "Pattern"}
+            <ArrowUpRight size={13} />
+          </span>
+        </button>
+      )}
+      {divided && (
         <div
           role="separator"
           tabIndex={0}
@@ -126,7 +169,9 @@ export function PaneHeader({ title, detail, view, children }: { title: string; d
 
   function overOtherPane(event: PointerEvent<HTMLButtonElement>) {
     const pane = event.currentTarget.closest("section");
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".bb-stage > section");
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    if (hit?.closest(".bb-swap-inset")) return true;
+    const target = hit?.closest(".bb-stage > section");
     return !!target && target !== pane && target.parentElement === pane?.parentElement;
   }
 
@@ -144,7 +189,7 @@ export function PaneHeader({ title, detail, view, children }: { title: string; d
 
   return (
     <header data-no-tooltip data-keep-layer-selection
-      className="bb-pane-title relative flex h-11 shrink-0 items-center gap-2 border-b border-bb-border px-4">
+      className="bb-pane-title relative flex h-11 shrink-0 items-center gap-2 border-b border-bb-border bg-bb-panel px-4">
       <h2 className="truncate text-[14px] font-medium text-bb-text">{title}</h2>
       {detail && <span className="shrink-0 text-[13px] text-bb-muted">{detail}</span>}
       {swap && (

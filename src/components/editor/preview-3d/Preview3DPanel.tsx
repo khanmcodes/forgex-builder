@@ -21,6 +21,7 @@ import { subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus } from
 type Preview3DPanelProps = {
   onContinueIn2d: () => void;
   className?: string;
+  thumbnail?: boolean;
   resetToken: number;
   previewView: GarmentPreviewView;
   onPreviewViewChange: (v: GarmentPreviewView) => void;
@@ -50,6 +51,7 @@ const views = [
 export function Preview3DPanel({
   onContinueIn2d,
   className,
+  thumbnail,
   resetToken,
   previewView,
   onPreviewViewChange,
@@ -77,7 +79,7 @@ export function Preview3DPanel({
   }, [onView360Change, view360]);
 
   return (
-    <section
+    <section data-thumbnail={thumbnail || undefined} inert={thumbnail || undefined}
       data-keep-layer-selection
       className={cn("bb-preview-panel flex min-h-0 flex-col bg-bb-panel", className)}
     >

@@ -25,7 +25,7 @@ export function PatternRulers() {
   return (
     <>
       <div className="bb-pattern-ruler pointer-events-none absolute left-0 right-0 top-0 z-10 flex h-6 border-b border-bb-border pl-7">
-        <div className="bb-pattern-ruler absolute left-0 top-0 flex h-6 w-7 items-center justify-center border-r border-bb-border text-[11px] font-medium uppercase text-bb-muted">
+        <div className="bb-pattern-ruler absolute left-0 top-0 flex h-6 w-7 items-center justify-center border-r border-bb-border text-[10px] leading-none font-medium uppercase text-bb-muted">
           {unit}
         </div>
         <div className="relative h-full flex-1 overflow-hidden">
@@ -88,15 +88,15 @@ function RulerTickH({
       style={{ left, transform: "translateX(-50%)" }}
     >
       {major && label !== undefined && (
-        <span className="mb-0.5 text-[11px] tabular-nums text-bb-muted">
+        <span className="mb-1 text-[10px] leading-none tabular-nums text-bb-muted">
           {label}
         </span>
       )}
       <div
         className={
           major
-            ? "h-2 w-px bg-bb-muted/45 dark:bg-white/28"
-            : "h-1 w-px bg-bb-muted/25 dark:bg-white/14"
+            ? "h-1.5 w-px bg-bb-muted/45 dark:bg-white/28"
+            : "h-[3px] w-px bg-bb-muted/25 dark:bg-white/14"
         }
       />
     </div>
@@ -114,17 +114,17 @@ function RulerTickV({
 }) {
   return (
     <div
-      className="absolute right-0 flex items-center gap-0.5 pr-0.5"
+      className="absolute right-0 flex items-center gap-1 pr-px"
       style={{ top, transform: "translateY(-50%)" }}
     >
       {major && label !== undefined && (
-        <span className="text-[11px] tabular-nums text-bb-muted [writing-mode:vertical-rl] rotate-180">{label}</span>
+        <span className="text-[10px] leading-none tabular-nums text-bb-muted [writing-mode:vertical-rl] rotate-180">{label}</span>
       )}
       <div
         className={
           major
-            ? "h-px w-2.5 bg-bb-muted/45 dark:bg-white/28"
-            : "h-px w-1 bg-bb-muted/25 dark:bg-white/14"
+            ? "h-px w-1.5 bg-bb-muted/45 dark:bg-white/28"
+            : "h-px w-[3px] bg-bb-muted/25 dark:bg-white/14"
         }
       />
     </div>

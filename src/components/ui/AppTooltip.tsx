@@ -16,8 +16,13 @@ export function AppTooltip() {
     let anchor: Element | null = null;
     let timer: number | undefined;
     let lastClose = -Infinity;
+    // An autosave can finish while the pointer stays on the same control.
+    const labelChanges = new MutationObserver(() => {
+      if (anchor && !tip.hidden) show(anchor);
+    });
 
     function hide() {
+      labelChanges.disconnect();
       window.clearTimeout(timer);
       if (anchor?.getAttribute("aria-describedby") === id) {
         anchor.removeAttribute("aria-describedby");
@@ -38,6 +43,7 @@ export function AppTooltip() {
       if (label !== element.getAttribute("aria-label") && !element.hasAttribute("aria-describedby")) {
         element.setAttribute("aria-describedby", id);
       }
+      labelChanges.observe(element, { attributeFilter: ["aria-label", "data-tooltip"] });
       tip.textContent = label;
       tip.hidden = false;
       // The top layer keeps the hint above dialogs and clipped scroll panels.

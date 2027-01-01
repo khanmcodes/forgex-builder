@@ -118,10 +118,6 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
         }} />
       <div className="sticky -top-4 z-10 -mx-1 border-b border-bb-border bg-bb-panel px-1 pt-4 pb-2">
         <div className="bb-layer-actions flex items-center gap-0.5 py-1">
-          <button type="button" onClick={() => selectLayer(null)}
-            className="bb-button bb-quiet mr-auto flex items-center gap-1 whitespace-nowrap px-1.5 py-1.5 text-xs">
-            <Check size={14} /> Done
-          </button>
           {layer.type !== "shape" && <LayerOrderButtons id={layer.id} />}
           {layer.type === "image" && (
             <>
@@ -140,6 +136,10 @@ export function TransformSection({ onPresetApplied }: PresetProps) {
               if (layer.type === "text") addTextLayer({ pieceId, text: "Your text" });
               else addFile.current?.click();
             }} />}
+          <button type="button" onClick={() => selectLayer(null)}
+            className="bb-button bb-surface-button ml-auto flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium">
+            <Check size={15} strokeWidth={2.4} aria-hidden /> Done
+          </button>
         </div>
         <SleeveMirrorButton layer={layer} />
       </div>

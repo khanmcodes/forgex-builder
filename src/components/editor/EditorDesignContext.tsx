@@ -67,6 +67,7 @@ function mirrorSleeveTransform(layer: PrintLayer, destination: PatternPieceId) {
 const HISTORY_CAP = 50;
 
 type DesignAction =
+  | { type: "reset"; defaults: DesignReducerState }
   | { type: "addLayer"; layer: PrintLayer; recordHistory?: boolean }
   | {
       type: "updateLayer";
@@ -164,6 +165,8 @@ function designReducer(
       };
       return action.initial ? next : withHistory(state, next, true);
     }
+    case "reset":
+      return action.defaults;
     case "restoreDraft":
       return { ...applySnapshot(state, action.draft), past: [], future: [] };
 
@@ -420,7 +423,8 @@ const EditorDesignContext = createContext<EditorDesignContextValue | null>(
   null,
 );
 
-export function EditorDesignProvider({ children, modelId, active = true, incoming }: {
+export function EditorDesignProvider({ children, modelId, active = true, incoming, resetVersion = 0 }: {
+  resetVersion?: number;
   children: ReactNode;
   modelId?: string;
   active?: boolean;
@@ -440,7 +444,9 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
     };
   });
 
-  const [blankAppearance] = useState(state.appearance);
+  const [defaults] = useState(state);
+  const blankAppearance = defaults.appearance;
+  const lastReset = useRef(0);
   const emptyDraft = useRef(false);
   const appliedTransfer = useRef<GarmentDesign | null>(null);
   const [imageImportStatus, setImageImportStatus] = useState<string | null>(null);
@@ -484,12 +490,28 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
     }
   }, [draftKey]);
 
+  // Both providers stay mounted. Invalidate outstanding imports and draft reads
+  // before saving the blank designs, including the inactive garment's trims.
+  useLayoutEffect(() => {
+    if (lastReset.current === resetVersion) return;
+    lastReset.current = resetVersion;
+    appliedTransfer.current = null;
+    editGesture.current = false;
+    emptyDraft.current = true;
+    setImageImportStatus(null);
+    dispatch({ type: "reset", defaults });
+    currentDraft.current = { version: 2, layers: defaults.layers, appearance: defaults.appearance };
+    setDraftReady(true);
+    saveDraft();
+  }, [resetVersion, defaults, saveDraft]);
+
   useEffect(() => {
+    if (lastReset.current) return;
     let canceled = false;
     async function restore() {
       try {
         const raw = await loadLocalDraft(draftKey);
-        if (canceled) return;
+        if (canceled || lastReset.current) return;
         emptyDraft.current = raw === null;
         if (raw) {
           const draft = JSON.parse(raw);
@@ -510,12 +532,12 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
               layer.fixedWidth = Math.abs(layer.transform.widthMm - natural.widthMm) > 0.1;
             }
           }
-          if (canceled) return;
+          if (canceled || lastReset.current) return;
           dispatch({ type: "restoreDraft", draft: { ...draft, selectedLayerId: null } });
         }
         setSaveStatus("saved");
       } catch {
-        if (canceled) return;
+        if (canceled || lastReset.current) return;
         setSaveStatus("error");
       }
       setDraftReady(true);
@@ -849,8 +871,11 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
 
   const importImageFile = useCallback(
     async (file: File, placement?: ImagePlacement) => {
+      const startedAt = lastReset.current;
       // Fast local imports finish before the loading notice needs to appear.
-      const loadingTimer = setTimeout(() => setImageImportStatus("Loading image…"), 180);
+      const loadingTimer = setTimeout(() => {
+        if (startedAt === lastReset.current) setImageImportStatus("Loading image…");
+      }, 180);
       setImageImportStatus(null);
       try {
         if (!IMAGE_TYPES.includes(file.type))
@@ -869,10 +894,12 @@ export function EditorDesignProvider({ children, modelId, active = true, incomin
           img.onerror = () => reject(new Error("This image could not be opened. Try exporting it as PNG or JPEG."));
           img.src = src;
         });
+        if (startedAt !== lastReset.current) return false;
         addImageLayer({ ...placement, src, naturalSize: dims, name: file.name || "Image" });
         setImageImportStatus(null);
         return true;
       } catch (error) {
+        if (startedAt !== lastReset.current) return false;
         setImageImportStatus(error instanceof Error ? error.message : "Image upload failed. Try again.");
         return false;
       } finally {

@@ -1,14 +1,17 @@
 "use client";
 
 import { Activity, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Layers, PanelLeftClose } from "lucide-react";
 import type { GarmentPreviewView } from "@/lib/garmentPreview";
 import type { PlaceAtPreset } from "@/lib/placeAtPresets";
 import type { GarmentDesign } from "@/lib/transferGarmentDesign";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
-import { TopHeader } from "./TopHeader";
+import { LayersSection } from "./sidebar/LayersSection";
+import { TopHeader, type WorkspaceLayout } from "./TopHeader";
 import { WorkspaceStage } from "./WorkspaceStage";
 import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
 import { Preview3DPanel } from "./preview-3d/Preview3DPanel";
+import { SidebarResizer } from "./sidebar/SidebarResizer";
 import { DesignSidebar, type EditorTool } from "./sidebar/DesignSidebar";
 import { AVAILABLE_MODELS, DEFAULT_MODEL_ID } from "./modelCatalog";
 import { DEFAULT_PREVIEW_SCENE } from "@/lib/previewSceneSettings";
@@ -51,6 +54,12 @@ function isCompactLayout() {
 export function EditorWorkspace() {
   const [selectedModelId, setSelectedModelId] = useState(DEFAULT_MODEL_ID);
   const [incoming, setIncoming] = useState<GarmentDesign | null>(null);
+  const [layout, setLayout] = useState<WorkspaceLayout>("classic");
+  const [resetVersion, setResetVersion] = useState(0);
+  function resetDesign() {
+    setIncoming(null);
+    setResetVersion(value => value + 1);
+  }
   function switchModel(id: string, design: GarmentDesign | null) {
     if (id === selectedModelId) return;
     setIncoming(design);
@@ -58,9 +67,9 @@ export function EditorWorkspace() {
   }
   // Keep each design and undo stack alive, but mount only one WebGL scene.
   return AVAILABLE_MODELS.map(({ id }) => (
-    <EditorDesignProvider key={id} modelId={id} active={selectedModelId === id}
+    <EditorDesignProvider key={id} modelId={id} resetVersion={resetVersion} active={selectedModelId === id}
       incoming={selectedModelId === id ? incoming : null}>
-      {selectedModelId === id && <EditorWorkspaceInner selectedModelId={id} onModelChange={switchModel} />}
+      {selectedModelId === id && <EditorWorkspaceInner layout={layout} onLayoutChange={setLayout} onReset={resetDesign} selectedModelId={id} onModelChange={switchModel} />}
     </EditorDesignProvider>
   ));
 }
@@ -72,7 +81,10 @@ function viewForPiece(id: string): GarmentPreviewView {
   return id.endsWith("back") ? "back" : "front";
 }
 
-function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
+function EditorWorkspaceInner({ selectedModelId, onModelChange, layout, onLayoutChange, onReset }: {
+  layout: WorkspaceLayout;
+  onLayoutChange: (layout: WorkspaceLayout) => void;
+  onReset: () => void;
   selectedModelId: string;
   onModelChange: (id: string, design: GarmentDesign | null) => void;
 }) {
@@ -121,6 +133,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
   const [focusLayerRequest, setFocusLayerRequest] = useState<{ id: string; token: number; onlyIfZoomed?: boolean } | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [activeTool, setActiveTool] = useState<EditorTool>(selectedLayer?.type === "text" ? "text" : selectedLayer?.type === "image" ? "image" : "color");
+  const [layersCollapsed, setLayersCollapsed] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const compact = useSyncExternalStore(subscribeToLayout, isCompactLayout, () => false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -179,7 +192,8 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
   const editingArtwork = activeTool === "text" || activeTool === "image";
   const toolsView = editingArtwork || inspectingPiece || previewStatus === "unavailable" ? "sewing" : "3d";
   const expanded = compact ? toolsOpen : !collapsed;
-  const visibleMode = compact && toolsOpen && viewMode === "split" ? toolsView : viewMode;
+  const inset = layout === "focus" || layout === "preview";
+  const visibleMode = compact && toolsOpen && viewMode === "split" && !inset ? toolsView : viewMode;
 
   function changeView(mode: ViewMode) {
     if (mode !== visibleMode) setFitRequest(value => value + 1);
@@ -326,6 +340,22 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
     ],
   );
 
+  const layerProps = {
+    pieceColors, colorMode, fabricGradient,
+    onLayerSelect: (layer: (typeof layers)[number], focus?: boolean) => {
+      setActiveTool(layer.type === "text" ? "text" : "image");
+      setCollapsed(false);
+      if (compact) setToolsOpen(true);
+      setActivePieceId(layer.pieceId);
+      selectPreviewView(viewForPiece(layer.pieceId));
+      if (viewMode === "3d" || layout === "preview") {
+        if (layout === "preview") onLayoutChange("focus");
+        setViewMode("split");
+      }
+      if (focus) setFocusLayerRequest(previous => ({ id: layer.id, token: (previous?.token ?? 0) + 1 }));
+    },
+  };
+
   const showSewing = visibleMode === "sewing" || visibleMode === "split";
   const show3d = visibleMode === "3d" || visibleMode === "split";
 
@@ -340,6 +370,21 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
     >
       <TurntableExportOverlay state={turntableOverlay} />
       <TopHeader
+        layout={layout}
+        onLayoutChange={next => {
+          if (layout === next) return;
+          onLayoutChange(next);
+          changeView("split");
+        }}
+        onReset={() => {
+          onReset();
+          setActiveTool("color");
+          setFocusLayerRequest(null);
+          setFitRequest(value => value + 1);
+          setInspectingPiece(false);
+          setNotice(null);
+          selectPreviewView("front");
+        }}
         viewMode={visibleMode}
         onViewModeChange={changeView}
         selectedModelId={selectedModelId}
@@ -373,33 +418,54 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
       {notice && <div role="alert" className="flex items-center justify-between gap-3 border-b border-bb-border bg-bb-panel px-4 py-2 text-sm text-bb-text">
         {notice}<button type="button" aria-label="Dismiss message" className="bb-button px-2 py-1" onClick={() => setNotice(null)}>Dismiss</button>
       </div>}
-      <div className="bb-workspace">
+      <div className="bb-workspace" data-layout={layout}>
+        {inset && (
+          <>
+            <aside id="editor-layer-panel" aria-label="Layers" data-keep-layer-selection
+              data-collapsed={layersCollapsed || undefined}
+              className="bb-layer-list bb-layer-panel min-h-0 flex-col border-r border-bb-border bg-bb-panel">
+              <header className="relative flex h-11 shrink-0 items-center justify-end pr-1.5">
+                <h2 aria-hidden={layersCollapsed} className="absolute left-4 flex items-center gap-2 whitespace-nowrap text-sm font-semibold">
+                  Layers <span className="text-xs font-normal text-bb-muted">{layers.length}</span>
+                </h2>
+                <button type="button" aria-controls="editor-layer-content" aria-expanded={!layersCollapsed}
+                  aria-label={layersCollapsed ? "Expand layers" : "Collapse layers"}
+                  className="bb-button bb-quiet grid size-9 shrink-0 place-items-center"
+                  onClick={() => setLayersCollapsed(value => !value)}>
+                  {layersCollapsed ? <Layers size={19} aria-hidden /> : <PanelLeftClose size={17} aria-hidden />}
+                </button>
+              </header>
+              <div id="editor-layer-content" inert={layersCollapsed} aria-hidden={layersCollapsed}
+                className="bb-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-bb-border py-2">
+                <LayersSection {...layerProps} />
+              </div>
+            </aside>
+            <SidebarResizer panel="layers" />
+          </>
+        )}
         <DesignSidebar
-          onLayerSelect={(layer, focus) => {
-            setActiveTool(layer.type === "text" ? "text" : "image");
-            setCollapsed(false);
-            if (compact) setToolsOpen(true);
-            setActivePieceId(layer.pieceId);
-            selectPreviewView(viewForPiece(layer.pieceId));
-            if (viewMode === "3d") setViewMode("split");
-            if (focus) setFocusLayerRequest(previous => ({ id: layer.id, token: (previous?.token ?? 0) + 1 }));
-          }}
+          {...layerProps}
+          detachedLayers={inset}
           onPresetApplied={onPresetApplied}
           className="bb-inspector"
           open={expanded}
           onClose={closeTools}
           activeTool={activeTool}
           onToolChange={changeTool}
-          pieceColors={pieceColors}
           onAppearanceChange={updateAppearance}
           material={material}
-          colorMode={colorMode}
-          fabricGradient={fabricGradient}
         />
-        <WorkspaceStage mode={visibleMode} onModeChange={changeView}>
+        {expanded && <SidebarResizer panel="tools" detachedLayers={inset} />}
+        <WorkspaceStage
+          layoutId={layout}
+          onSwapInset={() => onLayoutChange(layout === "focus" ? "preview" : "focus")}
+          mode={visibleMode}
+          onModeChange={changeView}
+        >
           {/* Keep the pattern tool, units and viewport when a phone switches to 3D. */}
           <Activity mode={showSewing ? "visible" : "hidden"}>
             <SewingPatternPanel
+              thumbnail={visibleMode === "split" && layout === "preview"}
               fitRequest={fitRequest}
               focusLayerRequest={focusLayerRequest}
               className="min-w-0 flex-1"
@@ -413,6 +479,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
           </Activity>
           <Activity mode={show3d ? "visible" : "hidden"}>
             <Preview3DPanel
+              thumbnail={visibleMode === "split" && layout === "focus"}
               onContinueIn2d={() => changeView("sewing")}
               className="min-w-0 flex-1"
               previewView={previewView}

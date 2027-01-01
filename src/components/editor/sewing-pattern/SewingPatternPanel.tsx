@@ -15,6 +15,7 @@ type SewingPatternPanelProps = {
   fitRequest?: number;
   focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   className?: string;
+  thumbnail?: boolean;
   fabricColor: string;
   pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
@@ -43,6 +44,7 @@ function SewingPatternPanelInner({
   fitRequest,
   focusLayerRequest,
   className,
+  thumbnail,
   fabricColor,
   pieceColors,
   colorMode,
@@ -52,12 +54,13 @@ function SewingPatternPanelInner({
   "patternMarkings" | "onPatternMarkingsChange"
 >) {
   return (
-    <section className={cn("bb-sewing-panel flex min-h-0 flex-col bg-bb-panel", className)}>
+    <section data-thumbnail={thumbnail || undefined} inert={thumbnail || undefined} className={cn("bb-sewing-panel flex min-h-0 flex-col bg-bb-panel", className)}>
       <PaneHeader view="sewing" title="Sewing pattern" />
 
       <div className="bb-pattern-stage relative isolate min-h-0 flex-1 overflow-hidden bg-bb-canvas">
-        <PatternRulers />
+        {!thumbnail && <PatternRulers />}
         <PatternCanvas
+          thumbnail={thumbnail}
           fitRequest={fitRequest}
           focusLayerRequest={focusLayerRequest}
           fabricColor={fabricColor}
@@ -65,7 +68,7 @@ function SewingPatternPanelInner({
           colorMode={colorMode}
           fabricGradient={fabricGradient}
         />
-        <PatternFooter />
+        {!thumbnail && <PatternFooter />}
       </div>
     </section>
   );

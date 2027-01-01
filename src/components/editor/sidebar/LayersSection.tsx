@@ -35,7 +35,7 @@ export function LayersSection(preview: PreviewProps) {
   return (
     <section data-keep-layer-selection>
       {sorted.length === 0 ? (
-        <p className="text-[12px] text-bb-muted-dim">No layers yet. Add artwork above.</p>
+        <p className="text-[12px] text-bb-muted-dim">Add text or an image to see your layers here.</p>
       ) : (
         <ul className="bb-layer-rows flex flex-col gap-1">
           {sorted.map((layer, index) => (

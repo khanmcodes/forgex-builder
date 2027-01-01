@@ -26,6 +26,7 @@ const tools = [
 export type EditorTool = (typeof tools)[number]["id"];
 
 type DesignSidebarProps = {
+  detachedLayers?: boolean;
   onLayerSelect: (layer: PrintLayer, focus?: boolean) => void;
   onPresetApplied: (pieceId: PlaceAtPreset["pieceId"]) => void;
   className?: string;
@@ -41,6 +42,7 @@ type DesignSidebarProps = {
 };
 
 export function DesignSidebar({
+  detachedLayers,
   onLayerSelect,
   onPresetApplied,
   className,
@@ -149,7 +151,7 @@ export function DesignSidebar({
 
           </SidebarAccordion>
         </div>
-        <div className="bb-layer-list flex max-h-[34%] min-h-0 shrink-0 flex-col border-t border-bb-border">
+        <div className={cn("bb-layer-list flex max-h-[34%] min-h-0 shrink-0 flex-col border-t border-bb-border", detachedLayers && "min-[1100px]:hidden")}>
           <div className="shrink-0">
             <SidebarSectionTrigger title="Layers" expanded={layersOpen} controls="editor-layers"
               onToggle={() => setLayersOpen(open => !open)} />

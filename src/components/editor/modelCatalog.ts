@@ -101,9 +101,9 @@ export const GARMENT_MODELS: GarmentModel[] = Array.from(
 );
 
 export const AVAILABLE_MODELS = [
-  { ...GARMENT_MODELS[0], preview: "/models/tee-preview.png" },
-  { id: "hoodie", preview: "/models/hoodie-preview.png", name: "HOODIE", subtitle: "PULLOVER", category: "Hoodies", tier: "FREE", glbUrl: "/models/hoodie.glb" },
-] satisfies (GarmentModel & { preview: string })[];
+  { ...GARMENT_MODELS[0], label: "T-shirt", preview: "/models/tee-preview.png" },
+  { id: "hoodie", label: "Hoodie", preview: "/models/hoodie-preview.png", name: "HOODIE", subtitle: "PULLOVER", category: "Hoodies", tier: "FREE", glbUrl: "/models/hoodie.glb" },
+] satisfies (GarmentModel & { label: string; preview: string })[];
 
 export function getGlbUrlForModel(modelId: string): string {
   return getModelById(modelId)?.glbUrl ?? DEFAULT_GARMENT_GLB;
