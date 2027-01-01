@@ -15,7 +15,7 @@ import { SewingPatternPanel } from "./sewing-pattern/SewingPatternPanel";
 import { Preview3DPanel } from "./preview-3d/Preview3DPanel";
 import { SidebarResizer } from "./sidebar/SidebarResizer";
 import { DesignSidebar, type EditorTool } from "./sidebar/DesignSidebar";
-import { useSelectedModel } from "./editorPreferences";
+import { usePatternUnit, useSelectedModel } from "./editorPreferences";
 import { AVAILABLE_MODELS, DEFAULT_MODEL_ID } from "./modelCatalog";
 import { DEFAULT_PREVIEW_SCENE } from "@/lib/previewSceneSettings";
 import { subscribePreviewStatus, getPreviewStatus, getServerPreviewStatus } from "@/lib/previewExportBridge";
@@ -273,6 +273,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
     selectPreviewView(viewForPiece(pieceId));
   };
 
+  const [unit] = usePatternUnit();
   const [exportBusy, setExportBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [turntableOverlay, setTurntableOverlay] =
@@ -291,6 +292,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
         await runDesignExport(
           exportId,
           {
+            unit,
             modelId: selectedModelId,
             modelName: model?.name ?? "Garment",
             material,
@@ -316,6 +318,7 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
     },
     [
       exportBusy,
+      unit,
       visibleMode,
       previewStatus,
       selectedModelId,

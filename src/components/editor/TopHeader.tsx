@@ -203,7 +203,7 @@ export function TopHeader({
             </div>
           </DialogContent>
         </Dialog>
-        <ExportMenu onExportId={onExport} busy={exportBusy} visualExportReason={visualExportReason} />
+        <ExportMenu modelId={selectedModelId} onExportId={onExport} busy={exportBusy} visualExportReason={visualExportReason} />
       </div>
     </header>
   );

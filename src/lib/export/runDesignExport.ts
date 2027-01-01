@@ -1,3 +1,6 @@
+import { formatMeasurement, svgLength } from "./measurementFormat";
+import type { PatternUnit } from "@/components/editor/sewing-pattern/patternData";
+import { gradingScale, isGarmentSize, type GarmentSize } from "./garmentSizing";
 import { embedJerseyFonts } from "@/lib/jerseyFonts";
 import { zipSync, strToU8 } from "fflate";
 import type { PrintLayer } from "@/lib/designDocument";
@@ -27,6 +30,8 @@ import {
 
 
 export type DesignExportSnapshot = {
+  unit?: PatternUnit;
+  size?: GarmentSize;
   modelName: string;
   material?: string;
   layers: PrintLayer[];
@@ -48,6 +53,10 @@ const SUBLIMATION_BLEED_MM = 8;
 
 const PRINT_RESOLUTION_NOTE = "PNG files are rendered at 300 PPI, or 150 PPI if a panel exceeds the browser’s canvas limit. Each file includes its print density.\n";
 
+function productionName(snapshot: DesignExportSnapshot) {
+  return ["forgex", slugFilename(snapshot.modelName) || "garment", snapshot.size].filter(Boolean).join("-");
+}
+
 function zipToBlob(files: Record<string, Uint8Array>) {
   const zipped = zipSync(files, { level: 6 });
   return new Blob([zipped], { type: "application/zip" });
@@ -58,6 +67,8 @@ function basePieceOptions(
   bleedMm: number,
 ): PieceExportOptions {
   return {
+    unit: snapshot.unit,
+    size: snapshot.size,
     bleedMm,
     includeAnnotations: true,
     fabricColor: snapshot.fabricColor,
@@ -77,12 +88,14 @@ async function addPieceFiles(
   folder: string,
 ) {
   const opts = basePieceOptions(snapshot, bleedMm);
+  const prefix = productionName(snapshot);
   for (const pieceId of patternPieceIds(snapshot.modelId)) {
-    const label = slugFilename(pieceLabel(pieceId));
+    const label = `${prefix}-${slugFilename(pieceLabel(pieceId))}`;
     const svg = await embedJerseyFonts(buildPatternPieceSvg(pieceId, opts));
     const { w, h } = pieceSizeMm(pieceId);
-    const totalW = w + bleedMm * 2;
-    const totalH = h + bleedMm * 2;
+    const scale = snapshot.size ? gradingScale(snapshot.modelId, snapshot.size) : { x: 1, y: 1 };
+    const totalW = w * scale.x + bleedMm * 2;
+    const totalH = h * scale.y + bleedMm * 2;
     const png = await svgStringToPngBlob(svg, totalW, totalH);
     const pngBuf = new Uint8Array(await png.arrayBuffer());
     files[`${folder}/${label}/${label}.svg`] = strToU8(svg);
@@ -97,11 +110,18 @@ async function addPrintAssets(
   const prints = sortLayersByZIndex(snapshot.layers).filter((l) => l.visible);
   for (const layer of prints) {
     const name = slugFilename(layerTitle(layer) || layer.id);
-    const svg = await embedJerseyFonts(standalonePrintLayerSvg(layer));
-    files[`prints/${name}-${layer.id.slice(0, 8)}.svg`] = strToU8(svg);
     const { widthMm, heightMm } = layer.transform;
-    const png = await svgStringToPngBlob(svg, widthMm + 8, heightMm + 8);
-    files[`prints/${name}-${layer.id.slice(0, 8)}.png`] = new Uint8Array(
+    const scale = snapshot.size ? gradingScale(snapshot.modelId, snapshot.size) : { x: 1, y: 1 };
+    const width = (widthMm + 8) * scale.x;
+    const height = (heightMm + 8) * scale.y;
+    const original = standalonePrintLayerSvg(layer)
+      .replace(`width="${widthMm + 8}mm"`, `width="${svgLength(width, snapshot.unit)}"`)
+      .replace(`height="${heightMm + 8}mm"`, `height="${svgLength(height, snapshot.unit)}"`)
+      .replace('viewBox=', 'preserveAspectRatio="none" viewBox=');
+    const svg = await embedJerseyFonts(original);
+    files[`prints/${productionName(snapshot)}-${name}-${layer.id.slice(0, 8)}.svg`] = strToU8(svg);
+    const png = await svgStringToPngBlob(svg, width, height);
+    files[`prints/${productionName(snapshot)}-${name}-${layer.id.slice(0, 8)}.png`] = new Uint8Array(
       await png.arrayBuffer(),
     );
   }
@@ -112,6 +132,8 @@ async function exportPrintZip(snapshot: DesignExportSnapshot) {
   await addPieceFiles(files, snapshot, PRINT_BLEED_MM, "pattern-pieces");
   await addPrintAssets(files, snapshot);
   const spec = buildSpecSheetPdf({
+    unit: snapshot.unit,
+    size: snapshot.size,
     modelName: snapshot.modelName,
     material: snapshot.material,
     fabricGradient: snapshot.fabricGradient,
@@ -122,13 +144,13 @@ async function exportPrintZip(snapshot: DesignExportSnapshot) {
     colorMode: snapshot.colorMode,
     layers: snapshot.layers,
   });
-  files["spec-sheet.pdf"] = new Uint8Array(await spec.arrayBuffer());
+  files[`${productionName(snapshot)}-spec-sheet.pdf`] = new Uint8Array(await spec.arrayBuffer());
   files["README.txt"] = strToU8(
     "Forgex print package: each pattern piece (SVG+PNG), individual print files, and spec-sheet.pdf.\n" +
     PRINT_RESOLUTION_NOTE +
     (snapshot.modelId === "hoodie" ? HOODIE_SCALE_NOTE : ""),
   );
-  downloadBlob("forgex-print-files.zip", zipToBlob(files));
+  downloadBlob(`${productionName(snapshot)}-print-files.zip`, zipToBlob(files));
 }
 
 async function exportSublimationZip(snapshot: DesignExportSnapshot) {
@@ -140,15 +162,17 @@ async function exportSublimationZip(snapshot: DesignExportSnapshot) {
     "sublimation-panels",
   );
   files["README.txt"] = strToU8(
-    `Sublimation panels include ${SUBLIMATION_BLEED_MM} mm bleed on each piece.\n` +
+    `Sublimation panels include ${formatMeasurement(SUBLIMATION_BLEED_MM, snapshot.unit)} ${snapshot.unit ?? "cm"} bleed on each piece.\n` +
     PRINT_RESOLUTION_NOTE +
     (snapshot.modelId === "hoodie" ? HOODIE_SCALE_NOTE : ""),
   );
-  downloadBlob("forgex-sublimation-panels.zip", zipToBlob(files));
+  downloadBlob(`${productionName(snapshot)}-sublimation-panels.zip`, zipToBlob(files));
 }
 
 async function exportPatternSvg(snapshot: DesignExportSnapshot) {
   const svg = await embedJerseyFonts(buildFullPatternSheetSvg({
+    unit: snapshot.unit,
+    size: snapshot.size,
     includeAnnotations: true,
     fabricColor: snapshot.fabricColor,
     pieceColors: snapshot.pieceColors,
@@ -159,13 +183,15 @@ async function exportPatternSvg(snapshot: DesignExportSnapshot) {
     patternSide: snapshot.patternSide,
   }));
   downloadBlob(
-    "forgex-sewing-pattern.svg",
+    `${productionName(snapshot)}-sewing-pattern.svg`,
     new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
   );
 }
 
 async function exportSpecPdf(snapshot: DesignExportSnapshot) {
   const pdf = buildSpecSheetPdf({
+    unit: snapshot.unit,
+    size: snapshot.size,
     modelName: snapshot.modelName,
     material: snapshot.material,
     fabricGradient: snapshot.fabricGradient,
@@ -176,7 +202,7 @@ async function exportSpecPdf(snapshot: DesignExportSnapshot) {
     colorMode: snapshot.colorMode,
     layers: snapshot.layers,
   });
-  downloadBlob("forgex-spec-sheet.pdf", pdf);
+  downloadBlob(`${productionName(snapshot)}-spec-sheet.pdf`, pdf);
 }
 
 async function exportCatalogue(snapshot: DesignExportSnapshot) {
@@ -212,7 +238,9 @@ export async function runDesignExport(
   snapshot: DesignExportSnapshot,
   helpers: DesignExportHelpers,
 ) {
-  switch (exportId) {
+  const [optionId, size] = exportId.split(":");
+  if (size && isGarmentSize(size)) snapshot = { ...snapshot, size };
+  switch (optionId) {
     case "catalogue":
       return exportCatalogue(snapshot);
     case "print-zip":

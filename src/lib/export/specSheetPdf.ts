@@ -1,4 +1,7 @@
 import { gradientForPiece, sortGradientStops, type FabricGradient } from "@/lib/fabricGradient";
+import type { PatternUnit } from "@/components/editor/sewing-pattern/patternData";
+import { formatDimensions, formatMeasurement } from "./measurementFormat";
+import { gradingScale, garmentMeasurement, type GarmentSize } from "./garmentSizing";
 import { jsPDF } from "jspdf";
 import {
   sortLayersByZIndex,
@@ -10,6 +13,8 @@ import { HOODIE_SCALE_NOTE } from "@/components/editor/sewing-pattern/patternDat
 import { patternPieceIds, pieceLabel } from "./patternPieceSvg";
 
 export type SpecSheetInput = {
+  unit?: PatternUnit;
+  size?: GarmentSize;
   modelName: string;
   material?: string;
   fabricGradient?: FabricGradient;
@@ -32,6 +37,11 @@ export function buildSpecSheetPdf(input: SpecSheetInput): Blob {
   doc.setFontSize(11);
   doc.text(`Model: ${input.modelName}`, 14, y);
   y += 6;
+  if (input.size) {
+    const { widthCm, lengthCm } = garmentMeasurement(input.modelId, input.size);
+    doc.text(`Size: ${input.size} | Flat chest: ${formatMeasurement(widthCm * 10, input.unit)} ${input.unit ?? "cm"} | Body length: ${formatMeasurement(lengthCm * 10, input.unit)} ${input.unit ?? "cm"}`, 14, y);
+    y += 6;
+  }
   doc.text(`Print side: ${input.patternSide}`, 14, y);
   y += 6;
   if (input.modelId === "hoodie") {
@@ -67,12 +77,16 @@ export function buildSpecSheetPdf(input: SpecSheetInput): Blob {
   y += 6;
   doc.setFontSize(9);
 
+  const scale = input.size ? gradingScale(input.modelId, input.size) : { x: 1, y: 1 };
   const layers = sortLayersByZIndex(input.layers).filter((l) => l.visible);
   if (layers.length === 0) {
     doc.text("No print layers.", 18, y);
   } else {
     for (const layer of layers) {
-      const line = `${layerTitle(layer)} — ${pieceLabel(layer.pieceId)}, ${layer.side}, ${Math.round(layer.transform.widthMm)}×${Math.round(layer.transform.heightMm)} mm @ (${Math.round(layer.transform.xMm)}, ${Math.round(layer.transform.yMm)})`;
+      const t = layer.transform;
+      const dimensions = formatDimensions(t.widthMm * scale.x, t.heightMm * scale.y, input.unit);
+      const position = `(${formatMeasurement(t.xMm * scale.x, input.unit)}, ${formatMeasurement(t.yMm * scale.y, input.unit)}) ${input.unit ?? "cm"}`;
+      const line = `${layerTitle(layer)} — ${pieceLabel(layer.pieceId)}, ${layer.side}, ${dimensions} @ ${position}`;
       const wrapped = doc.splitTextToSize(line, 180);
       if (y + wrapped.length * 4 > 285) {
         doc.addPage();

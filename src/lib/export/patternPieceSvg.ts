@@ -1,10 +1,13 @@
+import { svgLength } from "./measurementFormat";
+import { gradedPiecePath } from "./gradedPatternPath";
+import { gradingScale, type GarmentSize } from "./garmentSizing";
 import { hexToRgb, rgbToHex } from "@/lib/color";
 import type { PatternPieceId } from "@/lib/designDocument";
 import type { FabricGradient } from "@/lib/fabricGradient";
 import { fabricGradientSvgStops, gradientForPiece } from "@/lib/fabricGradient";
 import type { PieceColors } from "@/lib/pieceColors";
 import {
-  cutHeightCm, HOODIE_SCALE_NOTE, piecesForModel, ALL_PATTERN_PIECES,
+  cutHeightCm, HOODIE_SCALE_NOTE, type PatternUnit, piecesForModel, ALL_PATTERN_PIECES,
   MM_PER_CM,
   patternSvgMetrics,
 } from "@/components/editor/sewing-pattern/patternData";
@@ -13,6 +16,8 @@ import { piecePrintLayersMarkup } from "@/lib/export/printLayerMarkup";
 import type { PrintLayer } from "@/lib/designDocument";
 
 export type PieceExportOptions = {
+  unit?: PatternUnit;
+  size?: GarmentSize;
   bleedMm: number;
   includeAnnotations: boolean;
   fabricColor: string;
@@ -55,10 +60,9 @@ export function buildPatternPieceSvg(
   const w = piece.widthCm * MM_PER_CM;
   const h = piece.heightCm * MM_PER_CM;
   const bleed = opts.bleedMm;
-  const totalW = w + bleed * 2;
   const cutH = cutHeightCm(piece) * MM_PER_CM;
-  const totalH = cutH + bleed * 2;
-  const path = buildPiecePath(piece, bleed, bleed, w, cutH);
+  const scale = opts.size ? gradingScale(opts.modelId, opts.size) : { x: 1, y: 1 };
+  const path = opts.size ? gradedPiecePath(piece, scale, bleed) : buildPiecePath(piece, bleed, bleed, w, cutH);
   const fabricFill = pieceFabricFill(pieceId, opts);
 
   const gradient = opts.colorMode === "gradient" ? gradientForPiece(opts.fabricGradient, pieceId) : null;
@@ -73,11 +77,11 @@ export function buildPatternPieceSvg(
       : "";
 
   const clipId = `piece-print-clip-${pieceId}`;
-  const localPrintPath = buildPiecePath(piece, 0, 0, w, h);
-  const prints = `<g transform="translate(${bleed}, ${bleed})" clip-path="url(#${clipId})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
+  const localPrintPath = opts.size ? gradedPiecePath(piece, scale) : buildPiecePath(piece, 0, 0, w, h);
+  const prints = `<g transform="translate(${bleed}, ${bleed})" clip-path="url(#${clipId})"><g transform="scale(${scale.x} ${scale.y})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g></g>`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${totalW}mm" height="${totalH}mm" viewBox="0 0 ${totalW} ${totalH}">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${svgLength(w * scale.x + bleed * 2, opts.unit)}" height="${svgLength(cutH * scale.y + bleed * 2, opts.unit)}" viewBox="0 0 ${w * scale.x + bleed * 2} ${cutH * scale.y + bleed * 2}">
   ${piece.atlas ? `<desc>${HOODIE_SCALE_NOTE}</desc>` : ""}
   <defs>
     ${gradientStops}
@@ -117,35 +121,22 @@ export function pieceSizeMm(pieceId: PatternPieceId): { w: number; h: number } {
 export function buildFullPatternSheetSvg(opts: Omit<PieceExportOptions, "bleedMm">) {
   const pieces = piecesForModel(opts.modelId);
   const metrics = patternSvgMetrics(pieces);
-  const pieceMarkup = pieces.map((piece) => {
-    const pieceId = piece.id as PatternPieceId;
-    const x = piece.xCm * MM_PER_CM;
-    const y = piece.yCm * MM_PER_CM;
-    const w = piece.widthCm * MM_PER_CM;
-    const h = piece.heightCm * MM_PER_CM;
-    const path = buildPiecePath(piece, x, y, w, cutHeightCm(piece) * MM_PER_CM);
-    const fabricFill = pieceFabricFill(pieceId, {
-      ...opts,
-      bleedMm: 0,
-    });
-    const gradient = opts.colorMode === "gradient" ? gradientForPiece(opts.fabricGradient, pieceId) : null;
-    const gradientDef = gradient ? `<defs><linearGradient id="fabric-gradient-${pieceId}" x1="0" y1="${y}" x2="0" y2="${y + h}" gradientUnits="userSpaceOnUse" spreadMethod="reflect">${gradientMarkup(gradient)}</linearGradient></defs>` : "";
-    const cx = x + w / 2;
-    const centerLine =
-      opts.includeAnnotations &&
-      (piece.kind === "sleeve" || piece.kind === "body")
-        ? `<line x1="${cx}" y1="${y + (piece.kind === "body" ? h * 0.06 : h * 0.12)}" x2="${cx}" y2="${y + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 4" opacity="0.9"/>`
-        : "";
-    const label = `<text x="${cx}" y="${y - 22}" text-anchor="middle" fill="#1a1a1a" font-size="24" font-weight="600">${escAttr(piece.label)}</text>`;
-    const clipId = `piece-print-clip-${pieceId}`;
-    const localPath = buildPiecePath(piece, 0, 0, w, h);
-    const prints = `<defs><clipPath id="${clipId}"><path d="${localPath}"/></clipPath></defs><g transform="translate(${x}, ${y})" clip-path="url(#${clipId})">${piecePrintLayersMarkup(opts.layers, pieceId, opts.patternSide)}</g>`;
-  return `<g id="piece-${piece.id}">${gradientDef}<path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>${centerLine}${label}${prints}</g>`;
+  const scale = opts.size ? gradingScale(opts.modelId, opts.size) : { x: 1, y: 1 };
+  const width = metrics.widthMm * scale.x;
+  const height = metrics.heightMm * scale.y;
+  const markup = pieces.map(piece => {
+    const x = piece.xCm * MM_PER_CM * scale.x;
+    const y = piece.yCm * MM_PER_CM * scale.y;
+    const w = piece.widthCm * MM_PER_CM * scale.x;
+    const h = cutHeightCm(piece) * MM_PER_CM * scale.y;
+    const svg = buildPatternPieceSvg(piece.id as PatternPieceId, { ...opts, unit: "mm", bleedMm: 0 })
+      .replace(/<\?xml[^?]*\?>/, "")
+      .replace(/(<svg[^>]*?)width="([0-9.]+)mm" height="([0-9.]+)mm"/,
+        `$1x="${x}" y="${y}" width="${w}" height="${h}"`);
+    return `${svg}<text x="${x + w / 2}" y="${y - 22}" text-anchor="middle" fill="#1a1a1a" font-size="24" font-weight="600">${escAttr(piece.label)}</text>`;
   }).join("");
-
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${metrics.widthMm}mm" height="${metrics.heightMm}mm" viewBox="${metrics.viewBox}">
-  ${opts.modelId === "hoodie" ? `<desc>${HOODIE_SCALE_NOTE}</desc>` : ""}
-  ${pieceMarkup}
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${svgLength(width, opts.unit)}" height="${svgLength(height, opts.unit)}" viewBox="0 0 ${width} ${height}">
+${markup}
 </svg>`;
 }
