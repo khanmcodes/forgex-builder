@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -30,6 +31,7 @@ import {
   type ShapePrintLayer,
   type TextPrintLayer,
 } from "@/lib/designDocument";
+import { transferGarmentDesign, type GarmentDesign } from "@/lib/transferGarmentDesign";
 import { loadDraftFonts } from "@/lib/jerseyFonts";
 import { draftKeyForModel, loadLocalDraft, storeLocalDraft } from "@/lib/localDraft";
 import { piecesForModel, ALL_PATTERN_PIECES, MM_PER_CM } from "./sewing-pattern/patternData";
@@ -84,6 +86,7 @@ type DesignAction =
   | { type: "setLayers"; layers: PrintLayer[]; selectedLayerId?: string | null }
   | { type: "appearance"; patch: Partial<DesignAppearance>; recordHistory: boolean }
   | { type: "restoreDraft"; draft: HistoryBundle }
+  | { type: "syncModel"; design: GarmentDesign; initial: boolean }
   | { type: "undo" }
   | { type: "redo" }
   | { type: "commitHistory" };
@@ -150,6 +153,16 @@ function designReducer(
       const appearance = { ...state.appearance, ...action.patch };
       if (JSON.stringify(appearance) === JSON.stringify(state.appearance)) return state;
       return withHistory(state, { ...state, appearance }, action.recordHistory);
+    }
+    case "syncModel": {
+      const selected = action.design.layers.find(layer => layer.id === state.selectedLayerId);
+      const next = {
+        ...state,
+        ...action.design,
+        selectedLayerId: selected?.id ?? null,
+        activePieceId: selected?.pieceId ?? state.activePieceId,
+      };
+      return action.initial ? next : withHistory(state, next, true);
     }
     case "restoreDraft":
       return { ...applySnapshot(state, action.draft), past: [], future: [] };
@@ -346,6 +359,7 @@ const initialState: DesignReducerState = {
 };
 
 export type EditorDesignContextValue = {
+  hasDesign: boolean;
   patternPieces: typeof ALL_PATTERN_PIECES;
   layerSelectionToken: number;
   pieceSelectionToken: number;
@@ -406,10 +420,11 @@ const EditorDesignContext = createContext<EditorDesignContextValue | null>(
   null,
 );
 
-export function EditorDesignProvider({ children, modelId, active = true }: {
+export function EditorDesignProvider({ children, modelId, active = true, incoming }: {
   children: ReactNode;
   modelId?: string;
   active?: boolean;
+  incoming?: GarmentDesign | null;
 }) {
   const patternPieces = piecesForModel(modelId);
   const draftKey = draftKeyForModel(modelId);
@@ -425,6 +440,9 @@ export function EditorDesignProvider({ children, modelId, active = true }: {
     };
   });
 
+  const [blankAppearance] = useState(state.appearance);
+  const emptyDraft = useRef(false);
+  const appliedTransfer = useRef<GarmentDesign | null>(null);
   const [imageImportStatus, setImageImportStatus] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<"loading" | "saving" | "saved" | "error">("loading");
   const [draftReady, setDraftReady] = useState(false);
@@ -472,6 +490,7 @@ export function EditorDesignProvider({ children, modelId, active = true }: {
       try {
         const raw = await loadLocalDraft(draftKey);
         if (canceled) return;
+        emptyDraft.current = raw === null;
         if (raw) {
           const draft = JSON.parse(raw);
           if (![1, 2].includes(draft.version) || !Array.isArray(draft.layers) ||
@@ -504,6 +523,19 @@ export function EditorDesignProvider({ children, modelId, active = true }: {
     void restore();
     return () => { canceled = true; };
   }, [draftKey, patternPieces]);
+
+  // Wait for the target draft so its private pieces are available. Apply a
+  // switch once, even under Strict Mode or when the user clears all artwork.
+  useLayoutEffect(() => {
+    if (!draftReady || !active || !incoming || !modelId || appliedTransfer.current === incoming) return;
+    appliedTransfer.current = incoming;
+    const initial = emptyDraft.current && !state.layers.length &&
+      !state.past.length && !state.future.length && !state.gestureStart;
+    const design = transferGarmentDesign(incoming, modelId, state, initial);
+    if (design.layers !== state.layers || design.appearance !== state.appearance) {
+      dispatch({ type: "syncModel", design, initial });
+    }
+  }, [active, draftReady, incoming, modelId, state]);
 
   useEffect(() => {
     if (!draftReady) return;
@@ -854,6 +886,9 @@ export function EditorDesignProvider({ children, modelId, active = true }: {
   const value = useMemo<EditorDesignContextValue>(
     () => ({
       patternPieces,
+      // A deliberate clear or undo-to-empty is authoritative on the next switch.
+      hasDesign: state.layers.length > 0 || state.appearance !== blankAppearance ||
+        !!state.past.length || !!state.future.length || !!state.gestureStart,
       layerSelectionToken: state.layerSelectionToken,
       pieceSelectionToken: state.pieceSelectionToken,
       appearance: state.appearance,
@@ -916,6 +951,7 @@ export function EditorDesignProvider({ children, modelId, active = true }: {
       layerTitle,
     }),
     [
+      blankAppearance,
       patternPieces,
       state.layers,
       state.appearance,

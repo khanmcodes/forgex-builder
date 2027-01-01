@@ -3,6 +3,7 @@
 import { Activity, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { GarmentPreviewView } from "@/lib/garmentPreview";
 import type { PlaceAtPreset } from "@/lib/placeAtPresets";
+import type { GarmentDesign } from "@/lib/transferGarmentDesign";
 import { EditorDesignProvider, useEditorDesign } from "./EditorDesignContext";
 import { TopHeader } from "./TopHeader";
 import { WorkspaceStage } from "./WorkspaceStage";
@@ -49,10 +50,17 @@ function isCompactLayout() {
 
 export function EditorWorkspace() {
   const [selectedModelId, setSelectedModelId] = useState(DEFAULT_MODEL_ID);
+  const [incoming, setIncoming] = useState<GarmentDesign | null>(null);
+  function switchModel(id: string, design: GarmentDesign | null) {
+    if (id === selectedModelId) return;
+    setIncoming(design);
+    setSelectedModelId(id);
+  }
   // Keep each design and undo stack alive, but mount only one WebGL scene.
   return AVAILABLE_MODELS.map(({ id }) => (
-    <EditorDesignProvider key={id} modelId={id} active={selectedModelId === id}>
-      {selectedModelId === id && <EditorWorkspaceInner selectedModelId={id} onModelChange={setSelectedModelId} />}
+    <EditorDesignProvider key={id} modelId={id} active={selectedModelId === id}
+      incoming={selectedModelId === id ? incoming : null}>
+      {selectedModelId === id && <EditorWorkspaceInner selectedModelId={id} onModelChange={switchModel} />}
     </EditorDesignProvider>
   ));
 }
@@ -66,9 +74,10 @@ function viewForPiece(id: string): GarmentPreviewView {
 
 function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
   selectedModelId: string;
-  onModelChange: (id: string) => void;
+  onModelChange: (id: string, design: GarmentDesign | null) => void;
 }) {
   const {
+    hasDesign,
     layers,
     appearance,
     updateAppearance,
@@ -334,7 +343,10 @@ function EditorWorkspaceInner({ selectedModelId, onModelChange }: {
         viewMode={visibleMode}
         onViewModeChange={changeView}
         selectedModelId={selectedModelId}
-        onModelChange={onModelChange}
+        onModelChange={id => {
+          saveDraft();
+          onModelChange(id, hasDesign ? { layers, appearance } : null);
+        }}
         canUndo={canUndo}
         canRedo={canRedo}
         onUndo={undo}

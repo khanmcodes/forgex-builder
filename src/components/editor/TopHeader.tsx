@@ -1,12 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { ChevronDown, Shirt, Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Check, ChevronDown, Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import type { ViewMode } from "./EditorWorkspace";
 import { ExportMenu } from "./ExportMenu";
-import { AVAILABLE_MODELS, formatModelSubtitle, getModelById } from "./modelCatalog";
+import { AVAILABLE_MODELS, formatModelSubtitle } from "./modelCatalog";
 
 type TopHeaderProps = {
   viewMode: ViewMode;
@@ -45,7 +47,8 @@ export function TopHeader({
   visualExportReason,
   onExport,
 }: TopHeaderProps) {
-  const model = getModelById(selectedModelId);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const model = AVAILABLE_MODELS.find(option => option.id === selectedModelId) ?? AVAILABLE_MODELS[0];
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -54,23 +57,46 @@ export function TopHeader({
         <div className="flex items-center gap-2.5">
           <ForgexLogo />
         </div>
-        <label className="relative flex shrink-0 items-center gap-1 rounded-lg p-1 min-[900px]:p-1.5 hover:bg-bb-surface focus-within:ring-2 focus-within:ring-bb-accent">
-          <select aria-label="Garment model" value={selectedModelId} disabled={exportBusy}
-            onChange={event => onModelChange(event.target.value)}
-            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0">
-            {AVAILABLE_MODELS.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-          <Shirt size={16} className="min-[900px]:hidden" />
-          <div className="bb-model-info hidden min-w-0 flex-col leading-tight sm:flex">
-            <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">
-              {model?.name ?? "T-SHIRT FLAT"}
+        <Popover open={modelMenuOpen} onOpenChange={setModelMenuOpen} modal={false}>
+          <PopoverTrigger
+            type="button"
+            aria-label="Garment model"
+            disabled={exportBusy}
+            className="bb-button flex shrink-0 items-center gap-1.5 rounded-lg p-1 text-left min-[900px]:p-1.5"
+          >
+            <Image src={model.preview} width={28} height={28} alt="" unoptimized
+              className="size-6 shrink-0 rounded bg-bb-surface-raised min-[900px]:hidden" />
+            <span className="bb-model-info hidden min-w-0 flex-col leading-tight sm:flex">
+              <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">{model.name}</span>
+              <span className="truncate text-xs font-medium uppercase tracking-wider text-bb-muted">
+                {formatModelSubtitle(model)}
+              </span>
             </span>
-            <span className="truncate text-[12px] font-medium uppercase tracking-wider text-bb-muted">
-              {formatModelSubtitle(model)}
-            </span>
-          </div>
-          <ChevronDown size={14} className="shrink-0 text-bb-muted" />
-        </label>
+            <ChevronDown size={14} className={cn("shrink-0 text-bb-muted transition-transform", modelMenuOpen && "rotate-180")} />
+          </PopoverTrigger>
+          <PopoverContent align="start" sideOffset={8} aria-label="Choose garment model" data-keep-layer-selection
+            className="w-[min(264px,calc(100vw-1rem))] max-h-[var(--available-height)] gap-1 overflow-y-auto rounded-xl bg-bb-panel p-1.5 shadow-xl ring-bb-border">
+            {AVAILABLE_MODELS.map(option => {
+              const selected = option.id === selectedModelId;
+              return (
+                <button key={option.id} type="button" aria-pressed={selected}
+                  onClick={() => {
+                    setModelMenuOpen(false);
+                    if (!selected) onModelChange(option.id);
+                  }}
+                  className="bb-button flex w-full items-center gap-3 rounded-lg p-2 text-left">
+                  <Image src={option.preview} width={56} height={56} alt="" unoptimized
+                    className="size-14 shrink-0 rounded-lg bg-bb-surface-raised object-contain p-1" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-[13px] font-semibold text-bb-text">{option.name}</span>
+                    <span className="text-xs text-bb-muted">{formatModelSubtitle(option)}</span>
+                  </span>
+                  {selected && <Check size={16} className="shrink-0 text-bb-accent" />}
+                </button>
+              );
+            })}
+          </PopoverContent>
+        </Popover>
 
         <button type="button" onClick={onSave} disabled={saveStatus === "loading"}
           aria-label={saveStatus === "error" ? "Draft could not be saved. Retry saving" : saveStatus === "saved" ? "Saved on this device" : saveStatus === "loading" ? "Restoring draft" : "Saving draft on this device"}
