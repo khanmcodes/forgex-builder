@@ -70,10 +70,12 @@ export function buildPatternPieceSvg(
     ? `<linearGradient id="fabric-gradient-${pieceId}" x1="0" y1="${bleed}" x2="0" y2="${bleed + h}" gradientUnits="userSpaceOnUse" spreadMethod="reflect">${gradientMarkup(gradient)}</linearGradient>`
     : "";
 
+  const centerX = bleed + (w * scale.x) / 2;
+  const gradedHeight = h * scale.y;
   const centerLine =
     opts.includeAnnotations &&
     (piece.kind === "sleeve" || piece.kind === "body")
-      ? `<line x1="${bleed + w / 2}" y1="${bleed + (piece.kind === "body" ? h * 0.06 : h * 0.12)}" x2="${bleed + w / 2}" y2="${bleed + h - (piece.kind === "body" ? h * 0.02 : h * 0.04)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 4" opacity="0.9"/>`
+      ? `<line x1="${centerX}" y1="${bleed + gradedHeight * (piece.kind === "body" ? 0.06 : 0.12)}" x2="${centerX}" y2="${bleed + gradedHeight * (piece.kind === "body" ? 0.98 : 0.96)}" clip-path="url(#piece-outline-clip-${pieceId})" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 4" opacity="0.9"/>`
       : "";
 
   const clipId = `piece-print-clip-${pieceId}`;
@@ -85,6 +87,7 @@ export function buildPatternPieceSvg(
   ${piece.atlas ? `<desc>${HOODIE_SCALE_NOTE}</desc>` : ""}
   <defs>
     ${gradientStops}
+    <clipPath id="piece-outline-clip-${pieceId}"><path d="${path}"/></clipPath>
     <clipPath id="${clipId}"><path d="${localPrintPath}"/></clipPath>
   </defs>
   <path d="${path}" fill="${escAttr(fabricFill)}" stroke="#1a1a1a" stroke-width="1.35" stroke-linejoin="round"/>
