@@ -22,7 +22,7 @@ export function ColorSwatches({
   className,
   size = "md",
   showPicker = true,
-  pickerTitle = "Colour",
+  pickerTitle = "Color",
 }: ColorSwatchesProps) {
   const dot = size === "sm" ? "h-6 w-6" : "h-7 w-7";
   const normalizedSelected = normalizeHex(selected);
@@ -50,7 +50,7 @@ export function ColorSwatches({
             className={cn(
               dot,
               !colors.some((c) => hexEquals(c, normalizedSelected)) &&
-                "ring-2 ring-bb-accent ring-offset-1 ring-offset-bb-panel",
+                "ring-2 ring-bb-text ring-offset-1 ring-offset-bb-panel",
             )}
             title={pickerTitle}
             value={normalizedSelected}

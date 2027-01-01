@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import {
+  cutHeightCm,
   formatPieceSize,
   MM_PER_CM,
+  rulerIntervalCm,
   patternSvgMetrics,
-  PATTERN_PIECES,
   type PatternPieceData,
 } from "./patternData";
 import { buildPiecePath } from "./patternShapes";
@@ -20,6 +21,7 @@ import {
   type FabricGradient,
 } from "@/lib/fabricGradient";
 import { useEditorDesign } from "../EditorDesignContext";
+import { IMAGE_TYPES } from "@/lib/designDocument";
 import { LayerSelection } from "./LayerSelection";
 import { PrintLayersOverlay } from "./PrintLayersOverlay";
 import {
@@ -35,7 +37,6 @@ import type {
   PrintLayer,
   TextPrintLayer,
 } from "@/lib/designDocument";
-import { fitImageToMm } from "@/lib/designDocument";
 import { requestPatternTool } from "./patternToolBridge";
 import { hitTestLayerBody } from "@/lib/patternLayerGeometry";
 import {
@@ -49,6 +50,10 @@ import {
 } from "@/lib/pieceColors";
 
 type PatternCanvasProps = {
+  thumbnail?: boolean;
+  onPlacementEnd?: (id: string) => void;
+  fitRequest?: number;
+  focusLayerRequest?: { id: string; token: number; onlyIfZoomed?: boolean } | null;
   fabricColor: string;
   pieceColors: PieceColors;
   colorMode: "solid" | "gradient";
@@ -61,6 +66,10 @@ const CENTER_LINE = "var(--bb-piece-guide)";
 const subscribeToHydration = () => () => {};
 
 export function PatternCanvas({
+  thumbnail,
+  onPlacementEnd,
+  fitRequest,
+  focusLayerRequest,
   fabricColor,
   pieceColors,
   colorMode,
@@ -75,11 +84,12 @@ export function PatternCanvas({
     updateLayerTransform,
     removeLayer,
     setActivePieceId,
-    addImageLayer,
+    activePieceId,
     addTextLayer,
     pasteLayerClone,
-    pasteImageFromClipboard,
+    importImageFile,
     commitHistory,
+    patternPieces,
   } = useEditorDesign();
 
   /** Snapshot of the last Ctrl/Cmd+C layer for Ctrl/Cmd+V paste. */
@@ -91,7 +101,6 @@ export function PatternCanvas({
   const moveOriginRef = useRef<{ x: number; y: number } | null>(null);
 
   const {
-    pan,
     setPan,
     unit,
     showAnnotations,
@@ -99,8 +108,8 @@ export function PatternCanvas({
     pxPerCm,
     viewportRef,
     setZoomAnchored,
-    renderZoomPercent,
     syncLayoutAtDisplayZoom,
+    fitToView,
     getViewportLive,
     registerSheetElement,
     registerViewportElement,
@@ -118,6 +127,7 @@ export function PatternCanvas({
     | {
         kind: "move";
         layerId: string;
+        partner?: PrintLayer;
         /** Pointer offset from layer top-left in global pattern mm. */
         grabDx: number;
         grabDy: number;
@@ -142,13 +152,79 @@ export function PatternCanvas({
   const pendingPlaceRef = useRef<{ xMm: number; yMm: number; pieceId: PatternPieceId } | null>(
     null,
   );
-  const scale = renderZoomPercent / 100;
   // Prefer live refs so a React commit can't overwrite a newer DOM transform.
   const liveViewport = getViewportLive();
 
-  const svgMetrics = useMemo(() => patternSvgMetrics(), []);
+  const svgMetrics = useMemo(() => patternSvgMetrics(patternPieces), [patternPieces]);
   const svgWidthPx = (svgMetrics.widthMm / MM_PER_CM) * pxPerCm;
   const svgHeightPx = (svgMetrics.heightMm / MM_PER_CM) * pxPerCm;
+
+  const fitLayout = useEffectEvent(fitToView);
+  useEffect(() => {
+    if (fitRequest === undefined) return;
+    const frame = requestAnimationFrame(fitLayout);
+    return () => cancelAnimationFrame(frame);
+  }, [fitRequest]);
+
+  const lastFocusedRequest = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focusLayerRequest || lastFocusedRequest.current === focusLayerRequest.token) return;
+    const layer = layers.find(item => item.id === focusLayerRequest.id);
+    if (!layer) return;
+    let frame = 0;
+    let stopped = false;
+    const el = viewportRef.current;
+    if (!el) return;
+    const stop = () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      flushViewport();
+    };
+    frame = requestAnimationFrame(() => {
+      if (el.clientWidth < 10 || el.clientHeight < 10) return;
+      lastFocusedRequest.current = focusLayerRequest.token;
+      if (focusLayerRequest.onlyIfZoomed && getViewportLive().zoom <= 100) return;
+      const center = pieceLocalToGlobalMm(layer.pieceId,
+        layer.transform.xMm + layer.transform.widthMm / 2,
+        layer.transform.yMm + layer.transform.heightMm / 2);
+      if (!center) return;
+      syncLayoutAtDisplayZoom(getViewportLive().zoom);
+      const start = getViewportLive();
+      const availableW = Math.max(1, el.clientWidth - PATTERN_RULER_INSET_LEFT - 24);
+      const availableH = Math.max(1, el.clientHeight - PATTERN_RULER_INSET_TOP - 64);
+      const zoom = 150;
+      const endScale = start.renderScale * zoom / start.zoom;
+      const [minX, minY] = svgMetrics.viewBox.split(/\s+/).map(Number);
+      const target = {
+        x: availableW / 2 - (center.xMm - minX) * pxPerCm / MM_PER_CM * endScale,
+        y: availableH / 2 - (center.yMm - minY) * pxPerCm / MM_PER_CM * endScale,
+      };
+      const began = performance.now();
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420;
+      const animate = (now: number) => {
+        if (stopped) return;
+        const progress = duration ? Math.min(1, (now - began) / duration) : 1;
+        const eased = progress * progress * (3 - 2 * progress);
+        setZoomAnchored(start.zoom + (zoom - start.zoom) * eased);
+        setPan({
+          x: start.pan.x + (target.x - start.pan.x) * eased,
+          y: start.pan.y + (target.y - start.pan.y) * eased,
+        });
+        if (progress < 1) frame = requestAnimationFrame(animate);
+        else flushViewport();
+      };
+      frame = requestAnimationFrame(animate);
+    });
+    el.addEventListener("pointerdown", stop, { once: true });
+    el.addEventListener("wheel", stop, { once: true });
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      el.removeEventListener("pointerdown", stop);
+      el.removeEventListener("wheel", stop);
+    };
+  }, [focusLayerRequest, layers, viewportRef, svgMetrics, pxPerCm, syncLayoutAtDisplayZoom,
+    getViewportLive, setZoomAnchored, setPan, flushViewport]);
 
   const patternPointFromEvent = useCallback(
     (clientX: number, clientY: number) => {
@@ -162,9 +238,10 @@ export function PatternCanvas({
         live.pan,
         live.renderScale,
         pxPerCm,
+        patternPieces,
       );
     },
-    [getViewportLive, pxPerCm, viewportRef],
+    [patternPieces, getViewportLive, pxPerCm, viewportRef],
   );
 
   const hitTestLayer = useCallback(
@@ -175,6 +252,7 @@ export function PatternCanvas({
         .filter((l) => l.side === patternSide && l.visible)
         .sort((a, b) => b.zIndex - a.zIndex);
       for (const layer of candidates) {
+        if (layer.locked) continue;
         const local = globalMmToPieceLocal(layer.pieceId, xMm, yMm);
         if (!local) continue;
         if (hitTestLayerBody(local.xMm, local.yMm, layer.transform)) {
@@ -188,13 +266,14 @@ export function PatternCanvas({
 
   const beginTextEdit = useCallback(
     (layerId: string) => {
+      if (layers.find(layer => layer.id === layerId)?.locked) return;
       dragRef.current = null;
       selectLayer(layerId);
       // Snapshot pre-edit state so Undo restores the previous text.
       commitHistory();
       setEditingTextId(layerId);
     },
-    [commitHistory, selectLayer],
+    [commitHistory, selectLayer, layers],
   );
 
   const editingTextLayer = useMemo(
@@ -209,7 +288,7 @@ export function PatternCanvas({
   );
 
   const selected = layers.find(l =>
-    l.id === selectedLayerId && l.visible && l.side === patternSide && l.id !== editingTextLayer?.id,
+    l.id === selectedLayerId && !l.locked && l.visible && l.side === patternSide && l.id !== editingTextLayer?.id,
   );
   const selectedIsText = selected?.type === "text";
   const center = selected && pieceLocalToGlobalMm(
@@ -251,15 +330,14 @@ export function PatternCanvas({
       const pt = patternPointFromEvent(e.clientX, e.clientY);
       if (!pt) return;
 
-      const pieceId = hitTestPiece(pt.xMm, pt.yMm);
-      if (pieceId) setActivePieceId(pieceId);
+      const pieceId = hitTestPiece(pt.xMm, pt.yMm, patternPieces);
+
 
       if (activeTool === "select") {
         const layer = hitTestLayer(pt.xMm, pt.yMm);
 
         if (layer) {
           selectLayer(layer.id);
-          setActivePieceId(layer.pieceId);
           moveOriginRef.current = { x: pt.xMm, y: pt.yMm };
           const globalTopLeft = pieceLocalToGlobalMm(
             layer.pieceId,
@@ -269,6 +347,9 @@ export function PatternCanvas({
           dragRef.current = {
             kind: "move",
             layerId: layer.id,
+            partner: layer.sleeveSyncId
+              ? layers.find(other => other.id !== layer.id && other.sleeveSyncId === layer.sleeveSyncId)
+              : undefined,
             grabDx: globalTopLeft ? pt.xMm - globalTopLeft.xMm : 0,
             grabDy: globalTopLeft ? pt.yMm - globalTopLeft.yMm : 0,
             widthMm: layer.transform.widthMm,
@@ -276,6 +357,7 @@ export function PatternCanvas({
           };
           (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
         } else {
+          if (pieceId) setActivePieceId(pieceId, true);
           // Empty sheet: clear selection; pan only when text isn’t selected.
           lastTextTapRef.current = null;
           moveOriginRef.current = null;
@@ -316,8 +398,10 @@ export function PatternCanvas({
       }
     },
     [
+      patternPieces,
       activeTool,
       addTextLayer,
+      layers,
       beginPanDrag,
       hitTestLayer,
       patternPointFromEvent,
@@ -356,7 +440,7 @@ export function PatternCanvas({
         // Only switch pieces when the centre actually enters another piece —
         // never “snap” to nearest while overhanging empty sheet (that was
         // remapping coords and looking like a resize).
-        const hitPiece = hitTestPiece(centerGlobalX, centerGlobalY);
+        const hitPiece = hitTestPiece(centerGlobalX, centerGlobalY, patternPieces);
         const targetPiece = hitPiece ?? layer.pieceId;
         const local = globalMmToPieceLocal(
           targetPiece,
@@ -381,6 +465,10 @@ export function PatternCanvas({
             { pieceId: targetPiece, transform },
             false,
           );
+          if (drag.partner && layer.sleeveSyncId) {
+            updateLayer(drag.partner.id, { transform: { ...drag.partner.transform } }, false);
+            drag.partner = undefined;
+          }
         } else {
           updateLayerTransform(
             drag.layerId,
@@ -398,6 +486,7 @@ export function PatternCanvas({
 
     },
     [
+      patternPieces,
       layers,
       patternPointFromEvent,
       setActivePieceId,
@@ -456,6 +545,7 @@ export function PatternCanvas({
           lastTextTapRef.current = null;
         }
         commitHistory();
+        if (origin && pt && movedMm > 0.01) onPlacementEnd?.(drag.layerId);
       }
       moveOriginRef.current = null;
       dragRef.current = null;
@@ -465,6 +555,7 @@ export function PatternCanvas({
     [
       beginTextEdit,
       commitHistory,
+      onPlacementEnd,
       flushViewport,
       layers,
       patternPointFromEvent,
@@ -499,6 +590,7 @@ export function PatternCanvas({
       if (
         (e.key === "Backspace" || e.key === "Delete") &&
         selectedLayerId &&
+        !layers.find(layer => layer.id === selectedLayerId)?.locked &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey
@@ -542,7 +634,7 @@ export function PatternCanvas({
                 e.preventDefault();
                 const blob = await item.getType(type);
                 const file = new File([blob], "paste.png", { type });
-                await pasteImageFromClipboard(file);
+                await importImageFile(file);
                 return;
               }
             }
@@ -557,26 +649,42 @@ export function PatternCanvas({
     return () => window.removeEventListener("keydown", onKey);
   }, [
     layers,
-    pasteImageFromClipboard,
+    importImageFile,
     pasteLayerClone,
     removeLayer,
     selectedLayerId,
     viewportRef,
   ]);
 
-  const gridSize = Math.max(10, pxPerCm * 5 * liveViewport.renderScale);
+  const gridSize = Math.max(10, pxPerCm * rulerIntervalCm(unit) * liveViewport.renderScale);
+
+  const resizeViewport = useEffectEvent((inspectorResized: boolean) => {
+    const zoom = inspectorResized && selectedLayerId ? getViewportLive().zoom : 100;
+    syncLayoutAtDisplayZoom(zoom);
+  });
 
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    // Observe the actual canvas, including when the inspector opens or rotates.
+    const workspace = el.closest(".bb-workspace");
+    const inspector = workspace?.querySelector(".bb-inspector");
+    const layersPanel = workspace?.querySelector(".bb-layer-panel");
+    const sidebarWidth = () => (inspector?.clientWidth ?? 0) + (layersPanel?.clientWidth ?? 0);
+    let inspectorWidth = sidebarWidth();
+    let inspectorHeight = inspector?.clientHeight;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width < 10 || entry.contentRect.height < 10) return;
-      syncLayoutAtDisplayZoom(getViewportLive().zoom);
+      if (thumbnail || entry.contentRect.width < 10 || entry.contentRect.height < 10) return;
+      // A canvas selection can reopen the inspector. Reframe the same point
+      // at the existing zoom during that transition, including intermediate frames.
+      const nextWidth = sidebarWidth();
+      const nextHeight = inspector?.clientHeight;
+      resizeViewport(nextWidth !== inspectorWidth || nextHeight !== inspectorHeight);
+      inspectorWidth = nextWidth;
+      inspectorHeight = nextHeight;
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [getViewportLive, syncLayoutAtDisplayZoom, viewportRef]);
+  }, [thumbnail, viewportRef]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -585,8 +693,13 @@ export function PatternCanvas({
       e.preventDefault();
       // Trackpad pinch (and ctrl/meta+wheel) → zoom; otherwise pan the view.
       if (e.ctrlKey || e.metaKey) {
-        const delta = e.deltaY > 0 ? -10 : 10;
-        setZoomAnchored((z) => z + delta, {
+        if (!e.deltaY) return;
+        // Trackpads send many tiny pixel deltas. Keep them fractional and
+        // retain the 10-point step for a full mouse-wheel notch.
+        const delta = e.deltaMode === 0
+          ? Math.max(-10, Math.min(10, -e.deltaY))
+          : -Math.sign(e.deltaY) * 10;
+        setZoomAnchored(z => z + delta, {
           clientX: e.clientX,
           clientY: e.clientY,
         });
@@ -642,7 +755,7 @@ export function PatternCanvas({
       const dist = Math.max(1, distOf(pts[0], pts[1]));
       const mid = midOf(pts[0], pts[1]);
       const ratio = dist / pinchRef.current.startDist;
-      const nextZoom = Math.round(pinchRef.current.startZoom * ratio);
+      const nextZoom = pinchRef.current.startZoom * ratio;
       const previous = pinchRef.current.midpoint;
       setZoomAnchored(nextZoom, { clientX: previous.x, clientY: previous.y });
       setPan(pan => ({ x: pan.x + mid.x - previous.x, y: pan.y + mid.y - previous.y }));
@@ -675,26 +788,15 @@ export function PatternCanvas({
     const place = pendingPlaceRef.current;
     pendingPlaceRef.current = null;
     if (!file || !place) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result);
-      const img = new Image();
-      img.onload = () => {
-        const { widthMm, heightMm } = fitImageToMm(img.naturalWidth, img.naturalHeight);
-        addImageLayer({
-          src,
-          naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
-          pieceId: place.pieceId,
-          side: patternSide,
-          atMm: { xMm: place.xMm, yMm: place.yMm },
-        });
-        void widthMm;
-        void heightMm;
-        requestPatternTool("select");
-      };
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
+    void placeFile(file, place);
+  };
+
+  async function placeFile(file: File, place: NonNullable<typeof pendingPlaceRef.current>) {
+    const placed = await importImageFile(file, {
+      pieceId: place.pieceId,
+      atMm: { xMm: place.xMm, yMm: place.yMm },
+    });
+    if (placed) requestPatternTool("select");
   };
 
   const onViewportPointerDown = useCallback(
@@ -728,6 +830,78 @@ export function PatternCanvas({
     [registerSheetElement],
   );
 
+  const selectionId = !thumbnail && activeTool === "select" ? selected?.id : undefined;
+
+  // Zoom and pan only move the sheet. Reuse the SVG including its text
+  // layout, print clips and uploaded images while the viewport changes.
+  const artwork = useMemo(() => (
+    <>
+      <defs>
+        <filter
+          id="pieceShadow"
+          x="-8%"
+          y="-8%"
+          width="116%"
+          height="116%"
+        >
+          <feDropShadow
+            dx="0"
+            dy="1"
+            stdDeviation="1.2"
+            floodColor="#000000"
+            floodOpacity="0.22"
+          />
+        </filter>
+        {colorMode === "gradient" && patternPieces.map(({ id, folded }) => {
+          const gradient = gradientForPiece(fabricGradient, id);
+          if (!gradient) return null;
+          return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2={folded ? "50%" : "100%"} spreadMethod={folded ? "reflect" : "pad"} gradientUnits="objectBoundingBox">
+            {fabricGradientSvgStops(gradient).map((stop, index) => <stop key={index} offset={stop.offset} stopColor={`color-mix(in srgb, ${stop.color} ${stop.opacity * 100}%, white)`} />)}
+          </linearGradient>;
+        })}
+      </defs>
+      {patternPieces.map((piece) => (
+        <PatternPiece
+          key={piece.id}
+          piece={piece}
+          active={piece.id === activePieceId}
+          onActivate={() => { selectLayer(null); setActivePieceId(piece.id as PatternPieceId, true); }}
+          fabricFill={
+            colorMode === "gradient" &&
+            pieceUsesFabricGradient(piece.id as PatternPieceId) && gradientForPiece(fabricGradient, piece.id)
+              ? `url(#fabric-gradient-fill-${piece.id})`
+              : (pieceColors[piece.id as PatternPieceId] ?? fabricColor)
+          }
+          unit={unit}
+          showAnnotations={showAnnotations}
+          showDecorLogo={
+            !!piece.showLogo &&
+            !layers.some((l) => l.pieceId === piece.id && l.visible)
+          }
+        />
+      ))}
+      {patternPieces.map((piece) => {
+        const x = piece.xCm * MM_PER_CM;
+        const y = piece.yCm * MM_PER_CM;
+        return (
+          <PrintLayersOverlay
+            key={`prints-${piece.id}`}
+            pieceId={piece.id as PatternPieceId}
+            pieceXMm={x}
+            pieceYMm={y}
+            layers={layers}
+            patternSide={patternSide}
+            selectionId={selectionId}
+            editingTextId={editingTextId}
+          />
+        );
+      })}
+    </>
+  ), [
+    colorMode, fabricGradient, patternPieces, activePieceId, selectLayer, setActivePieceId,
+    pieceColors, fabricColor, unit, showAnnotations, layers, patternSide, editingTextId, selectionId,
+  ]);
+
   return (
     <div
       ref={setViewportNode}
@@ -751,40 +925,14 @@ export function PatternCanvas({
       }}
       onDrop={(e) => {
         e.preventDefault();
-        const file = [...e.dataTransfer.files].find((f) =>
-          f.type.startsWith("image/"),
-        );
+        const file = [...e.dataTransfer.files].find(f => f.type.startsWith("image/")) ?? e.dataTransfer.files[0];
         if (!file) return;
         const pt = patternPointFromEvent(e.clientX, e.clientY);
-        const pieceId = pt ? hitTestPiece(pt.xMm, pt.yMm) : null;
+        const pieceId = pt ? hitTestPiece(pt.xMm, pt.yMm, patternPieces) : null;
         if (!pieceId || !pt) return;
         const local = globalMmToPieceLocal(pieceId, pt.xMm, pt.yMm);
         if (!local) return;
-        pendingPlaceRef.current = {
-          pieceId,
-          xMm: local.xMm - 40,
-          yMm: local.yMm - 40,
-        };
-        const reader = new FileReader();
-        reader.onload = () => {
-          const src = String(reader.result);
-          const img = new Image();
-          img.onload = () => {
-            addImageLayer({
-              src,
-              naturalSize: { w: img.naturalWidth, h: img.naturalHeight },
-              pieceId,
-              side: patternSide,
-              atMm: {
-                xMm: local.xMm - 40,
-                yMm: local.yMm - 40,
-              },
-            });
-            requestPatternTool("select");
-          };
-          img.src = src;
-        };
-        reader.readAsDataURL(file);
+        void placeFile(file, { pieceId, xMm: local.xMm - 40, yMm: local.yMm - 40 });
       }}
       style={
         {
@@ -796,12 +944,13 @@ export function PatternCanvas({
       <input
         ref={fileRef}
         type="file"
-        accept="image/*"
+        accept={IMAGE_TYPES.join(",")}
         className="hidden"
         onChange={onFilePick}
       />
       <div
-        ref={setSheetNode}
+        // The inset SVG fits by viewBox, without the editor’s zoom and ruler offsets.
+        ref={thumbnail ? null : setSheetNode}
         className={cn(
           "absolute origin-top-left touch-none will-change-transform",
           cursorsReady &&
@@ -816,7 +965,7 @@ export function PatternCanvas({
             (activeTool === "image" || activeTool === "text") &&
             "cursor-crosshair",
         )}
-        style={{
+        style={thumbnail ? { inset: 0 } : {
           left: PATTERN_RULER_INSET_LEFT,
           top: PATTERN_RULER_INSET_TOP,
           width: svgWidthPx,
@@ -830,74 +979,19 @@ export function PatternCanvas({
           <PlacementHint activeTool={activeTool} />
         )}
         <svg
-          width={svgWidthPx}
-          height={svgHeightPx}
+          width={thumbnail ? "100%" : svgWidthPx}
+          height={thumbnail ? "100%" : svgHeightPx}
           viewBox={svgMetrics.viewBox}
           className="group/sheet block"
           aria-label="Sewing pattern pieces"
           data-selectable={activeTool === "select" && !isPanning ? "" : undefined}
         >
-          <defs>
-            <filter
-              id="pieceShadow"
-              x="-8%"
-              y="-8%"
-              width="116%"
-              height="116%"
-            >
-              <feDropShadow
-                dx="0"
-                dy="1"
-                stdDeviation="1.2"
-                floodColor="#000000"
-                floodOpacity="0.22"
-              />
-            </filter>
-            {colorMode === "gradient" && ["front", "back"].map(id => {
-              const gradient = gradientForPiece(fabricGradient, id);
-              if (!gradient) return null;
-              return <linearGradient key={id} id={`fabric-gradient-fill-${id}`} x1="0" y1="0" x2="0" y2="100%" gradientUnits="objectBoundingBox">
-                {fabricGradientSvgStops(gradient).map((stop, index) => <stop key={index} offset={stop.offset} stopColor={`color-mix(in srgb, ${stop.color} ${stop.opacity * 100}%, white)`} />)}
-              </linearGradient>;
-            })}
-          </defs>
-          {PATTERN_PIECES.map((piece) => (
-            <PatternPiece
-              key={piece.id}
-              piece={piece}
-              fabricFill={
-                colorMode === "gradient" &&
-                pieceUsesFabricGradient(piece.id as PatternPieceId) && gradientForPiece(fabricGradient, piece.id)
-                  ? `url(#fabric-gradient-fill-${piece.id})`
-                  : (pieceColors[piece.id as PatternPieceId] ?? fabricColor)
-              }
-              unit={unit}
-              showAnnotations={showAnnotations}
-              showDecorLogo={
-                !!piece.showLogo &&
-                !layers.some((l) => l.pieceId === piece.id && l.visible)
-              }
-            />
-          ))}
-          {PATTERN_PIECES.map((piece) => {
-            const x = piece.xCm * MM_PER_CM;
-            const y = piece.yCm * MM_PER_CM;
-            return (
-              <PrintLayersOverlay
-                key={`prints-${piece.id}`}
-                pieceId={piece.id as PatternPieceId}
-                pieceXMm={x}
-                pieceYMm={y}
-                layers={layers}
-                patternSide={patternSide}
-                editingTextId={editingTextId}
-              />
-            );
-          })}
+          {artwork}
         </svg>
       </div>
-      {activeTool === "select" && selected && center && (
+      {!thumbnail && activeTool === "select" && selected && center && (
         <LayerSelection
+          onPlacementEnd={onPlacementEnd}
           key={selected.id}
           layer={selected}
           viewport={viewportRef}
@@ -911,8 +1005,8 @@ export function PatternCanvas({
         <TextLayerInlineEditor
           key={editingTextLayer.id}
           layer={editingTextLayer}
-          pan={pan}
-          scale={scale}
+          pan={liveViewport.pan}
+          scale={liveViewport.renderScale}
           pxPerCm={pxPerCm}
           onChange={(text) => {
             updateLayer(
@@ -924,7 +1018,10 @@ export function PatternCanvas({
               false,
             );
           }}
-          onCommit={() => setEditingTextId(null)}
+          onCommit={() => {
+            commitHistory();
+            setEditingTextId(null);
+          }}
           onCancel={(originalText) => {
             updateLayer(
               editingTextLayer.id,
@@ -937,6 +1034,7 @@ export function PatternCanvas({
                   : l,
               false,
             );
+            commitHistory();
             setEditingTextId(null);
           }}
         />
@@ -966,12 +1064,16 @@ function PatternPiece({
   unit,
   showAnnotations,
   showDecorLogo,
+  active,
+  onActivate,
 }: {
   piece: PatternPieceData;
   fabricFill: string;
   unit: "mm" | "cm" | "in";
   showAnnotations: boolean;
   showDecorLogo: boolean;
+  active: boolean;
+  onActivate: () => void;
 }) {
   const x = piece.xCm * MM_PER_CM;
   const y = piece.yCm * MM_PER_CM;
@@ -979,11 +1081,12 @@ function PatternPiece({
   const h = piece.heightCm * MM_PER_CM;
   const cx = x + w / 2;
 
-  const path = buildPiecePath(piece, x, y, w, h);
+  const cutH = cutHeightCm(piece) * MM_PER_CM;
+  const path = buildPiecePath(piece, x, y, w, cutH);
 
   const sizeLabel = formatPieceSize(
     piece.widthCm,
-    piece.heightCm,
+    cutHeightCm(piece),
     piece.cut,
     unit,
   );
@@ -995,12 +1098,32 @@ function PatternPiece({
     <g filter="url(#pieceShadow)" pointerEvents="none">
       <path
         className="group-data-selectable/sheet:pointer-events-auto group-data-selectable/sheet:cursor-pointer active:cursor-grabbing"
+        role="button"
+        tabIndex={0}
+        aria-label={`Select ${piece.label}`}
+        aria-pressed={active}
+        onKeyDown={event => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onActivate();
+        }}
+        data-pattern-piece={piece.id}
         d={path}
         fill={fabricFill}
-        stroke={PIECE_STROKE}
-        strokeWidth={1.35}
+        stroke={active ? "var(--bb-text)" : PIECE_STROKE}
+        strokeWidth={active ? 2.5 : 1.35}
         strokeLinejoin="round"
       />
+      {piece.folded && (
+        <g pointerEvents="none">
+          <rect x={x} y={y + h} width={w} height={cutH - h} fill="#101017" opacity={0.5} />
+          <line x1={x} x2={x + w} y1={y + h} y2={y + h}
+            stroke="white" strokeDasharray="5 4" strokeWidth={1.3} />
+          <text x={cx} y={y + h * 1.5} textAnchor="middle" dominantBaseline="middle"
+            fontSize={16} fontWeight={500} fill="white">Folds inside</text>
+        </g>
+      )}
       {showCenterLine && (
         <line
           x1={cx}
@@ -1037,13 +1160,13 @@ function PatternPiece({
       {showAnnotations && (
         <text
           x={cx}
-          y={y + h + 34}
+          y={y + cutH + 34}
           textAnchor="middle"
           fill="var(--bb-measurement)"
           fontSize={19}
           fontWeight={500}
         >
-          {sizeLabel}
+          {piece.atlas && "≈ "}{sizeLabel}
         </text>
       )}
     </g>

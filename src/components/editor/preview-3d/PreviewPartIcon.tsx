@@ -56,7 +56,23 @@ const viewBoxes: Record<GarmentPreviewView, string> = {
   collar: "18 2 28 28",
 };
 
-export function PreviewPartIcon({ view }: { view: GarmentPreviewView }) {
+export function PreviewPartIcon({ view, hoodie }: { view: GarmentPreviewView; hoodie?: boolean }) {
+  if (hoodie) {
+    const body = view === "front" || view === "back";
+    return (
+      <svg className="part-icon h-7 w-7" viewBox="0 0 64 64" aria-hidden="true"
+        stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" fill="var(--base)">
+        <path d="M20 17 11 22 4 53 12 55 20 34Z" fill={view === "right" ? "var(--highlight)" : undefined} />
+        <path d="M44 17 53 22 60 53 52 55 44 34Z" fill={view === "left" ? "var(--highlight)" : undefined} />
+        <path d="M20 17 32 12 44 17 47 30 46 59H18L17 30Z" fill={body ? "var(--highlight)" : undefined} />
+        <path d="M20 17Q17 4 32 4Q47 4 44 17L32 26Z" />
+        {view === "back" ? <path d="M32 5V26" /> : <>
+          <path d="M23 15Q32 6 41 15L32 24ZM28 23V32M36 23V32M26 39H38L43 51H21Z" fill="none" />
+        </>}
+        <path d="M18 55H46" />
+      </svg>
+    );
+  }
   return (
     <svg className="part-icon h-7 w-7" viewBox={viewBoxes[view]} aria-hidden="true">
       {parts[view]}

@@ -10,6 +10,7 @@
   --color-bb-panel: var(--bb-panel);
   --color-bb-surface: var(--bb-surface);
   --color-bb-surface-raised: var(--bb-surface-raised);
+  --color-bb-focus: var(--bb-focus);
   --color-bb-border: var(--bb-border);
   --color-bb-border-subtle: var(--bb-border-subtle);
   --color-bb-muted: var(--bb-muted);
@@ -18,6 +19,7 @@
   --color-bb-accent-hover: var(--bb-accent-hover);
   --color-bb-accent-muted: var(--bb-accent-muted);
   --color-bb-text: var(--bb-text);
+  --color-bb-heading-ink: var(--bb-heading-ink);
   --color-bb-fabric: var(--bb-fabric);
   --color-bb-canvas: var(--bb-canvas);
   --color-bb-ruler: var(--bb-ruler);
@@ -70,14 +72,22 @@
 :root {
   --bb-bg: #f3f3f5;
   --bb-panel: #ffffff;
-  --bb-surface: #f0f0f3;
+  --bb-surface: #F6F6F6;
   --bb-surface-raised: #e6e6ea;
+  --bb-hover: rgb(24 24 32 / 5%);
+  --bb-heading-ink: #000;
+  --bb-segment-fill: #fff;
+  --bb-selected: #dedee6;
+  --bb-selected-hover: #d6d6df;
+  --bb-lift: 0 1px 2px rgb(0 0 0 / 9%), 0 2px 6px rgb(0 0 0 / 6%);
+  --bb-focus: #50505c;
+  --bb-danger: #c20921;
   --bb-border: #d8d8de;
   --bb-border-subtle: #e4e4e9;
   --bb-muted: #5c5c66;
   --bb-control-track: #c5c5ce;
   --bb-switch-off: #747480;
-  --bb-muted-dim: #8a8a94;
+  --bb-muted-dim: #696973;
   --bb-accent: #ec0220;
   --bb-accent-hover: #d4011c;
   --bb-accent-muted: #e11d48;
@@ -129,14 +139,22 @@
 .dark {
   --bb-bg: #121214;
   --bb-panel: #161618;
-  --bb-surface: #1c1c1f;
+  --bb-surface: #191A1C;
   --bb-surface-raised: #232327;
+  --bb-hover: rgb(255 255 255 / 7%);
+  --bb-heading-ink: #fff;
+  --bb-segment-fill: #414147;
+  --bb-selected: #39393f;
+  --bb-selected-hover: #414148;
+  --bb-lift: 0 1px 3px rgb(0 0 0 / 25%);
+  --bb-focus: #b6b6c2;
+  --bb-danger: #ff737d;
   --bb-border: #2a2a2e;
   --bb-border-subtle: #222226;
   --bb-muted: #94949e;
   --bb-control-track: #50505a;
   --bb-switch-off: #676773;
-  --bb-muted-dim: #6b6b73;
+  --bb-muted-dim: #9999a4;
   --bb-accent: #ec0220;
   --bb-accent-hover: #d4011c;
   --bb-accent-muted: #5a0a14;
@@ -155,7 +173,7 @@
   --foreground: #f4f4f5;
   --card: #161618;
   --card-foreground: #f4f4f5;
-  --popover: #1c1c1f;
+  --popover: #191A1C;
   --popover-foreground: #f4f4f5;
   --primary: #ec0220;
   --primary-foreground: #ffffff;
@@ -334,22 +352,22 @@ body {
 }
 
 @layer components {
-  /* Toolbars use transparent buttons. Standalone actions add a surface. */
+  /* A control keeps its size and silhouette across all pointer states. */
   .bb-button {
     border-radius: 0.5rem;
     color: var(--bb-text);
     font-weight: 500;
-    transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms;
+    --button-hover: var(--bb-hover);
+    --button-hover-ink: var(--bb-text);
   }
 
-  .bb-quiet {
+  .bb-button.bb-quiet {
     color: var(--bb-muted);
   }
 
   .bb-surface-button {
-    border: 1px solid var(--bb-border);
-    background-color: var(--bb-panel);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+    --button-hover: var(--bb-surface-raised);
+    background-color: var(--bb-surface);
   }
 
   .bb-floating {
@@ -362,37 +380,102 @@ body {
     border-color: rgb(255 255 255 / 10%);
   }
 
-  .bb-button:is([aria-pressed="true"], .bb-primary) {
+  /* State sets the fill, ink and hover treatment together. Hover only
+     changes the paint, so selected and primary actions stay recognizable. */
+  .bb-button:not(.bb-primary):where([aria-pressed="true"], [aria-haspopup][aria-expanded="true"], [data-popup-open]) {
+    background-color: var(--bb-selected);
+    color: var(--bb-text);
+    --button-hover: var(--bb-selected-hover);
+  }
+
+  :is(.bb-button.bb-segment, .bb-segments .bb-button)[aria-pressed="true"] {
+    background-color: var(--bb-segment-fill);
+    color: var(--bb-heading-ink);
+    box-shadow: var(--bb-lift);
+    --button-hover: color-mix(in srgb, var(--bb-heading-ink) 4%, var(--bb-segment-fill));
+    --button-hover-ink: var(--bb-heading-ink);
+  }
+
+  .bb-tool-rail .bb-button {
+    border-radius: 0.75rem;
+    color: var(--bb-muted);
+  }
+
+  .bb-tool-rail .bb-button[aria-expanded="true"] {
+    color: var(--bb-heading-ink);
+    --button-hover: transparent;
+    --button-hover-ink: var(--bb-heading-ink);
+  }
+
+  .bb-tool-rail .bb-button[aria-expanded="true"] > svg {
+    stroke-width: 2.15;
+  }
+
+  .bb-button.bb-primary {
     color: white;
     background-color: var(--bb-accent);
-    border-color: var(--bb-accent);
+    --button-hover: var(--bb-accent-hover);
+    --button-hover-ink: white;
   }
 
-  @media (hover: hover) {
-    .bb-button:enabled:hover {
-      color: var(--bb-text);
+  .bb-button.bb-danger {
+    color: var(--bb-danger);
+    --button-hover: color-mix(in srgb, var(--bb-danger) 10%, transparent);
+    --button-hover-ink: var(--bb-danger);
+  }
+
+  .bb-field {
+    background-color: var(--bb-surface);
+    color: var(--bb-text);
+    border-radius: 0.5rem;
+  }
+
+  /* Disclosure rows use ink alone, including while pressed. */
+  .bb-disclosure {
+    color: color-mix(in srgb, var(--bb-heading-ink) 72%, var(--bb-panel));
+  }
+
+  .bb-disclosure:is([aria-expanded="true"], [data-popup-open], :focus-visible, :active) {
+    color: var(--bb-heading-ink);
+  }
+
+  .bb-field:focus-visible, .bb-field:has(> input:focus-visible) {
+    outline: 2px solid var(--bb-focus);
+    outline-offset: 1px;
+  }
+
+  .bb-layer-row[data-selected] {
+    background-color: var(--bb-selected);
+  }
+
+  /* Secondary labels and symbols still need to read over a selected fill. */
+  .bb-layer-row[data-selected], .bb-surface-button[aria-pressed="true"] {
+    --bb-muted: color-mix(in srgb, var(--bb-text) 78%, var(--bb-panel));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .bb-disclosure:enabled:hover { color: var(--bb-heading-ink); }
+
+    .bb-button:enabled:not([aria-disabled="true"], [data-disabled]):hover {
+      color: var(--button-hover-ink);
+      background-color: var(--button-hover);
+    }
+
+    .bb-field:not(:disabled, .bb-disclosure):hover {
       background-color: var(--bb-surface-raised);
-      border-color: color-mix(in srgb, var(--bb-muted) 60%, transparent);
     }
 
-    .bb-button:not(.bb-surface-button):enabled:hover {
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bb-muted) 30%, transparent);
+    .bb-layer-row:hover { background-color: var(--bb-hover); }
+    .bb-layer-row[data-selected] .bb-button:enabled:hover {
+      background-color: color-mix(in srgb, var(--bb-text) 9%, transparent);
     }
-
-    .bb-button:is([aria-pressed="true"], .bb-primary, .bb-danger):enabled:hover {
-      color: white;
-      background-color: var(--bb-accent-hover);
-      border-color: var(--bb-accent-hover);
-      box-shadow: none;
-    }
-
-    .bb-swatch:enabled:hover {
-      scale: 1.08;
-    }
+    .bb-layer-row[data-selected]:hover { background-color: var(--bb-selected-hover); }
   }
 
-  .bb-button:enabled:active {
-    filter: brightness(0.92);
+  .bb-button:enabled:not([aria-disabled="true"], [data-disabled]):active {
+    color: var(--button-hover-ink);
+    background-color: var(--button-hover);
+    filter: brightness(0.94);
   }
 
   .bb-button:is(:disabled, [data-disabled], [aria-disabled="true"]) {
@@ -401,22 +484,38 @@ body {
 
   .bb-swatch {
     border-radius: 50%;
-    transition: scale 150ms, box-shadow 150ms;
   }
 
   .bb-swatch[aria-pressed="true"] {
     border-color: var(--bb-panel);
-    box-shadow: 0 0 0 2px var(--bb-accent);
+    box-shadow: 0 0 0 2px var(--bb-text);
   }
 
-  :is(.bb-button, .bb-swatch):focus-visible {
-    outline: 2px solid var(--bb-accent);
+  :is(.bb-button, .bb-disclosure, .bb-swatch):focus-visible {
+    outline: 2px solid var(--bb-focus);
     outline-offset: 2px;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .bb-button, .bb-swatch {
-      transition: none;
+  @media (prefers-reduced-motion: no-preference) {
+    .bb-button, .bb-disclosure, .bb-layer-row, .bb-field {
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    .bb-button > svg, .bb-disclosure > svg, .bb-swatch {
+      transition: scale 160ms ease-out;
+      transform-origin: center;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .bb-button:enabled:not([aria-disabled="true"], [data-disabled]):hover > svg,
+      .bb-disclosure:enabled:hover > svg,
+      .bb-swatch:enabled:hover {
+        scale: 1.06;
+      }
+
+      .bb-button:enabled:active > svg, .bb-swatch:enabled:active {
+        scale: 0.97;
+      }
     }
   }
 }
@@ -429,7 +528,7 @@ body {
 }
 
 .preview-view-button[aria-pressed="true"] .part-icon {
-  color: white;
-  --highlight: white;
-  --base: rgb(0 0 0 / 25%);
+  color: currentColor;
+  --highlight: currentColor;
+  --base: color-mix(in srgb, currentColor 16%, transparent);
 }

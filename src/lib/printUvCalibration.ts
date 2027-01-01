@@ -1,6 +1,7 @@
+import { HOODIE_ATLAS_SIZE } from "@/components/editor/sewing-pattern/hoodiePattern";
 import {
   MM_PER_CM,
-  PATTERN_PIECES,
+  ALL_PATTERN_PIECES,
 } from "@/components/editor/sewing-pattern/patternData";
 import type { PatternPieceId } from "@/lib/designDocument";
 import {
@@ -55,7 +56,7 @@ function pieceDimsMm(pieceId: PatternPieceId): {
   pieceW: number;
   pieceH: number;
 } | null {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   if (!piece) return null;
   return {
     pieceW: piece.widthCm * MM_PER_CM,
@@ -167,6 +168,30 @@ export function resolvePieceUvMapping(
   const dims = pieceDimsMm(pieceId);
   if (!dims) return null;
   const { pieceW, pieceH } = dims;
+
+  const piece = ALL_PATTERN_PIECES.find(p => p.id === pieceId);
+  const atlas = piece?.atlas;
+  if (atlas) {
+    const { x, y, w, h, turn } = atlas;
+    const window = {
+      u0: x / HOODIE_ATLAS_SIZE,
+      v0: y / HOODIE_ATLAS_SIZE,
+      u1: (x + w) / HOODIE_ATLAS_SIZE,
+      v1: (y + h) / HOODIE_ATLAS_SIZE,
+    };
+    const s = (turn ? h : w) / (HOODIE_ATLAS_SIZE * pieceW);
+    if (piece.folded) {
+      // Both cuffs run from the inner seam through the wrist fold to the
+      // outer seam. The exterior runs upward as V increases on the GLB.
+      const outer = { ...window, v0: (window.v0 + window.v1) / 2 };
+      const scaleV = -(outer.v1 - outer.v0) / (pieceH * s);
+      return {
+        window: outer, content: { ...outer, s }, pieceW, pieceH, s,
+        swapped: false, scaleV,
+      };
+    }
+    return { window, content: { ...window, s }, pieceW, pieceH, s, swapped: !!turn };
+  }
 
   const window =
     side === "inside"
@@ -289,7 +314,7 @@ export function uvRectForLayer(
     pieceH,
   );
   const uC = content.u0 + lu * contentDu;
-  const vC = content.v0 + lv * contentDv;
+  const vC = content.v0 + ((mapping.scaleV ?? 1) < 0 ? 1 - lv : lv) * contentDv;
 
   let halfU: number;
   let halfV: number;
@@ -298,7 +323,7 @@ export function uvRectForLayer(
     halfV = (transform.widthMm * s) / 2;
   } else {
     halfU = (transform.widthMm * s) / 2;
-    halfV = (transform.heightMm * s * (mapping.scaleV ?? 1)) / 2;
+    halfV = (transform.heightMm * s * Math.abs(mapping.scaleV ?? 1)) / 2;
   }
 
   return {
@@ -332,7 +357,8 @@ export function uvCenterToPieceTopLeftMm(
   const lu = pieceId === "neck-rib" && side === "outside"
     ? ((rawU % 1) + 1) % 1
     : clamp01(rawU);
-  const lv = clamp01((v - content.v0) / contentDv);
+  const rawV = (v - content.v0) / contentDv;
+  const lv = clamp01((mapping.scaleV ?? 1) < 0 ? 1 - rawV : rawV);
 
   if (swapped) {
     const luPiece = sleeveUvFlipU(pieceId) ? 1 - lu : lu;
@@ -359,6 +385,7 @@ export function getPieceUvWindow(
   pieceId: PatternPieceId,
   side: "outside" | "inside" = "outside",
 ): PieceUvWindow | null {
+  if (modelId === "hoodie") return resolvePieceUvMapping(modelId, pieceId, side)?.window ?? null;
   if (side === "inside") return R_NECK_SHIRT_INTERIOR_ATLAS;
   return pieceUvExterior(modelId, pieceId);
 }

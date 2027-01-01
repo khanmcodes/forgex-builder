@@ -10,7 +10,8 @@ import {
   type PieceColors,
 } from "@/lib/pieceColors";
 import { drawTextLayer } from "@/lib/textLayerSvgShared";
-import { MM_PER_CM, PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
+import { HOODIE_ATLAS_SIZE } from "@/components/editor/sewing-pattern/hoodiePattern";
+import { HOODIE_PIECES, MM_PER_CM, ALL_PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
 import { buildPiecePath } from "@/components/editor/sewing-pattern/patternShapes";
 import { pieceUvWindowForGarment } from "./pieceUvWindowsFromSvg";
 import type { UvDecal } from "./types";
@@ -22,7 +23,7 @@ import { rasterizeSvgBlobToCanvas } from "./svgCustomize";
  */
 export const DEBUG_UV_PANEL_COLORS = false;
 
-const DEBUG_PANEL_COLORS: Record<PatternPieceId, string> = {
+const DEBUG_PANEL_COLORS: Record<string, string> = {
   front: "#00e5ff",
   back: "#ff2bd6",
   "sleeve-left": "#39ff14",
@@ -127,24 +128,30 @@ export function paintPieceGradientColors(
   }
 }
 
-const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+// Use the source string as a Map key, never stringify its entire data URL
+// during a pointer move. Duplicates and the three collar copies share a decode.
+let nextImageId = 0;
+const imageCache = new Map<string, { id: number; image?: Promise<HTMLImageElement | null> }>();
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
-  const cached = imageCache.get(src);
-  if (cached) return cached;
-  const pending = new Promise<HTMLImageElement | null>((resolve) => {
-    if (typeof document === "undefined") {
-      resolve(null);
-      return;
-    }
+function imageSource(src: string) {
+  let source = imageCache.get(src);
+  if (!source) {
+    source = { id: ++nextImageId };
+    imageCache.set(src, source);
+  }
+  return source;
+}
+
+function loadImage(src: string) {
+  const source = imageSource(src);
+  source.image ??= new Promise<HTMLImageElement | null>(resolve => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
-  imageCache.set(src, pending);
-  return pending;
+  return source.image;
 }
 
 export type CompositeFabricOpts = {
@@ -159,10 +166,10 @@ export type CompositeFabricOpts = {
 export function decalStampContentKey(decal: UvDecal, texSize: number): string {
   const { layer } = decal;
   const content = layer.type === "text"
-    ? [layer.text, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
+    ? [layer.text, layer.backgroundColor, layer.backgroundOpacity, layer.backgroundPadding, layer.backgroundRadius, layer.backgroundRadiusPercent, layer.outlineColor, layer.outlineWidth, layer.fill, layer.fontSize, layer.fontFamily, layer.fontWeight,
        layer.lineHeight, layer.letterSpacing, layer.align, layer.uppercase, layer.italic]
-    : layer.type === "image" ? [layer.src, layer.crop, layer.cornerRadius] : [];
-  return JSON.stringify([decal.id, decal.type, texSize, decal.w, decal.h,
+    : layer.type === "image" ? [imageSource(layer.src).id, layer.naturalSize, layer.backgroundColor, layer.backgroundOpacity, layer.crop, layer.cornerRadius] : [];
+  return JSON.stringify([decal.layer.id, decal.type, texSize, decal.w, decal.h,
     layer.transform.widthMm, layer.transform.heightMm, ...content]);
 }
 
@@ -203,7 +210,7 @@ export async function rasterizeDecalStamp(
     stamp.height = Math.max(2, Math.round(boxH));
     const ctx = stamp.getContext("2d");
     if (!ctx) return null;
-    ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingQuality = "medium";
     drawImageFrame(ctx, layer, img, stamp.width, stamp.height);
     return stamp;
   }
@@ -216,7 +223,7 @@ const pieceOutlines = new Map<PatternPieceId, Path2D>();
 function patternOutline(pieceId: PatternPieceId) {
   const cached = pieceOutlines.get(pieceId);
   if (cached) return cached;
-  const piece = PATTERN_PIECES.find(p => p.id === pieceId)!;
+  const piece = ALL_PATTERN_PIECES.find(p => p.id === pieceId)!;
   const outline = new Path2D(buildPiecePath(piece, 0, 0, piece.widthCm * MM_PER_CM, piece.heightCm * MM_PER_CM));
   pieceOutlines.set(pieceId, outline);
   return outline;
@@ -265,6 +272,44 @@ export function blitDecalStamp(
   ctx.restore();
 }
 
+/** Paint the actual GLB islands. The two hood halves have opposite grain directions. */
+function paintHoodieAtlas(ctx: CanvasRenderingContext2D, size: number,
+  colors: PieceColors, gradient: FabricGradient | null, brightness: number, contrast: number) {
+  ctx.save();
+  ctx.scale(size / HOODIE_ATLAS_SIZE, size / HOODIE_ATLAS_SIZE);
+  for (const piece of HOODIE_PIECES) {
+    const { x, y, w, h, turn } = piece.atlas;
+    const panel = gradient && gradientForPiece(gradient, piece.id);
+    ctx.fillStyle = adjustFabricColor(colors[piece.id], brightness, contrast);
+    if (panel) {
+      const fill = turn === 90 ? ctx.createLinearGradient(x, y, x + w, y)
+        : turn === -90 ? ctx.createLinearGradient(x + w, y, x, y)
+        : ctx.createLinearGradient(x, y, x, y + h);
+      for (const stop of sortGradientStops(panel.stops)) {
+        const t = Math.max(0, Math.min(1, stop.position));
+        const color = gradientStopRgba(stop, brightness, contrast);
+        if (piece.folded) {
+          // The cuff folds at mid-V, with both sleeve seams at the top.
+          fill.addColorStop(t / 2, color);
+          fill.addColorStop(1 - t / 2, color);
+        } else {
+          fill.addColorStop(t, color);
+        }
+      }
+      ctx.fillStyle = "white";
+      ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+      ctx.fillStyle = fill;
+    }
+    ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+    // Narrow pocket bindings occupy two spare regions of the source atlas.
+    if (piece.id === "pocket") {
+      ctx.fillRect(488,555,96,151);
+      ctx.fillRect(1168,812,149,51);
+    }
+  }
+  ctx.restore();
+}
+
 export async function buildFabricBaseCanvas(
   texSize: number,
   svgBlobUrl: string | null,
@@ -294,6 +339,11 @@ export async function buildFabricBaseCanvas(
   } else if (!svgBlobUrl && !pieceColors) {
     ctx.fillStyle = "#f0f0f0";
     ctx.fillRect(0, 0, texSize, texSize);
+  }
+
+  if (pieceColors && "hoodie-front" in pieceColors) {
+    paintHoodieAtlas(ctx, texSize, pieceColors, colorMode === "gradient" ? fabricOpts?.fabricGradient ?? null : null, brightness, contrast);
+    return canvas;
   }
 
   if (pieceColors && colorMode === "solid") {
@@ -370,11 +420,13 @@ function stampFootprint(
     maxY = Math.max(maxY, ry);
   }
   const pad = 3;
-  const x = Math.max(0, Math.floor(minX) - pad);
-  const y = Math.max(0, Math.floor(minY) - pad);
-  const r = Math.min(texSize, Math.ceil(maxX) + pad);
-  const b = Math.min(texSize, Math.ceil(maxY) + pad);
-  return { x, y, w: Math.max(1, r - x), h: Math.max(1, b - y) };
+  // Repeated collar stamps can be wholly outside the atlas.
+  const clip = decal.clip;
+  const x = Math.max(0, Math.floor(Math.max(minX, (clip?.u0 ?? 0) * texSize)) - pad);
+  const y = Math.max(0, Math.floor(Math.max(minY, (clip?.v0 ?? 0) * texSize)) - pad);
+  const r = Math.min(texSize, Math.ceil(Math.min(maxX, (clip?.u1 ?? 1) * texSize)) + pad);
+  const b = Math.min(texSize, Math.ceil(Math.min(maxY, (clip?.v1 ?? 1) * texSize)) + pad);
+  return { x, y, w: Math.max(0, r - x), h: Math.max(0, b - y) };
 }
 
 function rectsOverlap(a: TextureDirtyRect, b: TextureDirtyRect) {
@@ -413,87 +465,66 @@ function mergeDirtyRects(rects: TextureDirtyRect[]): TextureDirtyRect[] {
   return out;
 }
 
-function blitDecalsInRects(
-  ctx: CanvasRenderingContext2D,
-  decals: UvDecal[],
-  stamps: Map<string, HTMLCanvasElement>,
-  texSize: number,
-  dirty: TextureDirtyRect[] | null,
-) {
-  for (const decal of decals) {
-    const key = decalStampContentKey(decal, texSize);
-    const stamp = stamps.get(key);
-    if (!stamp) continue;
-    if (dirty) {
-      const fp = stampFootprint(decal, texSize);
-      if (!dirty.some((r) => rectsOverlap(r, fp))) continue;
-    }
-    blitDecalStamp(ctx, decal, stamp, texSize);
-  }
-}
+export type PaintedDecal = {
+  rect: TextureDirtyRect;
+  stamp: HTMLCanvasElement;
+  pose: string;
+};
 
-/**
- * Fast live paint: copy cached fabric base, blit cached decal stamps.
- * When `prevFootprints` is provided, only dirty regions are restored/redrawn
- * so a 4k atlas stays cheap while dragging.
- */
+/** Restore previous and current bounds together, then composite in stacking order. */
 export function paintDesignTextureFast(
   target: HTMLCanvasElement,
   fabricBase: HTMLCanvasElement,
   decals: UvDecal[],
   stamps: Map<string, HTMLCanvasElement>,
   texSize: number,
-  prevFootprints?: Map<string, TextureDirtyRect>,
-): { dirty: TextureDirtyRect[] | null; footprints: Map<string, TextureDirtyRect> } {
+  previous?: Map<string, PaintedDecal>,
+) {
   const ctx = target.getContext("2d");
-  const footprints = new Map<string, TextureDirtyRect>();
+  const footprints = new Map<string, PaintedDecal>();
   if (!ctx) return { dirty: null, footprints };
 
+  const changed: TextureDirtyRect[] = [];
+  for (const [order, decal] of decals.entries()) {
+    const stamp = stamps.get(decal.id);
+    if (!stamp) continue;
+    const rect = stampFootprint(decal, texSize);
+    if (!rect.w || !rect.h) continue;
+    const { layer, u, v, rot, scaleU, scaleV, sheetRotation } = decal;
+    const pose = JSON.stringify([order, layer.pieceId, u, v, rot, scaleU, scaleV, sheetRotation,
+      layer.transform.opacity, layer.mirrored, layer.type === "image" && layer.flippedVertical]);
+    footprints.set(decal.id, { rect, stamp, pose });
+    const old = previous?.get(decal.id);
+    if (old?.stamp === stamp && old.pose === pose) continue;
+    if (old) changed.push(old.rect);
+    changed.push(rect);
+  }
+  previous?.forEach(({ rect }, id) => {
+    if (!footprints.has(id)) changed.push(rect);
+  });
+
+  const dirty = previous ? mergeDirtyRects(changed) : null;
+  if (dirty?.length === 0) return { dirty, footprints };
+
+  ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
-
-  const nextRects: TextureDirtyRect[] = [];
-  for (const decal of decals) {
-    const key = decalStampContentKey(decal, texSize);
-    const stamp = stamps.get(key);
-    if (!stamp) continue;
-    const fp = stampFootprint(decal, texSize);
-    footprints.set(decal.id, fp);
-    nextRects.push(fp);
-  }
-
-  const canDirty =
-    prevFootprints != null &&
-    prevFootprints.size > 0 &&
-    footprints.size === prevFootprints.size;
-
-  let dirty: TextureDirtyRect[] | null = null;
-  if (canDirty) {
-    const raw: TextureDirtyRect[] = [...nextRects];
-    for (const fp of prevFootprints.values()) raw.push(fp);
-    dirty = mergeDirtyRects(raw);
-    const dirtyArea = dirty.reduce((sum, r) => sum + r.w * r.h, 0);
-    if (dirtyArea > texSize * texSize * 0.35) dirty = null;
-  }
-
-  if (!dirty) {
-    ctx.globalCompositeOperation = "copy";
-    ctx.drawImage(fabricBase, 0, 0, texSize, texSize);
-    ctx.globalCompositeOperation = "source-over";
-    blitDecalsInRects(ctx, decals, stamps, texSize, null);
-    return { dirty: null, footprints };
-  }
-
-  ctx.globalCompositeOperation = "source-over";
-  for (const r of dirty) {
-    ctx.save();
+  if (dirty) {
     ctx.beginPath();
-    ctx.rect(r.x, r.y, r.w, r.h);
+    for (const r of dirty) ctx.rect(r.x, r.y, r.w, r.h);
     ctx.clip();
-    ctx.drawImage(fabricBase, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
-    blitDecalsInRects(ctx, decals, stamps, texSize, [r]);
-    ctx.restore();
   }
+  // Copy also replaces transparent pixels. Blending a translucent fabric
+  // over the last frame would leave traces of the old print underneath.
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(fabricBase, 0, 0, texSize, texSize);
+  ctx.globalCompositeOperation = "source-over";
+  for (const decal of decals) {
+    const entry = footprints.get(decal.id);
+    if (!entry || (dirty && !dirty.some(r => rectsOverlap(r, entry.rect)))) continue;
+    blitDecalStamp(ctx, decal, entry.stamp, texSize);
+  }
+  ctx.restore();
   return { dirty, footprints };
 }
 

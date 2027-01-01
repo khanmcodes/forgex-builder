@@ -118,7 +118,7 @@ export function ModelSelector({
                 aria-label="Grid view"
                 onClick={() => setLayout("grid")}
                 aria-pressed={layout === "grid"}
-                className="bb-button bb-quiet p-1.5"
+                className="bb-button bb-segment bb-quiet p-1.5"
               >
                 <LayoutGrid className="h-4 w-4" />
               </button>
@@ -127,7 +127,7 @@ export function ModelSelector({
                 aria-label="List view"
                 onClick={() => setLayout("list")}
                 aria-pressed={layout === "list"}
-                className="bb-button bb-quiet p-1.5"
+                className="bb-button bb-segment bb-quiet p-1.5"
               >
                 <List className="h-4 w-4" />
               </button>
@@ -264,7 +264,7 @@ function ModelCard({
       >
         <ModelPreview />
         {selected && (
-          <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-bb-accent text-white shadow-md">
+          <span className="absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-bb-text text-bb-panel shadow-sm">
             <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
           </span>
         )}
@@ -272,7 +272,7 @@ function ModelCard({
           className={cn(
             "absolute right-2 top-2 rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide",
             model.tier === "FREE"
-              ? "bg-bb-accent/90 text-white"
+              ? "bg-bb-text/90 text-bb-panel"
               : "border border-bb-border bg-bb-panel/90 text-bb-text",
           )}
         >
@@ -293,10 +293,10 @@ function ModelCardLabels({
 }) {
   return (
     <div className={cn("min-w-0", layout === "grid" ? "px-2.5 pb-2.5 pt-2" : "py-1 pr-2")}>
-      <p className="truncate text-[11px] font-bold tracking-wide text-bb-text group-aria-pressed:text-white">
+      <p className="truncate text-[11px] font-bold tracking-wide text-bb-text">
         {model.name}
       </p>
-      <p className="truncate text-[10px] font-medium uppercase tracking-wider text-bb-muted group-aria-pressed:text-white">
+      <p className="truncate text-[10px] font-medium uppercase tracking-wider text-bb-muted">
         {model.subtitle}
       </p>
     </div>

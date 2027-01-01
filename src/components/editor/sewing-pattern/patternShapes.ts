@@ -15,6 +15,7 @@ export function buildPiecePath(
   w: number,
   h: number,
 ): string {
+  if (piece.outline) return mapNormalizedPatternPath(piece.outline, x, y, w, h);
   switch (piece.id) {
     case "sleeve-right":
       return mapNormalizedPatternPath(PATTERN_SLEEVE_RIGHT_NORM, x, y, w, h);

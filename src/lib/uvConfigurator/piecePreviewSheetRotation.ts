@@ -10,6 +10,8 @@ const PATTERN_SHEET_ROTATION_DEG: Partial<Record<PatternPieceId, number>> = {
    * Signs follow wearer L/R after UV panel cross-map (sewing right → mesh −X
    * island). Flipping these vs the pre-swap values keeps text upright on-arm.
    */
+  "hood-left": -90,
+  "hood-right": 90,
   "sleeve-left": 90,
   "sleeve-right": -90,
 };

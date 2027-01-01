@@ -1,23 +1,32 @@
 "use client";
 
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import Image from "next/image";
-import { Moon, Redo2, Save, Sun, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Check, ChevronDown, LoaderCircle, FilePlus2, FileWarning, RotateCcw, Moon, Redo2, Save, SaveCheck, Sun, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import type { ViewMode } from "./EditorWorkspace";
 import { ExportMenu } from "./ExportMenu";
-import { formatModelSubtitle, getModelById } from "./modelCatalog";
+import { AVAILABLE_MODELS, formatModelSubtitle } from "./modelCatalog";
+
+export type WorkspaceLayout = "classic" | "focus" | "mirror" | "preview";
 
 type TopHeaderProps = {
+  onReset: (newDesign: boolean) => void;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   selectedModelId: string;
+  onModelChange: (id: string) => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
   onSave?: () => void;
-  saveDisabled?: boolean;
+  saveStatus: "loading" | "new" | "saving" | "saved" | "unsaved" | "error";
+  exportBusy?: boolean;
+  visualExportReason?: string;
   onExport: (exportId: string) => void;
 };
 
@@ -27,20 +36,35 @@ const viewModes: { id: ViewMode; label: string }[] = [
   { id: "3d", label: "3D" },
 ];
 
+const draftMessages = {
+  new: "Save design on this device",
+  unsaved: "Click to save changes",
+  loading: "Restoring draft…",
+  saving: "Saving on this device…",
+  saved: "All changes saved",
+  error: "Draft could not be saved. Retry saving",
+};
+
 export function TopHeader({
+  onReset,
   viewMode,
   onViewModeChange,
   selectedModelId,
+  onModelChange,
   canUndo,
   canRedo,
   onUndo,
   onRedo,
   onSave,
-  saveDisabled = false,
+  saveStatus,
+  exportBusy,
+  visualExportReason,
   onExport,
 }: TopHeaderProps) {
-  const model = getModelById(selectedModelId);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const model = AVAILABLE_MODELS.find(option => option.id === selectedModelId) ?? AVAILABLE_MODELS[0];
   const { theme, toggleTheme } = useTheme();
+  const saving = saveStatus === "loading" || saveStatus === "saving";
 
   return (
     <header data-keep-layer-selection className="bb-editor-header flex h-14 shrink-0 items-center justify-between gap-4 border-b border-bb-border bg-bb-panel px-4">
@@ -48,22 +72,84 @@ export function TopHeader({
         <div className="flex items-center gap-2.5">
           <ForgexLogo />
         </div>
-        <div className="bb-model-info hidden min-w-0 flex-col leading-tight sm:flex">
-          <span className="truncate text-[13px] font-semibold tracking-wide text-bb-text">
-            {model?.name ?? "T-SHIRT FLAT"}
-          </span>
-          <span className="truncate text-[12px] font-medium uppercase tracking-wider text-bb-muted">
-            {formatModelSubtitle(model)}
-          </span>
-        </div>
+        <Popover open={modelMenuOpen} onOpenChange={setModelMenuOpen} modal={false}>
+          <PopoverTrigger
+            type="button"
+            aria-label="Garment model"
+            aria-description={`Current model: ${model.label}, ${formatModelSubtitle(model)}. Choose another model.`}
+            disabled={exportBusy}
+            className="bb-model-picker bb-button bb-surface-button flex shrink-0 items-center gap-2 rounded-xl py-1 pl-1 pr-2 text-left"
+          >
+            <Image src={model.preview} width={36} height={36} alt="" unoptimized
+              className="size-8 shrink-0 rounded-lg bg-bb-surface-raised object-contain p-0.5" />
+            <span className="bb-model-info flex flex-col items-start">
+              <span className="bb-model-label text-[11px] font-medium leading-[14px] text-bb-muted">Model</span>
+              <span className="text-[13px] font-semibold leading-4 text-bb-text">{model.label}</span>
+            </span>
+            <ChevronDown size={15} className={cn("shrink-0 text-bb-muted transition-transform", modelMenuOpen && "rotate-180")} />
+          </PopoverTrigger>
+          <PopoverContent align="start" sideOffset={8} aria-label="Choose garment model" data-keep-layer-selection
+            className="w-[min(264px,calc(100vw-1rem))] max-h-[var(--available-height)] gap-1 overflow-y-auto rounded-xl bg-bb-panel p-1.5 shadow-xl ring-bb-border">
+            <h2 className="px-2 pt-1.5 pb-1 text-xs font-medium text-bb-muted">Choose a model</h2>
+            {AVAILABLE_MODELS.map(option => {
+              const selected = option.id === model.id;
+              return (
+                <button key={option.id} type="button" aria-pressed={selected}
+                  onClick={() => {
+                    setModelMenuOpen(false);
+                    if (!selected) onModelChange(option.id);
+                  }}
+                  className="bb-button flex w-full items-center gap-3 rounded-lg p-2 text-left">
+                  <Image src={option.preview} width={56} height={56} alt="" unoptimized
+                    className="size-14 shrink-0 rounded-lg bg-bb-surface-raised object-contain p-1" />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="text-[13px] font-semibold text-bb-text">{option.label}</span>
+                    <span className="text-xs text-bb-muted">{formatModelSubtitle(option)}</span>
+                  </span>
+                  {selected && <Check size={16} className="shrink-0 text-bb-accent" />}
+                </button>
+              );
+            })}
+          </PopoverContent>
+        </Popover>
+
+        <Dialog>
+          <DialogTrigger type="button" aria-label="New design" data-tooltip="New design" disabled={exportBusy || saving}
+            className="bb-button bb-quiet grid size-9 shrink-0 place-items-center">
+            <FilePlus2 size={18} aria-hidden />
+          </DialogTrigger>
+          <DialogContent data-keep-layer-selection showCloseButton={false} className="bg-bb-panel p-5 text-bb-text ring-bb-border">
+            <DialogTitle className="text-lg font-semibold">Start a new design?</DialogTitle>
+            <DialogDescription className="text-sm leading-5 text-bb-muted">
+              Start with a blank {model.label} and a fresh undo history. Unsaved changes will be lost.
+              Your saved design stays on this device until you press Save to replace it.
+            </DialogDescription>
+            <div className="mt-1 flex justify-end gap-2">
+              <DialogClose className="bb-button bb-surface-button px-4 py-2">Cancel</DialogClose>
+              <DialogClose className="bb-button bb-primary px-4 py-2" onClick={() => onReset(true)}>New design</DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>
+        <span className="inline-flex" data-tooltip={saveStatus === "saved" ? draftMessages.saved : undefined}>
+        <button type="button" onClick={onSave} disabled={saving || saveStatus === "saved"}
+          aria-label="Save design" data-tooltip={draftMessages[saveStatus]} aria-busy={saving}
+          className="disabled:pointer-events-none bb-button bb-quiet relative grid size-9 shrink-0 place-items-center">
+          {saving ? <LoaderCircle aria-hidden size={17} className="motion-safe:animate-spin" />
+            : saveStatus === "error" ? <FileWarning aria-hidden size={17} className="text-[var(--bb-danger)]" />
+            : saveStatus === "saved" ? <SaveCheck aria-hidden size={17} />
+            : <Save aria-hidden size={17} />}
+          {saveStatus === "unsaved" && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-bb-accent" />}
+          <span role="status" className="sr-only">{draftMessages[saveStatus]}</span>
+        </button>
+        </span>
       </div>
 
       <div className="bb-view-modes flex items-center gap-2">
-        <p className="sr-only">Layout</p>
+        <p className="sr-only">View</p>
         <div
           className="flex gap-0.5 rounded-lg border border-bb-border bg-bb-surface p-0.5"
           role="group"
-          aria-label="Workspace layout"
+          aria-label="Workspace view"
         >
           {viewModes.map((mode) => (
             <button
@@ -71,7 +157,7 @@ export function TopHeader({
               type="button"
               onClick={() => onViewModeChange(mode.id)}
               aria-pressed={viewMode === mode.id}
-              className="bb-button bb-quiet px-3 py-1.5 text-[13px]"
+              className="bb-button bb-segment bb-quiet px-3 py-1.5 text-[13px]"
             >
               {mode.id === "sewing" ? (
                 <><span className="max-lg:hidden">{mode.label}</span><span className="lg:hidden">Pattern</span></>
@@ -95,28 +181,29 @@ export function TopHeader({
             <Moon className="h-5 w-5" />
           )}
         </button>
-        <IconButton label="Undo" disabled={!canUndo} onClick={onUndo}>
+        <IconButton label="Undo" shortcut="Control+Z Meta+Z" disabled={!canUndo} onClick={onUndo}>
           <Undo2 className="h-5 w-5" />
         </IconButton>
-        <IconButton label="Redo" disabled={!canRedo} onClick={onRedo}>
+        <IconButton label="Redo" shortcut="Control+Shift+Z Meta+Shift+Z" disabled={!canRedo} onClick={onRedo}>
           <Redo2 className="h-5 w-5" />
         </IconButton>
-        <div className="hidden lg:flex">
-          <IconButton
-            label={saveDisabled ? "Save (coming soon)" : "Save"}
-            disabled={saveDisabled}
-            onClick={saveDisabled ? undefined : onSave}
-          >
-            <Save className="h-5 w-5" />
-          </IconButton>
-        </div>
-        <ExportMenu onExportId={onExport} />
-        <button
-          type="button"
-          className="bb-button bb-surface-button hidden px-3.5 py-2 text-[13px] lg:block"
-        >
-          Log in
-        </button>
+        <Dialog>
+          <DialogTrigger type="button" aria-label="Reset design" disabled={exportBusy || saving}
+            className="bb-button bb-quiet grid size-9 place-items-center">
+            <RotateCcw size={19} />
+          </DialogTrigger>
+          <DialogContent data-keep-layer-selection showCloseButton={false} className="bg-bb-panel p-5 text-bb-text ring-bb-border">
+            <DialogTitle className="text-lg font-semibold">Reset design?</DialogTitle>
+            <DialogDescription className="text-sm leading-5 text-bb-muted">
+              This clears the current artwork and fabric changes. You can undo the reset. Your saved design only changes when you press Save.
+            </DialogDescription>
+            <div className="mt-1 flex justify-end gap-2">
+              <DialogClose className="bb-button bb-surface-button px-4 py-2">Cancel</DialogClose>
+              <DialogClose className="bb-button bb-primary px-4 py-2" onClick={() => onReset(false)}>Reset design</DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>
+        <ExportMenu modelId={selectedModelId} onExportId={onExport} busy={exportBusy} visualExportReason={visualExportReason} />
       </div>
     </header>
   );
@@ -125,11 +212,13 @@ export function TopHeader({
 function IconButton({
   children,
   label,
+  shortcut,
   disabled,
   onClick,
 }: {
   children: React.ReactNode;
   label: string;
+  shortcut: string;
   disabled?: boolean;
   onClick?: () => void;
 }) {
@@ -137,6 +226,7 @@ function IconButton({
     <button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={shortcut}
       disabled={disabled}
       onClick={onClick}
       className="bb-button bb-quiet grid size-9 place-items-center"
@@ -147,19 +237,12 @@ function IconButton({
 }
 
 function ForgexLogo({ className }: { className?: string }) {
-  const { theme } = useTheme();
   return (
-    <Image
-      src={
-        theme === "light"
-          ? "/forgex-logo-light.png"
-          : "/Forgex-Builder-Logo.png"
-      }
-      alt="Forgex Builder"
-      width={168}
-      height={36}
-      priority
-      className={cn("h-11 w-auto max-w-[168px] object-contain object-left", className)}
-    />
+    <>
+      <Image src="/forgex-logo-light.png" alt="Forgex Builder" width={168} height={36} priority
+        className={cn("h-11 w-auto max-w-[168px] object-contain object-left dark:hidden", className)} />
+      <Image src="/Forgex-Builder-Logo.png" alt="Forgex Builder" width={168} height={36} priority
+        className={cn("hidden h-11 w-auto max-w-[168px] object-contain object-left dark:block", className)} />
+    </>
   );
 }

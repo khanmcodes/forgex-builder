@@ -47,7 +47,7 @@ export function printLayerToUvDecal(
   const rot = sheetRotation + layer.transform.rotationDeg * Math.PI / 180;
   const u = (rect.u0 + rect.u1) / 2;
   const v = (rect.v0 + rect.v1) / 2;
-  const region = PIECE_TO_ELEMENT[pieceId];
+  const region = PIECE_TO_ELEMENT[pieceId] ?? pieceId;
   const clip = {
     u0: rect.clip.u0,
     v0: rect.clip.v0,

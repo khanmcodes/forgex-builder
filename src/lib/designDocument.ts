@@ -1,8 +1,11 @@
-import { PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
+import { ALL_PATTERN_PIECES } from "@/components/editor/sewing-pattern/patternData";
 
 export type PrintSide = "outside" | "inside";
 
+export type HoodiePieceId = (typeof import("@/components/editor/sewing-pattern/hoodiePattern").hoodie)[number]["id"];
+
 export type PatternPieceId =
+  | HoodiePieceId
   | "front"
   | "back"
   | "sleeve-left"
@@ -19,6 +22,12 @@ export type PrintTransform = {
 };
 
 export type PrintLayerBase = {
+  /** The designer accepted clipping at this placement. */
+  allowOverhang?: boolean;
+  locked?: boolean;
+  backgroundColor?: string;
+  backgroundOpacity?: number;
+  sleeveSyncId?: string;
   id: string;
   name: string;
   side: PrintSide;
@@ -50,6 +59,13 @@ export function imageFlipTransform(layer: ImagePrintLayer) {
 
 export type TextPrintLayer = PrintLayerBase & {
   type: "text";
+  /** Set by the Width field or a side handle. Otherwise the longest line sizes the box. */
+  fixedWidth?: boolean;
+  backgroundPadding?: number;
+  backgroundRadius?: number;
+  backgroundRadiusPercent?: number;
+  outlineColor?: string;
+  outlineWidth?: number;
   text: string;
   fontFamily: string;
   fontSize: number;
@@ -90,7 +106,7 @@ export function defaultTransform(
   heightMm = 40,
   pieceId: PatternPieceId = "front",
 ): PrintTransform {
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   const pw = (piece?.widthCm ?? 53) * 10;
   const ph = (piece?.heightCm ?? 73) * 10;
   return {
@@ -115,13 +131,14 @@ export function layerKindLabel(layer: PrintLayer): string {
 }
 
 export function layerMeta(layer: PrintLayer): string {
-  const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === layer.pieceId);
   const pieceName = piece?.label.split("·")[0].trim() ?? layer.pieceId;
   return `${pieceName} · ${layer.side}`;
 }
 
 export function layerTitle(layer: PrintLayer): string {
   if (layer.type === "text") {
+    if (layer.name.trim() && layer.name !== "Text") return layer.name;
     const t = layer.text.trim();
     if (t.length > 0) {
       return t.length > 36 ? `${t.slice(0, 36)}…` : t;
@@ -176,10 +193,16 @@ export function nextZIndex(layers: PrintLayer[]): number {
   return Math.max(...layers.map((l) => l.zIndex)) + 1;
 }
 
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "image/gif", "image/avif"];
+export const IMAGE_LIMIT_MB = 10;
+export const IMAGE_START_MM = 180;
+export const PRINT_PPI = 300;
+export const PNG_PIXELS_PER_MM = PRINT_PPI / 25.4;
+
 export function fitImageToMm(
   naturalW: number,
   naturalH: number,
-  maxMm = 180,
+  maxMm = IMAGE_START_MM,
 ): { widthMm: number; heightMm: number } {
   if (naturalW <= 0 || naturalH <= 0) {
     return { widthMm: 80, heightMm: 80 };
@@ -194,10 +217,18 @@ export function fitImageToMm(
   return { widthMm, heightMm };
 }
 
-export const PATTERN_PIECE_IDS = PATTERN_PIECES.map(
+export const PATTERN_PIECE_IDS = ALL_PATTERN_PIECES.map(
   (p) => p.id as PatternPieceId,
 );
 
 export function isPatternPieceId(id: string): id is PatternPieceId {
   return PATTERN_PIECE_IDS.includes(id as PatternPieceId);
+}
+
+// Older documents store the radius in millimetres.
+export function textBackgroundRadius(layer: TextPrintLayer): number {
+  const half = Math.min(layer.transform.widthMm, layer.transform.heightMm) / 2;
+  return layer.backgroundRadiusPercent == null
+    ? Math.min(half, layer.backgroundRadius ?? 0)
+    : Math.max(0, Math.min(100, layer.backgroundRadiusPercent)) * half / 100;
 }

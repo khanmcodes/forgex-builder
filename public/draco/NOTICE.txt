@@ -1,0 +1,6 @@
+Draco glTF decoder
+Copyright The Draco Authors
+https://github.com/google/draco
+
+Apache License 2.0. The glTF wrapper and WebAssembly decoder are distributed
+from three/examples/jsm/libs/draco/gltf with the garment preview.

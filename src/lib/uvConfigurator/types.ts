@@ -43,7 +43,8 @@ export type UvDecal = {
 
 export type UvModelConfig = {
   printMesh: string;
-  uvLayoutSvg: string;
+  /** Pre-parsed atlases do not require a runtime SVG fetch. */
+  uvLayoutSvg: string | null;
   /** Optional per-mesh tint for non-print accessories */
   accessoryColors?: Record<string, string>;
 };

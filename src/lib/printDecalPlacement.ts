@@ -2,7 +2,7 @@ import {
   MM_PER_CM,
   PATTERN_PIECES,
 } from "@/components/editor/sewing-pattern/patternData";
-import type { PatternPieceId, PrintLayer } from "@/lib/designDocument";
+import type { HoodiePieceId, PatternPieceId, PrintLayer } from "@/lib/designDocument";
 import { PREVIEW_TARGET_HEIGHT } from "@/lib/garmentPreview";
 import * as THREE from "three";
 
@@ -23,7 +23,7 @@ export const MM_TO_WORLD = PREVIEW_TARGET_HEIGHT / REFERENCE_BODY_HEIGHT_MM;
  * Sizes use MM_TO_WORLD so 2D mm and 3D world stay consistent (squares stay squares).
  */
 const PIECE_DECAL: Record<
-  PatternPieceId,
+  Exclude<PatternPieceId, HoodiePieceId>,
   {
     base: [number, number, number];
     outward: [number, number, number];
@@ -64,6 +64,11 @@ const PIECE_DECAL: Record<
   },
 };
 
+// This approximation is only used by the legacy projector fallback.
+function anchorForPiece(pieceId: PatternPieceId) {
+  return PIECE_DECAL[pieceId as keyof typeof PIECE_DECAL] ?? PIECE_DECAL.front;
+}
+
 export type DecalPlacement = {
   /** Normalized world-space position (garment height ~2.4). */
   worldPosition: [number, number, number];
@@ -77,7 +82,7 @@ export type DecalPlacement = {
 
 export function decalPlacementForLayer(layer: PrintLayer): DecalPlacement | null {
   const piece = PATTERN_PIECES.find((p) => p.id === layer.pieceId);
-  const anchor = PIECE_DECAL[layer.pieceId] ?? PIECE_DECAL.front;
+  const anchor = anchorForPiece(layer.pieceId);
   if (!piece) return null;
 
   const pw = piece.widthCm * MM_PER_CM;
@@ -154,7 +159,7 @@ export function snapDecalToSurface(
   approxShirtLocal: THREE.Vector3,
   pieceId: PatternPieceId,
 ): { position: THREE.Vector3; normal: THREE.Vector3 } | null {
-  const anchor = PIECE_DECAL[pieceId] ?? PIECE_DECAL.front;
+  const anchor = anchorForPiece(pieceId);
   const primary = new THREE.Vector3(...anchor.outward).normalize();
 
   shirtMesh.updateWorldMatrix(true, false);
@@ -244,6 +249,6 @@ function finalizeHit(shirtMesh: THREE.Mesh, hit: THREE.Intersection) {
 }
 
 export function pieceOutward(pieceId: PatternPieceId): THREE.Vector3 {
-  const anchor = PIECE_DECAL[pieceId] ?? PIECE_DECAL.front;
+  const anchor = anchorForPiece(pieceId);
   return new THREE.Vector3(...anchor.outward).normalize();
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { textBackgroundRadius } from "@/lib/designDocument";
+
 import { imageFrame } from "@/lib/printImageFrame";
 import {
   imageFlipTransform,
@@ -12,7 +14,8 @@ import {
   getTextLayerSvgLayout,
   svgLetterSpacingValue,
 } from "@/lib/textLayerSvgShared";
-import { MM_PER_CM, PATTERN_PIECES } from "./patternData";
+import { MM_PER_CM, ALL_PATTERN_PIECES } from "./patternData";
+import { needsStitchReview } from "./printBounds";
 import { buildPiecePath } from "./patternShapes";
 
 /**
@@ -55,7 +58,12 @@ function TextLayerSvg({
             : undefined
         }
       >
+        {layer.backgroundColor && <rect width={widthMm} height={heightMm} fill={layer.backgroundColor} fillOpacity={layer.backgroundOpacity ?? 1} rx={textBackgroundRadius(layer)} />}
         <text
+          stroke={layer.outlineColor}
+          strokeWidth={layer.outlineColor ? layer.outlineWidth ?? 0.6 : 0}
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
           xmlSpace="preserve"
           fontFamily={layer.fontFamily}
           fontSize={fontMm}
@@ -85,6 +93,7 @@ function TextLayerSvg({
 }
 
 type PrintLayersOverlayProps = {
+  selectionId?: string;
   pieceId: PatternPieceId;
   pieceXMm: number;
   pieceYMm: number;
@@ -95,6 +104,7 @@ type PrintLayersOverlayProps = {
 };
 
 export function PrintLayersOverlay({
+  selectionId,
   pieceId,
   pieceXMm,
   pieceYMm,
@@ -103,7 +113,7 @@ export function PrintLayersOverlay({
   editingTextId = null,
 }: PrintLayersOverlayProps) {
   const pieceLayers = layersForPiece(layers, pieceId, patternSide, true);
-  const piece = PATTERN_PIECES.find((p) => p.id === pieceId);
+  const piece = ALL_PATTERN_PIECES.find((p) => p.id === pieceId);
   const widthMm = (piece?.widthCm ?? 10) * MM_PER_CM;
   const heightMm = (piece?.heightCm ?? 10) * MM_PER_CM;
   const clipId = `piece-print-clip-${pieceId}`;
@@ -129,11 +139,19 @@ export function PrintLayersOverlay({
           />
         ))}
       </g>
+      {/* Keep unresolved placement warnings visible even after deselection. */}
+      {pieceLayers.map(layer => {
+        if (layer.id === selectionId || !needsStitchReview(layer)) return null;
+        const { xMm, yMm, widthMm, heightMm, rotationDeg } = layer.transform;
+        return <rect key={layer.id} x={xMm} y={yMm} width={widthMm} height={heightMm}
+          transform={`rotate(${rotationDeg} ${xMm + widthMm / 2} ${yMm + heightMm / 2})`}
+          fill="none" stroke="#ef233c" strokeWidth={2} vectorEffect="non-scaling-stroke" />;
+      })}
     </g>
   );
 }
 
-function PrintLayerGraphic({
+export function PrintLayerGraphic({
   layer,
   dimmed,
   hideText,
@@ -161,6 +179,7 @@ function PrintLayerGraphic({
               <rect width={widthMm} height={heightMm} rx={frame.radius} />
             </clipPath>
           </defs>
+          {layer.backgroundColor && <rect width={widthMm} height={heightMm} fill={layer.backgroundColor} fillOpacity={layer.backgroundOpacity ?? 1} rx={0} />}
           <image href={layer.src} transform={imageFlipTransform(layer)}
             x={frame.x} y={frame.y} width={frame.width} height={frame.height}
             preserveAspectRatio="xMidYMid meet" />

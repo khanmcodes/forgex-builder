@@ -90,9 +90,11 @@ export function resizePrintLayer(layer: PrintLayer, handle: ResizeHandle, dx: nu
   }
   if (layer.type === "text") {
     const fontSize = corner ? Math.max(1, layer.fontSize * width / w) : layer.fontSize;
-    const box = measureTextLayerBoxMm({ ...layer, fontSize }, width);
+    const fixedWidth = layer.fixedWidth || handle === "w" || handle === "e";
+    const box = measureTextLayerBoxMm({ ...layer, fontSize }, fixedWidth ? width : undefined);
     return {
       fontSize,
+      fixedWidth,
       transform: resizeFromAnchor(start, handle, box.widthMm, box.heightMm),
     };
   }

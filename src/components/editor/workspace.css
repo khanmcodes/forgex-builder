@@ -20,6 +20,10 @@
   flex-shrink: 0;
 }
 
+.bb-workspace {
+  --panel-motion: 210ms cubic-bezier(0.22, 0.75, 0.25, 1);
+}
+
 .bb-workspace, .bb-stage {
   display: flex;
   flex: 1;
@@ -29,33 +33,244 @@
 }
 
 .bb-stage {
-  gap: 1px;
   background: var(--bb-border);
   container: stage / size;
 }
 
 .bb-stage > section {
+  position: relative;
   container-type: size;
 }
 
+/* The divider takes one pixel. Flex distributes the rest by garment view,
+   so the chosen size follows the sewing pattern when the panes swap. */
+.bb-stage[data-mode="split"] .bb-sewing-panel { flex: var(--pattern-share) 1 0px; }
+.bb-stage[data-mode="split"] .bb-preview-panel { flex: calc(100 - var(--pattern-share)) 1 0px; }
+.bb-stage:not([data-reversed]) .bb-preview-panel,
+.bb-stage[data-reversed] .bb-sewing-panel { order: 2; }
+
+.bb-pane-divider {
+  position: relative;
+  order: 1;
+  flex: 0 0 1px;
+  align-self: stretch;
+  z-index: 45;
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+  background: var(--bb-border);
+  outline: none;
+}
+
+/* Extend the grab area into both panes without consuming canvas space. */
+.bb-pane-divider::before, .bb-pane-divider::after {
+  content: "";
+  position: absolute;
+  inset: 0 -7px;
+}
+.bb-pane-divider::after {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 10px;
+  height: 46px;
+  border-radius: 999px;
+  background: var(--bb-muted);
+  border: 3px solid var(--bb-panel);
+  box-shadow: 0 0 0 1px var(--bb-border), 0 1px 4px rgb(0 0 0 / 12%);
+}
+.bb-pane-divider[aria-orientation="horizontal"] { cursor: row-resize; }
+.bb-pane-divider[aria-orientation="horizontal"]::before { inset: -7px 0; }
+.bb-pane-divider[aria-orientation="horizontal"]::after { width: 46px; height: 10px; }
+@media (hover: hover) and (pointer: fine) {
+  .bb-pane-divider:hover::after { background: var(--bb-text); }
+}
+.bb-pane-divider:active, .bb-pane-divider:active::after { background: var(--bb-text); }
+.bb-pane-divider:focus-visible::after { outline: 2px solid var(--bb-focus); }
+
+@media (pointer: coarse) {
+  .bb-pane-divider[aria-orientation="vertical"]::before { inset-inline: -11px; }
+  .bb-pane-divider[aria-orientation="horizontal"]::before { inset-block: -11px; }
+}
+
+.bb-pane-grip { cursor: grab; }
+.bb-pane-grip svg {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.bb-pane-title:has(.bb-pane-grip):is(:hover, :focus-within) .bb-pane-grip svg,
+.bb-pane-grip[data-dragging] svg {
+  opacity: 1;
+  transform: translateX(0);
+}
+.bb-pane-title:has(.bb-pane-grip):is(:hover, :focus-within) h2,
+.bb-pane-title:has(.bb-pane-grip[data-dragging]) h2 { margin-left: 24px; }
+.bb-pane-grip:active { cursor: grabbing; }
+.bb-pane-grip:focus-visible { outline: 2px solid var(--bb-focus); outline-offset: -2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bb-pane-grip svg { transition: opacity 180ms ease, transform 180ms ease; }
+  .bb-pane-title h2 { transition: margin-left 180ms ease; }
+}
+@media (hover: none) {
+  .bb-pane-grip svg { opacity: 1; transform: none; }
+  .bb-pane-title:has(.bb-pane-grip) h2 { margin-left: 24px; }
+}
+
+.bb-stage:has([data-drop-ready]) .bb-swap-inset { outline: 2px solid var(--bb-accent); }
+.bb-stage > section:has([data-drop-ready]) ~ section::after,
+.bb-stage > section:has(~ section [data-drop-ready])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  border: 2px solid var(--bb-accent);
+  background: color-mix(in srgb, var(--bb-accent) 6%, transparent);
+}
+
 .bb-inspector {
-  flex: 0 0 clamp(300px, 25vw, 364px);
+  position: relative;
+  --rail-width: 74px;
+  --tools-width: calc(var(--rail-width) + var(--settings-width) + 1px);
+  --settings-width: clamp(270px, 20vw, 302px);
+  width: calc(var(--rail-width) + 1px);
+  overflow: clip;
+  flex: none;
   min-width: 0;
+  border-right: 1px solid var(--bb-border);
+}
+
+:where(.bb-editor[data-tools-open]) .bb-inspector {
+  width: var(--tools-width);
+}
+
+/* Sibling separators straddle the panel border so the same grip and hit
+   target used by the canvas divider remain visible outside clipped panels. */
+.bb-workspace > .bb-sidebar-resizer { order: 0; margin-left: -1px; }
+:is(.bb-inspector, .bb-layer-panel):has(+ .bb-sidebar-resizer:active) { transition: none; }
+.bb-sidebar-resizer[data-sidebar="layers"] { display: none; }
+
+/* The rail owns the divider so the selected tab can interrupt it even
+   when the tool list scrolls independently of the properties panel. */
+.bb-tool-rail {
+  --tab-inset: 6px;
+  --tool-height: 62px;
+  --tool-gap: 4px;
+  position: relative;
+  isolation: isolate;
+  --join: 8px;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: var(--rail-width);
+  gap: var(--tool-gap);
+  padding: var(--join) var(--tab-inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  background: var(--bb-surface);
+}
+
+.bb-tool-rail::-webkit-scrollbar { display: none; }
+.bb-tool-rail:has([aria-expanded="true"]) {
+  box-shadow: inset -1px 0 var(--bb-border);
+}
+
+.bb-tool-rail button {
+  position: relative;
+  flex: none;
+  min-height: var(--tool-height);
+}
+
+.bb-tool-rail button[aria-expanded="true"] {
+  outline-offset: -3px;
+}
+
+/* One persistent shape moves behind the stationary tools. A second click
+   during the slide retargets the transition from its current position. */
+.bb-tool-tab {
+  position: absolute;
+  pointer-events: none;
+  inset: var(--join) 0 auto var(--tab-inset);
+  height: var(--tool-height);
+  transform: translateY(calc(var(--tool-index) * (100% + var(--tool-gap))));
+  background: var(--bb-panel);
+  border: 1px solid var(--bb-border);
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bb-tool-tab { transition: transform 250ms cubic-bezier(0.22, 0.8, 0.24, 1); }
+}
+
+/* Quarter circles bend the divider into the two open ends of the tab. */
+.bb-tool-tab::before,
+.bb-tool-tab::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  width: var(--join);
+  height: var(--join);
+  right: 0;
+  background: radial-gradient(circle at 0 0,
+    var(--bb-surface) calc(var(--join) - 1.2px),
+    var(--bb-border) calc(var(--join) - 0.8px),
+    var(--bb-border) calc(var(--join) - 0.2px),
+    var(--bb-panel) var(--join));
+}
+.bb-tool-tab::before { bottom: 100%; }
+.bb-tool-tab::after { top: 100%; transform: scaleY(-1); }
+
+/* Reveal a fixed-width panel so fields keep their layout throughout the slide. */
+#editor-settings {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: calc(var(--tools-width) - var(--rail-width) - 1px);
   container-type: inline-size;
 }
 
-#editor-settings {
-  scroll-padding-block: 4rem 2rem;
+#editor-settings[inert] {
+  opacity: 0;
+  transform: translateX(-10px);
+  pointer-events: none;
 }
 
-@media (min-width: 960px) {
-  .bb-stage[data-mode="split"] .bb-sewing-panel {
-    flex: 1.15;
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .bb-inspector { transition: width var(--panel-motion); }
+  #editor-settings { transition: opacity 150ms ease, transform var(--panel-motion); }
+}
+
+.bb-inspector .bb-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bb-muted) var(--bb-border);
+}
+
+/* Use a hairline track on the panel edge where native scrollbar styling is available. */
+@supports selector(::-webkit-scrollbar) {
+  .bb-inspector .bb-scrollbar { scrollbar-width: auto; scrollbar-color: auto; }
+  .bb-inspector .bb-scrollbar::-webkit-scrollbar { width: 1px; height: 1px; }
+  .bb-inspector .bb-scrollbar::-webkit-scrollbar-track { background: var(--bb-border); }
+  .bb-inspector .bb-scrollbar::-webkit-scrollbar-thumb { background: var(--bb-muted); }
+}
+
+.bb-layer-list > div { padding-inline: 12px; }
+
+.bb-settings-body {
+  scroll-padding-block: 4rem 2rem;
+  overscroll-behavior-y: contain;
+}
+
+@media (max-height: 420px) {
+  .bb-tool-rail { --join: 5px; --tool-height: 44px; --tool-gap: 2px; }
+  .bb-tool-rail button { gap: 1px; }
+  .bb-tool-rail svg { width: 18px; height: 18px; }
 }
 
 /* Tablets have room for a fixed inspector but fit two taller views vertically. */
-@media (700px <= width < 960px), (min-height: 950px) and (orientation: portrait) {
+@media (700px <= width < 1060px), (min-height: 950px) and (orientation: portrait) {
   .bb-stage[data-mode="split"] {
     flex-direction: column;
   }
@@ -69,12 +284,13 @@
 
   .bb-brand { gap: 8px; }
   .bb-brand > div:first-child { min-width: 0; }
-  .bb-brand img { max-width: min(122px, 100%); }
+  .bb-brand > div:first-child img { max-width: min(122px, 100%); }
   .bb-header-actions { gap: 2px; }
 }
 
 @media (max-width: 899px) {
-  .bb-brand .bb-model-info { display: none; }
+  .bb-brand > div:first-child { flex-shrink: 1; }
+  .bb-brand > div:first-child img { max-width: 100%; }
 }
 
 @media (max-width: 639px) {
@@ -86,7 +302,7 @@
     padding: 4px 10px 6px;
   }
 
-  .bb-brand img {
+  .bb-brand > div:first-child img {
     width: 100%;
     max-width: 126px;
     height: 39px;
@@ -113,40 +329,67 @@
 
 @media (max-height: 520px) and (min-width: 640px) {
   .bb-editor-header { height: 46px; }
-  .bb-brand img { max-height: 36px; }
+  .bb-brand > div:first-child img { max-height: 36px; }
 }
 
-/* Phone tools open in the layout, so neither canvas sits behind a sheet. */
-.bb-editor[data-compact] .bb-inspector-tabs button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding-block: 8px;
-}
-
-.bb-editor[data-compact] #editor-settings {
-  scrollbar-gutter: stable;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
+/* In portrait the rail docks below the garment, with settings above it. */
 @media (max-width: 699px), (max-width: 959px) and (max-height: 639px) {
-  /* Keep the canvas visible while React detects the compact layout. */
-  .bb-editor:not([data-tools-open]) #editor-settings { display: none; }
-  .bb-workspace { flex-direction: column; }
+  .bb-editor:not([data-compact]) #editor-settings { display: none; }
+  :where(.bb-editor:not([data-compact])) .bb-inspector { width: calc(var(--rail-width) + 1px); }
+  .bb-editor[data-tools-open] .bb-inspector { max-height: 100%; }
   .bb-stage[data-mode="split"] { flex-direction: column; }
-  .bb-inspector {
-    flex: none;
-    border-left: 0;
-    border-top: 1px solid var(--bb-border);
-    max-height: 100%;
-  }
-  .bb-editor[data-tools-open] .bb-inspector { height: clamp(200px, 46%, 400px); }
 }
 
-/* Short landscape screens keep their vertical space for the garment. */
+@media (max-width: 499px), (max-width: 699px) and (min-height: 640px) {
+  .bb-workspace, .bb-inspector { flex-direction: column-reverse; }
+  .bb-workspace > .bb-sidebar-resizer { margin: 0 0 -1px; }
+  html[data-keyboard] .bb-sidebar-resizer { display: none; }
+  .bb-inspector {
+    width: 100%;
+    height: 58px;
+    border-right: 0;
+    border-top: 1px solid var(--bb-border);
+  }
+  .bb-editor[data-compact][data-tools-open] .bb-inspector { height: var(--tools-height, clamp(210px, 48%, 420px)); }
+  @media (prefers-reduced-motion: no-preference) {
+    .bb-inspector { transition-property: height; }
+  }
+  #editor-settings[inert] { transform: translateY(10px); }
+  .bb-tool-rail {
+    --tab-inset: 4px;
+    --join: 6px;
+    --tool-gap: 2px;
+    flex-direction: row;
+    width: 100%;
+    padding: var(--tab-inset) var(--join);
+  }
+  .bb-tool-rail:has([aria-expanded="true"]) { box-shadow: inset 0 1px var(--bb-border); }
+  .bb-tool-rail button { flex: 1; min-width: 0; min-height: 49px; gap: 2px; }
+  .bb-tool-tab {
+    inset: 0 auto var(--tab-inset) var(--join);
+    height: auto;
+    width: calc((100% - 2 * var(--join) + var(--tool-gap)) / var(--tool-count) - var(--tool-gap));
+    transform: translateX(calc(var(--tool-index) * (100% + var(--tool-gap))));
+    border: 1px solid var(--bb-border);
+    border-top: 0;
+    border-radius: 0 0 14px 14px;
+  }
+  .bb-tool-tab::before {
+    inset: 0 100% auto auto;
+    transform: scaleY(-1);
+  }
+  .bb-tool-tab::after {
+    inset: 0 auto auto 100%;
+    transform: rotate(180deg);
+  }
+  #editor-settings {
+    flex: 1;
+    width: 100%;
+  }
+  #editor-settings header { height: 36px; }
+}
+
+/* Short landscape screens keep a narrow rail beside the canvas. */
 @media (500px <= width < 960px) and (max-height: 639px) {
   .bb-editor-header {
     display: flex;
@@ -154,32 +397,36 @@
     height: 46px;
   }
   .bb-view-modes button { min-height: 30px; padding-inline: 8px; }
-  .bb-inspector-tabs { min-height: 44px; }
-  .bb-workspace, .bb-stage[data-mode="split"] { flex-direction: row; }
-  .bb-inspector {
-    width: 58px;
-    border-top: 0;
-    border-left: 1px solid var(--bb-border);
-  }
-  .bb-editor[data-tools-open] .bb-inspector {
-    width: clamp(284px, 36vw, 324px);
-    height: 100%;
-  }
-  .bb-editor[data-compact]:not([data-tools-open]) .bb-inspector-tabs {
-    flex-direction: column;
-    padding: 4px;
-    gap: 4px;
-    border: 0;
-  }
-  .bb-editor[data-compact]:not([data-tools-open]) .bb-inspector-tabs button {
-    flex-direction: column;
-    border-radius: 8px;
-    font-size: 12px;
-    background: var(--bb-surface);
-  }
-  .bb-editor[data-compact]:not([data-tools-open]) .bb-inspector-tabs svg {
-    rotate: -90deg;
-  }
+  .bb-stage[data-mode="split"] { flex-direction: row; }
+  .bb-inspector { --rail-width: 68px; --settings-width: clamp(262px, 30vw, 280px); }
+  .bb-tool-rail { --tab-inset: 3px; --tool-height: clamp(44px, 16dvh, 58px); }
+}
+
+/* Both docks use the same control sizes. The sewing pattern reserves its
+   bottom 64px for the dock and a gap beneath the last pattern labels. */
+.bb-view-dock { width: max-content; white-space: nowrap; }
+.bb-view-dock button { min-width: 34px; height: 34px; padding-inline: 8px; }
+.bb-pattern-unit-select { display: none; }
+
+@container (width < 380px) {
+  .bb-pattern-units { display: none; }
+  .bb-pattern-unit-select { display: block; width: 52px; padding-inline: 4px; }
+  .bb-view-dock { gap: 0; }
+  .bb-view-dock button { min-width: 32px; padding-inline: 6px; }
+}
+
+@container (width < 285px) {
+  .bb-view-dock { padding: 2px; bottom: 10px; }
+  .bb-view-dock button { min-width: 29px; padding-inline: 4px; }
+  .bb-view-dock > span { min-width: 38px; }
+  .bb-view-dock > div { margin-inline: 2px; }
+  .bb-pattern-unit-select { width: 44px; padding-inline: 0; }
+}
+
+@container (width < 220px) {
+  .bb-view-dock button { min-width: 26px; padding-inline: 2px; }
+  .bb-view-dock > div { display: none; }
+  .bb-view-dock > span { min-width: 34px; font-size: 11px; }
 }
 
 /* The same width can be a phone, a tablet split pane or a desktop single view. */
@@ -187,23 +434,7 @@
   .bb-pane-title { height: 34px; padding-inline: 12px; }
   .bb-pane-title h2 { font-size: 13px; }
 
-  .bb-pattern-tools, .bb-pattern-units, .bb-pattern-zoom {
-    gap: 2px;
-    border-radius: 10px;
-    padding: 2px;
-  }
-  .bb-pattern-tools {
-    left: 6px;
-    flex-direction: row;
-  }
-  .bb-pattern-tools button { width: 36px; height: 36px; }
-  .bb-pattern-units { right: 6px; bottom: auto; left: auto; }
-  .bb-pattern-units button { padding: 0 7px; height: 36px; }
-  .bb-pattern-zoom button { min-width: 36px; height: 34px; padding: 0 6px; }
-  .bb-pattern-stage { margin-block: 50px 48px; overflow: visible; }
   .bb-pattern-viewport { isolation: isolate; }
-  .bb-pattern-tools, .bb-pattern-units { top: -46px; }
-  .bb-pattern-zoom { bottom: -44px; }
   .bb-placement-hint { top: 26px; width: max-content; font-size: 11px; }
 
   .bb-preview-angles {
@@ -218,9 +449,6 @@
     gap: 0;
   }
   .preview-view-button .part-icon { width: 22px; height: 22px; }
-  .bb-preview-controls { bottom: 5px; right: 6px; gap: 5px; }
-  .bb-preview-controls button { min-height: 36px; }
-  .bb-live-badge { left: 6px; bottom: 6px; }
   .bb-preview-stage .bb-model-stage {
     position: absolute;
     inset: 58px 0 46px;
@@ -228,36 +456,38 @@
   }
 }
 
-@container (width < 342px) {
-  .bb-live-badge { display: none; }
-  .bb-preview-controls { left: 6px; justify-content: center; }
-  .bb-pattern-tools button { width: 32px; }
-  .bb-pattern-units button { padding-inline: 5px; }
+@container (width < 245px) {
+  .bb-pane-title span { display: none; }
+
+}
+
+@container (width < 350px) {
+  .bb-preview-status { display: none; }
 }
 
 @container (height < 425px) {
   .bb-pane-title { display: none; }
+  .bb-stage[data-mode="split"] .bb-pane-title { display: flex; height: 26px; }
   .bb-preview-angles .preview-view-button { flex-direction: row; justify-content: center; gap: 3px; height: 34px; }
-  .bb-preview-stage .bb-model-stage { inset-block: 46px 44px; }
 }
 
 @container (height < 425px) and (width < 410px) {
   .bb-preview-angles .part-icon { width: 16px; height: 16px; }
   .bb-preview-angles .preview-view-button { flex-direction: column; height: 38px; line-height: 14px; }
-  .bb-preview-stage .bb-model-stage { top: 50px; }
 }
 
 @container (width < 324px) {
-  #editor-settings { padding-inline: 10px; }
+  .bb-settings-body { padding-inline: 10px; }
+  .bb-settings-body [aria-label="Fabric color presets"] { gap: 6px; }
   .bb-layer-actions button { width: 28px; }
-  .bb-layer-actions button:first-child { width: auto; padding-inline: 2px; }
+  .bb-layer-actions > button:last-child { width: auto; padding-inline: 8px; }
 }
 
 @media (pointer: coarse) {
   .bb-editor :is(input, textarea, select), [role="dialog"] :is(input, textarea, select) {
     font-size: 16px;
   }
-  .bb-inspector-tabs button, .bb-inspector .bb-surface-button { min-height: 38px; }
+  .bb-inspector .bb-surface-button { min-height: 38px; }
   .bb-inspector input, .bb-inspector textarea { scroll-margin-block: 12px; }
   .bb-view-modes button { min-height: 34px; }
   .bb-stage canvas { touch-action: none; }
@@ -275,22 +505,315 @@ html[data-keyboard] .bb-editor[data-tools-open] .bb-inspector:has(textarea:focus
   html[data-keyboard] .bb-editor[data-tools-open] .bb-stage:not(:focus-within) { display: none; }
 }
 
-@container (width < 285px) {
-  .bb-pattern-tools { left: 2px; gap: 0; }
-  .bb-pattern-tools button { width: 30px; }
-  .bb-pattern-units { right: 2px; }
-  .bb-pattern-units button { padding-inline: 3px; }
-  .bb-pattern-zoom { gap: 0; }
-  .bb-pattern-zoom button { min-width: 29px; padding-inline: 4px; }
-  .bb-preview-controls button { padding-inline: 6px; }
+/* Keep the angle tools in one compact vertical rail at every pane size. */
+.bb-preview-stage .bb-preview-angles {
+  inset: 8px 8px auto auto;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 60px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bb-preview-angles > div { flex-direction: column; width: max-content; }
+.bb-preview-angles .preview-view-button {
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-width: 54px;
+  height: auto;
+  min-height: 50px;
+  gap: 3px;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.bb-preview-angles .preview-view-button .part-icon { width: 19px; height: 19px; }
+
+/* Keep the garment centred between the preview edges. */
+.bb-preview-stage .bb-model-stage,
+.bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset: 0; }
+
+@container (height < 300px) {
+  .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage { inset-block: 0 48px; }
+  .bb-stage[data-mode="split"] .bb-preview-stage .bb-model-stage:has([role="alert"]) { inset: 0; }
+  .bb-preview-stage .bb-preview-angles { max-height: calc(100% - 58px); top: 4px; }
+  .bb-preview-controls { bottom: 5px; padding: 2px; }
+  .bb-preview-status { display: none; }
+  .bb-preview-angles .preview-view-button {
+    min-height: 34px;
+    min-width: 44px;
+    gap: 1px;
+    padding: 2px 6px;
+    line-height: 12px;
+  }
+  .bb-preview-angles .preview-view-button .part-icon { width: 15px; height: 15px; }
 }
 
-@container (height < 270px) and (width >= 520px) {
-  .bb-pattern-stage { margin-top: 0; }
-  .bb-pattern-tools { top: auto; bottom: -44px; }
-  .bb-pattern-units { top: auto; bottom: -44px; }
-  .bb-preview-angles { right: auto; max-width: calc(100% - 189px); }
-  .bb-preview-controls { top: 6px; bottom: auto; }
-  .bb-preview-stage .bb-model-stage { bottom: 0; }
-  .bb-live-badge { display: none; }
+.bb-section-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; }
+.bb-section-reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .bb-section-reveal { transition: grid-template-rows 220ms ease, opacity 180ms ease; }
+}
+
+@media (min-width: 1200px) {
+  .bb-workspace { container-type: inline-size; }
+  .bb-inspector { --settings-width: max(270px, calc(24cqw - var(--rail-width) + 19px)); }
+}
+@container (max-width: 250px) {
+  .bb-layer-list > div { padding-inline: 6px; }
+  .bb-layer-rows > li { padding-inline: 2px; gap: 2px; }
+  .bb-layer-rows button[aria-current] { gap: 4px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-pattern-piece]:not([aria-pressed="true"]):hover { filter: brightness(1.045); }
+}
+[data-pattern-piece][aria-pressed="true"], [data-pattern-piece]:focus-visible {
+  filter: drop-shadow(0 0 1px var(--bb-panel));
+  stroke: var(--bb-text);
+  stroke-width: 2.5;
+  outline: none;
+}
+@media (pointer: coarse) {
+  .bb-layer-list button, .bb-layer-menu button { min-height: 44px; }
+  .bb-layer-rows > li > button { min-width: 44px; }
+  /* The actions menu also offers Move up/down on touch screens. */
+  .bb-layer-rows button[draggable] { display: none; }
+  .bb-settings-body :is(select, button.bb-button:not(.bb-swatch, .rounded-none), button[aria-expanded]) {
+    min-height: 44px;
+  }
+  .bb-settings-body [aria-label="Fabric color presets"] .bb-swatch { min-height: 44px; min-width: 44px; }
+  .bb-editor .bb-view-dock button, .bb-editor .bb-pane-title button:not(.bb-pane-grip),
+  .bb-editor .bb-inspector :is(summary, button[aria-expanded]) { min-height: 44px; }
+  .bb-editor .bb-pane-title button:not(.bb-pane-grip) { min-width: 44px; }
+  .bb-editor .bb-pane-title { min-height: 44px; }
+
+  .bb-settings-body [aria-label="Fabric color presets"] { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+
+}
+
+/* The menu diagrams use the same pane order as the live workspace. */
+.bb-layout-diagram {
+  display: grid;
+  grid-template-columns: 21% 1fr 30%;
+  gap: 3px;
+  width: 58px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--bb-surface);
+  box-shadow: inset 0 0 0 1px var(--bb-border);
+}
+.bb-layout-diagram span { border-radius: 3px; background: var(--bb-border); }
+.bb-layout-diagram span:nth-child(2) { background: var(--bb-muted); }
+.bb-layout-diagram span:last-child { background: color-mix(in srgb, var(--bb-accent) 55%, var(--bb-panel)); }
+.bb-layout-diagram[data-layout="mirror"] { transform: scaleX(-1); }
+.bb-layout-diagram:is([data-layout="focus"], [data-layout="preview"]) {
+  position: relative;
+  grid-template-columns: 18% 1fr 21%;
+}
+.bb-layout-diagram:is([data-layout="focus"], [data-layout="preview"])::after {
+  content: "";
+  position: absolute;
+  right: 19px;
+  top: 7px;
+  width: 10px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--bb-accent);
+  box-shadow: 0 0 0 1px var(--bb-panel);
+}
+.bb-layout-diagram:is([data-layout="focus"], [data-layout="preview"]) span:last-child { background: var(--bb-border); }
+.bb-layout-diagram[data-layout="preview"] span:nth-child(2) { background: var(--bb-accent); }
+.bb-layout-diagram[data-layout="preview"]::after { background: var(--bb-muted); }
+
+.bb-layer-panel {
+  --layers-width: clamp(222px, 18vw, 310px);
+  display: none;
+  flex: none;
+  width: var(--layers-width);
+  overflow: clip;
+}
+@media (min-width: 1100px) {
+  .bb-layer-panel { display: flex; }
+  .bb-layer-panel:not([data-collapsed]) + .bb-sidebar-resizer { display: block; }
+}
+
+/* Keep the rows at the user's chosen width while the outer edge slides. */
+#editor-layer-content { width: calc(var(--layers-width) - 1px); }
+.bb-layer-panel[data-collapsed] { width: 49px; }
+.bb-layer-panel[data-collapsed] :is(h2, #editor-layer-content) {
+  opacity: 0;
+  transform: translateX(-10px);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bb-layer-panel { transition: width var(--panel-motion); }
+  .bb-layer-panel :is(h2, #editor-layer-content) {
+    transition: opacity 150ms ease, transform var(--panel-motion);
+  }
+}
+@media (min-width: 700px), (min-width: 500px) and (max-height: 639px) {
+  .bb-workspace:not([data-layout="classic"]) .bb-inspector + .bb-sidebar-resizer {
+    order: 2;
+    margin: 0 -1px 0 0;
+  }
+  .bb-workspace:not([data-layout="classic"]) .bb-inspector {
+    order: 3;
+    flex-direction: row-reverse;
+    border-left: 1px solid var(--bb-border);
+    border-right: 0;
+  }
+  .bb-workspace:not([data-layout="classic"]) .bb-tool-rail:has([aria-expanded="true"]) {
+    box-shadow: inset 1px 0 var(--bb-border);
+  }
+  .bb-workspace:not([data-layout="classic"]) .bb-tool-tab { scale: -1 1; left: 0; right: var(--tab-inset); }
+}
+
+/* The main pane contributes its actual title and canvas to the grid. Both
+   the live thumbnail and its tap target share the canvas cell below the title. */
+.bb-stage[data-inset] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  isolation: isolate;
+}
+.bb-stage[data-inset] > section:not([data-thumbnail]) { display: contents; }
+.bb-stage[data-inset] .bb-pane-title { grid-area: 1 / 1; }
+.bb-stage[data-inset] :is(.bb-preview-stage, .bb-pattern-stage) { grid-area: 2 / 1; min-width: 0; }
+.bb-stage[data-inset] > [data-thumbnail], .bb-swap-inset {
+  grid-area: 2 / 1;
+  place-self: start end;
+  margin: clamp(6px, 1.6cqw, 14px);
+  width: min(clamp(80px, 16cqw, 144px), 23cqh, 32cqw);
+  aspect-ratio: 5 / 6;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 11px;
+  overflow: hidden;
+}
+.bb-stage[data-inset] > [data-thumbnail] {
+  z-index: 40;
+  pointer-events: none;
+  box-shadow: 0 3px 14px rgb(0 0 0 / .15);
+}
+.bb-stage[data-inset] [data-thumbnail] :is(.bb-pane-title, .bb-view-dock, .bb-preview-angles, .bb-placement-hint, [data-selection-controls]) { display: none; }
+.bb-stage[data-inset] [data-thumbnail] .bb-preview-stage .bb-model-stage { inset: 0; }
+.bb-stage[data-inset] [data-thumbnail] .bb-pattern-viewport { inset: 6px; }
+.bb-stage[data-inset="preview"] .bb-preview-angles { left: 12px; right: auto; }
+.bb-swap-inset {
+  z-index: 41;
+  display: flex;
+  justify-content: flex-start;
+  align-items: end;
+  padding: 7px;
+  box-shadow: inset 0 0 0 1px var(--bb-border);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bb-swap-inset span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bb-panel);
+  color: var(--bb-text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .14);
+}
+@container stage (height < 360px) or (width < 300px) {
+  .bb-swap-inset { padding: 4px; }
+  .bb-swap-inset span { padding: 3px; font-size: 0; gap: 0; }
+  .bb-swap-inset span svg:last-child { display: none; }
+}
+.bb-swap-inset:hover span { background: var(--bb-surface); }
+.bb-swap-inset:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .bb-swap-inset span { transition: transform 180ms ease, background 180ms ease; }
+  .bb-swap-inset:hover span { transform: translateY(-2px); }
+  .bb-layer-panel { animation: bb-layers-in 240ms ease-out; }
+  @keyframes bb-layers-in { from { opacity: 0; transform: translateX(-12px); } }
+}
+
+@media (max-width: 1199px) {
+  .bb-brand { gap: 6px; }
+}
+@media (max-width: 1050px) {
+  .bb-brand > button { padding-inline: 4px; }
+  .bb-brand .bb-model-picker { gap: 5px; padding-right: 6px; }
+  .bb-model-picker img { width: 26px; height: 26px; }
+  .bb-model-label { display: none; }
+  .bb-view-modes button { padding-inline: 8px; }
+}
+@media (640px <= width < 800px) {
+  .bb-brand > div:first-child { display: none; }
+  .bb-header-actions > button { width: 32px; }
+  .bb-editor-header { padding-inline: 6px; gap: 4px; }
+}
+@media (max-width: 639px) {
+  .bb-editor-header { grid-template-columns: auto auto auto auto minmax(0, 1fr); }
+  .bb-brand { display: contents; }
+  .bb-brand > div:first-child { grid-area: 1 / 1 / 2 / 6; max-width: calc(100% - 226px); }
+  .bb-brand > button { grid-row: 2; min-height: 34px; }
+  .bb-header-actions { grid-area: 1 / 1 / 2 / 6; justify-self: end; }
+  .bb-view-modes { grid-area: 2 / 5; }
+  .bb-view-modes button { padding-inline: 4px; font-size: 12px; }
+  .bb-header-actions > button { width: 33px; }
+  .bb-editor-header .bb-export button:first-child { padding-inline: 6px; }
+}
+
+@media (500px <= width < 640px) and (max-height: 639px) {
+  .bb-brand > div:first-child { display: none; }
+  .bb-editor-header { gap: 3px; padding-inline: 4px; }
+  .bb-header-actions > button { width: 30px; }
+}
+@media (max-width: 389px) {
+  .bb-brand > button.bb-quiet { width: 32px; }
+  .bb-editor-header { column-gap: 3px; }
+}
+@media (max-width: 389px), (500px <= width < 720px) and (max-height: 639px) {
+  .bb-model-picker img { display: none; }
+  .bb-brand .bb-model-picker { padding-inline: 7px; }
+}
+
+/* Keep all three workspace headers aligned. */
+.bb-stage .bb-pane-title,
+.bb-tools-title {
+  display: flex;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  padding-inline: 10px;
+}
+.bb-stage .bb-pane-title h2 { min-width: 0; }
+.bb-pane-title .bb-preview-angles {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bb-pane-title .bb-preview-angles > div {
+  flex-direction: row;
+  width: auto;
+  padding: 2px;
+  box-shadow: none;
+}
+.bb-pane-title .preview-view-button {
+  flex-direction: row;
+  width: auto;
+  min-width: 46px;
+  min-height: 32px;
+  height: 32px;
+  gap: 0;
+  padding: 3px 9px;
+  font-size: 12px;
+  line-height: 16px;
+}
+@container (width < 350px) {
+  .bb-pane-title:has(.bb-preview-angles) h2 { display: none; }
+  .bb-pane-title .preview-view-button { min-width: 36px; padding-inline: 5px; }
 }

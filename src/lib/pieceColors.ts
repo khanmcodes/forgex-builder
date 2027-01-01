@@ -1,15 +1,17 @@
+import { HOODIE_PIECES } from "@/components/editor/sewing-pattern/patternData";
 import type { PatternPieceId } from "@/lib/designDocument";
 import { normalizeHex } from "@/lib/color";
 
-export type PieceColors = Record<PatternPieceId, string>;
+export type PieceColors = Record<string, string>;
 
 export const PIECE_COLOR_TARGETS = [
   { id: "all" as const, label: "All parts" },
+  ...HOODIE_PIECES.map(p => ({ id: p.id as PatternPieceId, label: p.label })),
   { id: "front" as const, label: "Front" },
   { id: "back" as const, label: "Back" },
   { id: "sleeve-left" as const, label: "Left sleeve" },
   { id: "sleeve-right" as const, label: "Right sleeve" },
-  { id: "neck-rib" as const, label: "Neck rib" },
+  { id: "neck-rib" as const, label: "Neckband" },
 ];
 
 export type PieceColorTarget = (typeof PIECE_COLOR_TARGETS)[number]["id"];
@@ -23,7 +25,7 @@ export const PIECE_COLOR_IDS: PatternPieceId[] = [
 ];
 
 /** Body panels that receive the fabric gradient in gradient mode. */
-export const GRADIENT_PIECE_IDS: PatternPieceId[] = ["front", "back"];
+export const GRADIENT_PIECE_IDS: PatternPieceId[] = [...PIECE_COLOR_IDS];
 
 /** Accents that stay solid (and independently editable) in gradient mode. */
 export const SOLID_ACCENT_PIECE_IDS: PatternPieceId[] = [
@@ -36,7 +38,7 @@ export const SOLID_ACCENT_TARGETS = [
   { id: "accents" as const, label: "All accents" },
   { id: "sleeve-left" as const, label: "Left sleeve" },
   { id: "sleeve-right" as const, label: "Right sleeve" },
-  { id: "neck-rib" as const, label: "Neck rib" },
+  { id: "neck-rib" as const, label: "Neckband" },
 ];
 
 export type SolidAccentTarget = (typeof SOLID_ACCENT_TARGETS)[number]["id"];
@@ -67,7 +69,7 @@ export function colorForSolidAccentTarget(
 }
 
 export function pieceUsesFabricGradient(pieceId: PatternPieceId): boolean {
-  return GRADIENT_PIECE_IDS.includes(pieceId);
+  return GRADIENT_PIECE_IDS.includes(pieceId) || HOODIE_PIECES.some(p => p.id === pieceId);
 }
 
 /** Neck rib starts white on new / factory defaults. */
@@ -113,8 +115,8 @@ export function normalizePieceColors(
 }
 
 export function pieceColorsAreUniform(colors: PieceColors): boolean {
-  const first = normalizeHex(colors.front);
-  return PIECE_COLOR_IDS.every((id) => normalizeHex(colors[id]) === first);
+  const first = normalizeHex(colors.front ?? colors["hoodie-front"]);
+  return Object.values(colors).every(value => normalizeHex(value) === first);
 }
 
 export function setPieceColorTarget(
@@ -123,7 +125,7 @@ export function setPieceColorTarget(
   hex: string,
 ): PieceColors {
   const color = normalizeHex(hex);
-  if (target === "all") return createUniformPieceColors(color);
+  if (target === "all") return Object.fromEntries(Object.keys(colors).map(id => [id, color]));
   return { ...colors, [target]: color };
 }
 
@@ -131,6 +133,6 @@ export function colorForPieceTarget(
   colors: PieceColors,
   target: PieceColorTarget,
 ): string {
-  if (target === "all") return colors.front;
+  if (target === "all") return colors.front ?? colors["hoodie-front"];
   return colors[target];
 }

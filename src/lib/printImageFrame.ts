@@ -33,6 +33,13 @@ export function drawImageFrame(
   if (box.radius) ctx.roundRect(0, 0, widthMm, heightMm, box.radius);
   else ctx.rect(0, 0, widthMm, heightMm);
   ctx.clip();
+  if (layer.backgroundColor) {
+    ctx.save();
+    ctx.globalAlpha *= layer.backgroundOpacity ?? 1;
+    ctx.fillStyle = layer.backgroundColor;
+    ctx.fillRect(0, 0, widthMm, heightMm);
+    ctx.restore();
+  }
   ctx.drawImage(image, box.x, box.y, box.width, box.height);
   ctx.restore();
 }

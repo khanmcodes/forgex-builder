@@ -1,5 +1,7 @@
 "use client";
 
+import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
+
 import {
   Suspense,
   useEffect,
@@ -29,7 +31,6 @@ import {
   auditGarmentMeshes,
   detachMeshMaterials,
   garmentHasDedicatedPieceMeshes,
-  resolveMeshPieceId,
 } from "@/lib/garmentMeshRegistry";
 import {
   resolveMeshFabricTint,
@@ -107,45 +108,47 @@ export function GarmentGLBViewer(props: GarmentGLBViewerProps) {
   );
   return (
     <div className={cn("pointer-events-auto cursor-grab bg-transparent active:cursor-grabbing", props.className)}>
-      <Canvas
-        className="h-full w-full !bg-transparent"
-        style={{ background: "transparent" }}
-        shadows
-        camera={{
-          fov: PREVIEW_CAMERA.fov,
-          position: PREVIEW_CAMERA.position,
-          near: 0.01,
-          far: 200,
-        }}
-        gl={{
-          antialias: true,
-          alpha: true,
-          premultipliedAlpha: false,
-        }}
-        dpr={[1, 2]}
-        onCreated={({ gl, scene }) => {
-          gl.setClearColor(0x000000, 0);
-          scene.background = null;
-          // Neutral keeps fabric colours true; ACES shifts hue and crushes darks.
-          gl.toneMapping = THREE.NeutralToneMapping;
-          gl.toneMappingExposure = 1.05;
-        }}
-      >
-        <StudioLighting
-          studioHdri={props.previewScene.studioHdri}
-          hdriPreset={props.previewScene.hdriPreset}
-          hdriIntensity={props.previewScene.hdriIntensity}
-          hdriRotation={props.previewScene.hdriRotation}
-          keyLightSide={props.previewScene.keyLightSide}
-          keyLightHeight={props.previewScene.keyLightHeight}
-          keyLightPower={props.previewScene.keyLightPower}
-          foldShadows={props.previewScene.foldShadows}
-        />
-        <Suspense fallback={null}>
-          <PreviewExportRegistrar />
-          <GarmentScene {...props} uvModelConfig={uvModelConfig} />
-        </Suspense>
-      </Canvas>
+      <PreviewErrorBoundary>
+        <Canvas
+          className="h-full w-full !bg-transparent"
+          style={{ background: "transparent" }}
+          shadows
+          camera={{
+            fov: PREVIEW_CAMERA.fov,
+            position: PREVIEW_CAMERA.position,
+            near: 0.01,
+            far: 200,
+          }}
+          gl={{
+            antialias: true,
+            alpha: true,
+            premultipliedAlpha: false,
+          }}
+          dpr={[1, 2]}
+          onCreated={({ gl, scene }) => {
+            gl.setClearColor(0x000000, 0);
+            scene.background = null;
+            // Neutral keeps fabric colours true; ACES shifts hue and crushes darks.
+            gl.toneMapping = THREE.NeutralToneMapping;
+            gl.toneMappingExposure = 1.05;
+          }}
+        >
+          <StudioLighting
+            studioHdri={props.previewScene.studioHdri}
+            hdriPreset={props.previewScene.hdriPreset}
+            hdriIntensity={props.previewScene.hdriIntensity}
+            hdriRotation={props.previewScene.hdriRotation}
+            keyLightSide={props.previewScene.keyLightSide}
+            keyLightHeight={props.previewScene.keyLightHeight}
+            keyLightPower={props.previewScene.keyLightPower}
+            foldShadows={props.previewScene.foldShadows}
+          />
+          <Suspense fallback={null}>
+            <PreviewExportRegistrar />
+            <GarmentScene {...props} uvModelConfig={uvModelConfig} />
+          </Suspense>
+        </Canvas>
+      </PreviewErrorBoundary>
     </div>
   );
 }
@@ -175,7 +178,7 @@ function GarmentScene({
   const [shirtMesh, setShirtMesh] = useState<THREE.Mesh | null>(null);
 
   useEffect(() => {
-    useGLTF.preload(glbUrl);
+    useGLTF.preload(glbUrl, "/draco/");
   }, [glbUrl]);
 
   return (
@@ -287,7 +290,7 @@ function GarmentModel({
   useUvCompositor: boolean;
   onShirtMesh?: (mesh: THREE.Mesh | null) => void;
 }) {
-  const { scene } = useGLTF(url);
+  const { scene } = useGLTF(url, "/draco/");
   const [fabricTexture, setFabricTexture] = useState<THREE.CanvasTexture | null>(
     null,
   );
@@ -300,7 +303,9 @@ function GarmentModel({
     detachMeshMaterials(clone);
     if (getUvModelConfigForGlb(url)) {
       const shirt = findShirtMesh(clone);
-      if (shirt) {
+      if (shirt?.name === "hoodie") {
+        shirt.geometry = shirt.geometry.clone();
+      } else if (shirt) {
         shirt.geometry = calibrateSleeveUvs(shirt.geometry);
         calibrateBodyUvs(shirt.geometry, url);
       }
@@ -322,17 +327,17 @@ function GarmentModel({
   const dedicatedPieceMeshes = garmentHasDedicatedPieceMeshes(garmentMeshAudit);
 
   useEffect(() => {
-    if (garmentMeshAudit.structuralIssues.length === 0) return;
+    if (modelId === "hoodie" || garmentMeshAudit.structuralIssues.length === 0) return;
     console.info(
       "[Forgex] Garment GLB structure:\n",
       garmentMeshAudit.structuralIssues.join("\n"),
     );
-  }, [garmentMeshAudit]);
+  }, [garmentMeshAudit, modelId]);
 
   const shirtMesh = useMemo(() => findShirtMesh(root), [root]);
 
   const sleeveUvMasks = useMemo((): SleeveUvMasks | undefined => {
-    if (!shirtMesh) return undefined;
+    if (!shirtMesh || shirtMesh.name === "hoodie") return undefined;
     const size = 2048;
     const left = buildPieceUvMaskCanvas(shirtMesh, "sleeve-left", size);
     const right = buildPieceUvMaskCanvas(shirtMesh, "sleeve-right", size);
@@ -534,6 +539,7 @@ function GarmentModel({
         return;
       }
 
+      if (nameLower === "hardware" || nameLower === "lace") return;
       if (role === "hanger") {
         object.visible = false;
         return;
@@ -577,7 +583,7 @@ function GarmentModel({
         clearMeshVertexColors(object);
       }
 
-      const isExteriorShirt = nameLower === "shirt";
+      const isExteriorShirt = nameLower === "shirt" || nameLower === "hoodie";
       const isInterior = nameLower === "interior";
 
       if (useUvCompositor && isInterior) {
@@ -587,6 +593,7 @@ function GarmentModel({
           colorMode === "gradient" ? fabricGradient : null,
           previewScene.fabricBrightness,
           previewScene.fabricContrast,
+          modelId,
         );
         applyMeshMaterial(object, new THREE.Color(0xffffff), {
           roughness,
@@ -656,6 +663,7 @@ function GarmentModel({
     });
   }, [
     root,
+    modelId,
     fabricColor,
     pieceColors,
     dedicatedPieceMeshes,
@@ -778,61 +786,80 @@ function applyMeshMaterial(
   }
 }
 
-/** Registers canvas capture for catalogue PNG and turntable WebM exports. */
+/** Registers canvas capture for 3D render PNG and turntable MP4 exports. */
 function PreviewExportRegistrar() {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, controls } = useThree();
+  const getControls = useRef(controls);
+  useEffect(() => { getControls.current = controls; }, [controls]);
 
   useEffect(() => {
     registerPreviewExport({
       capturePng: async () => {
-        gl.render(scene, camera);
-        return await new Promise<Blob | null>((resolve) => {
-          gl.domElement.toBlob((blob) => resolve(blob), "image/png", 1);
-        });
+        const size = gl.getSize(new THREE.Vector2());
+        if (!size.x || !size.y) return null;
+        const ratio = gl.getPixelRatio();
+        const context = gl.getContext();
+        const maxBuffer = context.getParameter(context.MAX_RENDERBUFFER_SIZE) as number;
+        const exportRatio = Math.min(2560 / Math.max(size.x, size.y), maxBuffer / Math.max(size.x, size.y));
+        try {
+          gl.setPixelRatio(exportRatio);
+          gl.render(scene, camera);
+          return await new Promise<Blob | null>(resolve => {
+            gl.domElement.toBlob(resolve, "image/png");
+          });
+        } finally {
+          gl.setPixelRatio(ratio);
+          gl.render(scene, camera);
+        }
       },
-      captureTurntableVideo: async (durationMs, onTick) => {
-        gl.render(scene, camera);
+      captureTurntableVideo: async (durationMs, mimeType, onTick) => {
         const canvas = gl.domElement;
-        if (!canvas.captureStream) return null;
-
-        const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-          ? "video/webm;codecs=vp9"
-          : "video/webm";
+        const controls = getControls.current as OrbitControlsHandle | null;
+        if (!canvas.captureStream || !controls || !MediaRecorder.isTypeSupported(mimeType)) return null;
+        const origin = camera.position.clone();
+        const target = controls.target.clone();
+        const offset = origin.clone().sub(target);
+        const axis = camera.up.clone().normalize();
+        const enabled = controls.enabled;
+        const autoRotate = controls.autoRotate;
         const stream = canvas.captureStream(30);
-        const recorder = new MediaRecorder(stream, { mimeType: mime });
-        const chunks: Blob[] = [];
-        recorder.ondataavailable = (event) => {
-          if (event.data.size > 0) chunks.push(event.data);
-        };
-        const finished = new Promise<Blob>((resolve) => {
-          recorder.onstop = () =>
-            resolve(new Blob(chunks, { type: mime.split(";")[0] }));
-        });
-
-        const totalSec = Math.max(1, durationMs / 1000);
-        let remainingSec = Math.ceil(totalSec);
-        onTick?.(remainingSec);
-        recorder.start(100);
-
-        const started = performance.now();
-        await new Promise<void>((resolve) => {
-          const interval = window.setInterval(() => {
-            const elapsed = performance.now() - started;
-            remainingSec = Math.max(
-              0,
-              Math.ceil(totalSec - elapsed / 1000),
-            );
-            onTick?.(remainingSec);
-            if (elapsed >= durationMs) {
-              window.clearInterval(interval);
-              resolve();
-            }
-          }, 200);
-        });
-
-        recorder.stop();
-        stream.getTracks().forEach((track) => track.stop());
-        return finished;
+        try {
+          const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_000_000 });
+          const chunks: Blob[] = [];
+          const finished = new Promise<Blob>((resolve, reject) => {
+            recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+            recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType.split(";")[0] }));
+            recorder.onerror = () => reject(new Error("Video recording failed."));
+          });
+          controls.enabled = false;
+          controls.autoRotate = false;
+          controls.update();
+          gl.render(scene, camera);
+          recorder.start();
+          const started = performance.now();
+          await new Promise<void>(resolve => {
+            const frame = () => {
+              const progress = Math.min(1, (performance.now() - started) / durationMs);
+              camera.position.copy(offset).applyAxisAngle(axis, progress * Math.PI * 2).add(target);
+              camera.lookAt(target);
+              controls.update();
+              gl.render(scene, camera);
+              onTick?.((1 - progress) * durationMs / 1000);
+              if (progress < 1) requestAnimationFrame(frame);
+              else resolve();
+            };
+            requestAnimationFrame(frame);
+          });
+          recorder.stop();
+          return await finished;
+        } finally {
+          camera.position.copy(origin);
+          controls.target.copy(target);
+          controls.enabled = enabled;
+          controls.autoRotate = autoRotate;
+          controls.update();
+          stream.getTracks().forEach(track => track.stop());
+        }
       },
     });
     return () => registerPreviewExport(null);
@@ -840,23 +867,6 @@ function PreviewExportRegistrar() {
 
   return null;
 }
-
-// Fractional regions also support GLBs exported as one combined shirt mesh.
-const PART_REGIONS: Record<GarmentPreviewView, [number, number, number, number]> = {
-  front: [0.2, 0.8, 0, 1],
-  back: [0.2, 0.8, 0, 1],
-  right: [0, 0.3, 0.5, 1],
-  left: [0.7, 1, 0.5, 1],
-  collar: [0.36, 0.64, 0.8, 1],
-};
-
-const VIEW_PIECES = {
-  front: "front",
-  back: "back",
-  right: "sleeve-right",
-  left: "sleeve-left",
-  collar: "neck-rib",
-} as const;
 
 function FramingDirector({
   glbUrl,
@@ -886,55 +896,13 @@ function FramingDirector({
       const whole = bounds.getSize().box.clone();
       if (whole.isEmpty()) return;
       const region = whole.clone();
-      if (!view360) {
-        const piece = new THREE.Box3();
-        scene.updateMatrixWorld(true);
-        scene.traverse((object) => {
-          if (object instanceof THREE.Mesh && resolveMeshPieceId(object) === VIEW_PIECES[previewView]) {
-            piece.expandByObject(object);
-          }
-        });
-        if (!piece.isEmpty()) {
-          region.copy(piece);
-        } else {
-          const [xMin, xMax, yMin, yMax] = PART_REGIONS[previewView];
-          const extent = whole.getSize(new THREE.Vector3());
-          region.min.x = whole.min.x + extent.x * xMin;
-          region.max.x = whole.min.x + extent.x * xMax;
-          region.min.y = whole.min.y + extent.y * yMin;
-          region.max.y = whole.min.y + extent.y * yMax;
-        }
-      }
-
       const target = region.getCenter(new THREE.Vector3());
-      const polar = !view360 && previewView === "collar" ? Math.PI / 3 : PREVIEW_CAMERA.polar;
+      const polar = PREVIEW_CAMERA.polar;
       const azimuth = view360 ? controls.getAzimuthalAngle() : PREVIEW_VIEW_AZIMUTH[previewView];
       const tanVertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       const tanHorizontal = tanVertical * (size.width / Math.max(1, size.height));
-      let distance = 0;
-      if (view360) {
-        const { x, y, z } = whole.getSize(new THREE.Vector3());
-        distance = turntableDistance(x, y, z, polar, tanHorizontal, tanVertical);
-      } else {
-        const direction = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth);
-        const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
-        const up = new THREE.Vector3().crossVectors(direction, right).normalize();
-        // Compact panels reserve space outside the canvas for the angle and orbit controls.
-        const compactFrame = size.width < 560 || size.height < 436;
-        const fitWidth = tanHorizontal * (compactFrame ? 0.88 : 0.78);
-        const fitHeight = tanVertical * (compactFrame ? 0.84 : 0.7);
-        for (const x of [region.min.x, region.max.x]) {
-          for (const y of [region.min.y, region.max.y]) {
-            for (const z of [region.min.z, region.max.z]) {
-              const offset = new THREE.Vector3(x, y, z).sub(target);
-              const depth = offset.dot(direction);
-              distance = Math.max(distance,
-                depth + Math.abs(offset.dot(right)) / fitWidth,
-                depth + Math.abs(offset.dot(up)) / fitHeight);
-            }
-          }
-        }
-      }
+      const { x, y, z } = whole.getSize(new THREE.Vector3());
+      const distance = turntableDistance(x, y, z, polar, tanHorizontal, tanVertical);
       const startTarget = controls.target.clone();
       const startOrbit = new THREE.Spherical().setFromVector3(
         camera.position.clone().sub(startTarget),

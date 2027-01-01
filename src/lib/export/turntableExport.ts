@@ -1,13 +1,16 @@
-/** Seconds shown on screen before recording starts. */
-export const TURNTABLE_COUNTDOWN_SECONDS = 5;
+export const TURNTABLE_RECORD_SECONDS = 5;
 
-/** Length of the exported turntable clip. */
-export const TURNTABLE_RECORD_SECONDS = 8;
+export const videoFormats = [
+  { id: "mp4", mime: "video/mp4", label: "MP4", bitrate: 3_000_000 },
+] as const;
 
-export type TurntableExportOverlayPhase = "countdown" | "recording";
+export function supportsVideoFormat(mime: string) {
+  return typeof MediaRecorder !== "undefined" && typeof HTMLCanvasElement !== "undefined" &&
+    !!HTMLCanvasElement.prototype.captureStream && MediaRecorder.isTypeSupported(mime);
+}
 
 export type TurntableExportOverlayState = {
-  phase: TurntableExportOverlayPhase;
+  phase: "recording";
   secondsLeft: number;
   recordDurationSec: number;
 };

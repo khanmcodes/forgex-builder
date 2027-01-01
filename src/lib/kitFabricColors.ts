@@ -25,3 +25,10 @@ export const KIT_FABRIC_SWATCHES = [
 
 /** 7th swatch — default kit colour on first load. */
 export const DEFAULT_FABRIC_COLOR: string = KIT_FABRIC_SWATCHES[6];
+
+
+const COLOR_NAMES = ["White", "Black", "Navy", "Royal blue", "Blue", "Sky blue", "Crimson", "Burgundy", "Orange", "Gold", "Yellow", "Mustard", "Forest green", "Emerald", "Green", "Teal", "Purple", "Gray"];
+export function fabricColorLabel(hex: string) {
+  const index = KIT_FABRIC_SWATCHES.findIndex(color => color.toUpperCase() === hex.toUpperCase());
+  return `${COLOR_NAMES[index] ?? "Custom color"} · ${hex.toUpperCase()}`;
+}

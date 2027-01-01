@@ -100,6 +100,11 @@ export const GARMENT_MODELS: GarmentModel[] = Array.from(
   },
 );
 
+export const AVAILABLE_MODELS = [
+  { ...GARMENT_MODELS[0], label: "T-shirt", preview: "/models/tee-preview.png" },
+  { id: "hoodie", label: "Hoodie", preview: "/models/hoodie-preview.png", name: "HOODIE", subtitle: "PULLOVER", category: "Hoodies", tier: "FREE", glbUrl: "/models/hoodie.glb" },
+] satisfies (GarmentModel & { label: string; preview: string })[];
+
 export function getGlbUrlForModel(modelId: string): string {
   return getModelById(modelId)?.glbUrl ?? DEFAULT_GARMENT_GLB;
 }
@@ -107,7 +112,7 @@ export function getGlbUrlForModel(modelId: string): string {
 export const DEFAULT_MODEL_ID = GARMENT_MODELS[0].id;
 
 export function getModelById(id: string): GarmentModel | undefined {
-  return GARMENT_MODELS.find((m) => m.id === id);
+  return AVAILABLE_MODELS.find(m => m.id === id) ?? GARMENT_MODELS.find((m) => m.id === id);
 }
 
 /** Title-case subtitle for header / pills (e.g. Men's Crew neck). */

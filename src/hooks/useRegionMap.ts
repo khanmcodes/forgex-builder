@@ -5,30 +5,32 @@ import { buildRegionMap, regionAt, regionsCovered } from "@/lib/uvConfigurator/r
 import type { RegionMapData } from "@/lib/uvConfigurator/types";
 
 export function useRegionMap(svgUrl: string | null) {
-  const [map, setMap] = useState<RegionMapData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A compiled garment atlas has no SVG URL. Only expose regions and errors
+  // from the currently selected layout, even during an in-flight switch.
+  const [result, setResult] = useState<{
+    url: string;
+    data: RegionMapData | null;
+    error: string | null;
+  } | null>(null);
+  const current = result?.url === svgUrl ? result : null;
+  const map = current?.data ?? null;
 
   useEffect(() => {
-    if (!svgUrl) {
-      setMap(null);
-      return;
-    }
-    let cancelled = false;
-    setError(null);
-    void fetch(svgUrl)
+    if (!svgUrl) return;
+    const controller = new AbortController();
+    void fetch(svgUrl, { signal: controller.signal })
       .then((r) => r.text())
       .then((text) => buildRegionMap(text))
       .then((data) => {
-        if (!cancelled) setMap(data);
+        if (!controller.signal.aborted) setResult({ url: svgUrl, data, error: null });
       })
       .catch((e) => {
-        if (!cancelled) {
-          setError(String(e));
-          setMap(null);
+        if (!controller.signal.aborted) {
+          setResult({ url: svgUrl, data: null, error: String(e) });
         }
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [svgUrl]);
 
@@ -41,6 +43,6 @@ export function useRegionMap(svgUrl: string | null) {
       map
         ? regionsCovered(map, footprint)
         : { ok: false, regions: new Set<string>() },
-    error,
+    error: current?.error ?? null,
   };
 }
